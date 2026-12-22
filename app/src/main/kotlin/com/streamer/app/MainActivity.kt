@@ -589,7 +589,7 @@ private fun Detail(detail: MediaDetail, isFavorite: Boolean, onToggleFavorite: (
                     .let { if (episodesDescending) it.reversed() else it }
                 episodes.forEach { episode ->
                     val expanded = selectedEpisodeId == episode.id
-                    val seen = item.lastSeenEpisode != null && episode.number <= item.lastSeenEpisode
+                    val seen = episode.number <= (item.lastSeenEpisode ?: 0)
                     Column(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
                             .background(if (expanded) Color(0xFF1E1E30) else SurfaceDark)
