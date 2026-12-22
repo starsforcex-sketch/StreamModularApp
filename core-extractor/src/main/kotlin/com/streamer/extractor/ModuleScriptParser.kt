@@ -2,32 +2,125 @@ package com.streamer.extractor
 
 import com.streamer.model.ModuleScript
 
-/** Lee el script JSON de un módulo de página sin dependencias extra. */
+/**
+ * Lee el script JSON de un módulo de página sin dependencias extra.
+ *
+ * Acepta dos formatos:
+ * 1. Plano (v1): campos sueltos (name, baseUrl, item, title, ...).
+ * 2. StreamerModular por secciones (v2), el formato propio de la app:
+ *    {
+ *      "formato": "streamer-modular/2",
+ *      "modulo":  { "nombre": "...", "baseUrl": "https://..." },
+ *      "inicio":  { "peliculas": "/peliculas", "series": "/series",
+ *                   "tarjeta": ".item", "titulo": ".title", "poster": "img" },
+ *      "buscador":{ "ruta": "/buscar?q={q}", "tarjeta": ".resultado" },
+ *      "ficha":   { "sinopsis": ".descripcion", "generos": ".generos a",
+ *                   "portada": ".poster img" },
+ *      "temporadas": { "bloque": ".temporada" },
+ *      "capitulos":  { "enlace": ".capitulos a" },
+ *      "servidores": { "selector": "iframe, .servidores a" }
+ *    }
+ * Todos los campos son opcionales: lo que falte lo resuelve el
+ * extractor automático.
+ */
 object ModuleScriptParser {
     fun parse(json: String): ModuleScript? {
         val text = json.trim()
         if (!text.startsWith("{")) return null
-        fun field(vararg names: String): String {
+
+        fun fieldIn(scope: String, vararg names: String): String {
             for (name in names) {
                 val regex = Regex("\"" + Regex.escape(name) + "\"\\s*:\\s*\"((?:\\\\.|[^\"\\\\])*)\"")
-                val match = regex.find(text) ?: continue
+                val match = regex.find(scope) ?: continue
                 return unescape(match.groupValues[1])
             }
             return ""
         }
+
+        fun field(vararg names: String): String = fieldIn(text, *names)
+
+        // Sub-objeto de una sección, p. ej. "inicio": { ... }
+        fun section(name: String): String {
+            val key = Regex("\"" + Regex.escape(name) + "\"\\s*:\\s*\\{").find(text) ?: return ""
+            var depth = 0
+            var inString = false
+            var escaped = false
+            for (i in key.range.last until text.length) {
+                val c = text[i]
+                when {
+                    escaped -> escaped = false
+                    c == '\\' && inString -> escaped = true
+                    c == '"' -> inString = !inString
+                    !inString && c == '{' -> depth++
+                    !inString && c == '}' -> {
+                        depth--
+                        if (depth == 0) return text.substring(key.range.last, i + 1)
+                    }
+                }
+            }
+            return ""
+        }
+
+        val modulo = section("modulo")
+        val inicio = section("inicio")
+        val buscador = section("buscador")
+        val ficha = section("ficha")
+        val temporadas = section("temporadas")
+        val capitulos = section("capitulos")
+        val servidores = section("servidores")
+
+        fun firstOf(vararg values: String): String =
+            values.firstOrNull { it.isNotBlank() }.orEmpty()
+
         val script = ModuleScript(
-            name = field("name", "nombre"),
-            baseUrl = field("baseUrl", "url", "base"),
-            moviesPath = field("moviesPath", "peliculas", "movies"),
-            seriesPath = field("seriesPath", "series"),
-            searchPath = field("searchPath", "buscar", "search"),
-            itemSelector = field("item", "itemSelector", "tarjeta"),
-            titleSelector = field("title", "titleSelector", "titulo"),
-            posterSelector = field("poster", "posterSelector"),
-            synopsisSelector = field("synopsis", "synopsisSelector", "sinopsis"),
-            seasonSelector = field("season", "seasonSelector", "temporada"),
-            episodeSelector = field("episode", "episodeSelector", "capitulo", "episodio"),
-            serverSelector = field("server", "serverSelector", "servidor")
+            name = firstOf(fieldIn(modulo, "nombre", "name"), field("name", "nombre")),
+            baseUrl = firstOf(
+                fieldIn(modulo, "baseUrl", "url", "base"),
+                field("baseUrl", "url", "base")
+            ),
+            moviesPath = firstOf(
+                fieldIn(inicio, "peliculas", "moviesPath", "movies"),
+                field("moviesPath", "peliculas", "movies")
+            ),
+            seriesPath = firstOf(
+                fieldIn(inicio, "series", "seriesPath"),
+                field("seriesPath", "series")
+            ),
+            searchPath = firstOf(
+                fieldIn(buscador, "ruta", "searchPath", "buscar", "search"),
+                field("searchPath", "buscar", "search")
+            ),
+            itemSelector = firstOf(
+                fieldIn(inicio, "tarjeta", "item", "itemSelector"),
+                field("item", "itemSelector", "tarjeta")
+            ),
+            titleSelector = firstOf(
+                fieldIn(inicio, "titulo", "title", "titleSelector"),
+                field("title", "titleSelector", "titulo")
+            ),
+            posterSelector = firstOf(
+                fieldIn(inicio, "poster", "posterSelector"),
+                field("poster", "posterSelector")
+            ),
+            synopsisSelector = firstOf(
+                fieldIn(ficha, "sinopsis", "synopsis", "synopsisSelector"),
+                field("synopsis", "synopsisSelector", "sinopsis")
+            ),
+            seasonSelector = firstOf(
+                fieldIn(temporadas, "bloque", "season", "seasonSelector", "temporada"),
+                field("season", "seasonSelector", "temporada")
+            ),
+            episodeSelector = firstOf(
+                fieldIn(capitulos, "enlace", "episode", "episodeSelector", "capitulo", "episodio"),
+                field("episode", "episodeSelector", "capitulo", "episodio")
+            ),
+            serverSelector = firstOf(
+                fieldIn(servidores, "selector", "server", "serverSelector", "servidor"),
+                field("server", "serverSelector", "servidor")
+            ),
+            searchItemSelector = fieldIn(buscador, "tarjeta", "item", "itemSelector"),
+            genreSelector = fieldIn(ficha, "generos", "genres", "genreSelector"),
+            backdropSelector = fieldIn(ficha, "portada", "backdrop", "backdropSelector")
         )
         return if (script.baseUrl.isBlank() && script.itemSelector.isBlank()) null else script
     }

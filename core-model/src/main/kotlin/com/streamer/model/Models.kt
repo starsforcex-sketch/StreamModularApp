@@ -69,5 +69,9 @@ data class ModuleScript(
     val synopsisSelector: String = "",
     val seasonSelector: String = "",      // bloque de cada temporada
     val episodeSelector: String = "",     // enlace de cada capítulo
-    val serverSelector: String = ""       // iframe/enlace de cada servidor
+    val serverSelector: String = "",      // iframe/enlace de cada servidor
+    // Formato propio StreamerModular por secciones (v2):
+    val searchItemSelector: String = "",  // tarjeta en resultados de búsqueda
+    val genreSelector: String = "",       // géneros en la ficha
+    val backdropSelector: String = ""     // portada grande en la ficha
 )

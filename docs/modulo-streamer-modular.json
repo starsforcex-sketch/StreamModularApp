@@ -1,0 +1,33 @@
+{
+  "formato": "streamer-modular/2",
+  "modulo": {
+    "nombre": "Nombre de la página",
+    "baseUrl": "https://www.ejemplo.com",
+    "version": 1
+  },
+  "inicio": {
+    "peliculas": "/peliculas",
+    "series": "/series",
+    "tarjeta": ".item, article, .card",
+    "titulo": ".title, h2, h3",
+    "poster": "img"
+  },
+  "buscador": {
+    "ruta": "/buscar?q={q}",
+    "tarjeta": ".resultado, .item"
+  },
+  "ficha": {
+    "sinopsis": ".sinopsis, .descripcion p",
+    "generos": ".generos a, .genres a",
+    "portada": ".poster img"
+  },
+  "temporadas": {
+    "bloque": ".temporada, .season"
+  },
+  "capitulos": {
+    "enlace": ".capitulos a, .episodios a"
+  },
+  "servidores": {
+    "selector": "iframe, .servidores a, .servers a"
+  }
+}

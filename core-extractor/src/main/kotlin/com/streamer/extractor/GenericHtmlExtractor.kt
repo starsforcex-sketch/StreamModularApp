@@ -114,15 +114,22 @@ class GenericHtmlExtractor(
         )
     }
 
-    private fun items(doc: Document, fallbackType: MediaType): List<MediaItem> {
-        val scriptItems = script?.itemSelector?.takeIf { it.isNotBlank() }?.let { selector ->
-            runCatching {
-                doc.select(selector).mapNotNull { el ->
-                    val link = if (el.tagName() == "a") el else el.selectFirst("a[href]") ?: el
-                    itemFrom(link, fallbackType)
-                }.distinctBy { it.detailUrl }.take(80)
-            }.getOrNull()
-        }
+    private fun items(
+        doc: Document,
+        fallbackType: MediaType,
+        selectorOverride: String = ""
+    ): List<MediaItem> {
+        fun scriptItems(selector: String): List<MediaItem>? =
+            selector.takeIf { it.isNotBlank() }?.let { sel ->
+                runCatching {
+                    doc.select(sel).mapNotNull { el ->
+                        val link = if (el.tagName() == "a") el else el.selectFirst("a[href]") ?: el
+                        itemFrom(link, fallbackType)
+                    }.distinctBy { it.detailUrl }.take(80)
+                }.getOrNull()
+            }
+        val scriptItems = scriptItems(selectorOverride)
+            ?: scriptItems(script?.itemSelector.orEmpty())
         if (!scriptItems.isNullOrEmpty()) return scriptItems
         val links = doc.select(
             "article a[href], .item a[href], .TPost a[href], .poster a[href], " +
@@ -200,7 +207,7 @@ class GenericHtmlExtractor(
         )
         for (url in candidates) {
             val doc = fetchOrNull(url) ?: continue
-            val found = items(doc, MediaType.MOVIE)
+            val found = items(doc, MediaType.MOVIE, script?.searchItemSelector.orEmpty())
                 .filter { !it.detailUrl.contains("?s=") && !it.detailUrl.contains("/search") }
             if (found.isNotEmpty()) return found
         }
@@ -295,10 +302,21 @@ class GenericHtmlExtractor(
                 .map { it.text().trim() }.filter { it.length > 80 }.maxByOrNull { it.length }
         ).firstOrNull { !it.isNullOrBlank() }?.trim().orEmpty()
 
-        val poster = doc.selectFirst("meta[property=og:image]")?.attr("content")
-            ?.takeIf { it.isNotBlank() } ?: item.posterUrl
-        val genres = doc.select("a[href*=/genero/], a[href*=/genre/], .genres a, .generos a")
-            .map { it.text().trim() }.filter { it.isNotBlank() }.distinct().take(4)
+        val poster = script?.backdropSelector?.takeIf { it.isNotBlank() }
+            ?.let { sel -> runCatching { doc.selectFirst(sel) }.getOrNull() }
+            ?.let { img -> listOf("data-src", "data-lazy-src", "src")
+                .map { img.absUrl(it) }.firstOrNull { it.isNotBlank() } }
+            ?: doc.selectFirst("meta[property=og:image]")?.attr("content")
+                ?.takeIf { it.isNotBlank() }
+            ?: item.posterUrl
+        val scriptGenres = script?.genreSelector?.takeIf { it.isNotBlank() }
+            ?.let { sel -> runCatching { doc.select(sel) }.getOrNull() }
+            ?.map { it.text().trim() }?.filter { it.isNotBlank() }
+            ?.distinct()?.take(4).orEmpty()
+        val genres = scriptGenres.ifEmpty {
+            doc.select("a[href*=/genero/], a[href*=/genre/], .genres a, .generos a")
+                .map { it.text().trim() }.filter { it.isNotBlank() }.distinct().take(4)
+        }
         val year = item.year ?: Regex("\\b(19\\d{2}|20\\d{2})\\b")
             .find(doc.selectFirst(".date, .year, .extra, .info")?.text().orEmpty())
             ?.value?.toIntOrNull()
