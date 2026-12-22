@@ -1,0 +1,14 @@
+{
+  "name": "Nombre de la página",
+  "baseUrl": "https://www.ejemplo.com",
+  "moviesPath": "/peliculas",
+  "seriesPath": "/series",
+  "searchPath": "/?s={q}",
+  "item": ".item",
+  "title": ".title",
+  "poster": "img",
+  "synopsis": ".Description p",
+  "season": "#seasons .se-c",
+  "episode": ".episodios li a",
+  "server": "#playeroptions li, iframe"
+}

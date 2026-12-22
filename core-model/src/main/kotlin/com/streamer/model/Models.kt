@@ -43,8 +43,29 @@ data class CatalogSection(val title: String, val items: List<MediaItem>)
 
 data class SourceConfig(
     val baseUrl: String = "",
+    val moduleScript: String = "",
     val subdomains: List<String> = emptyList(),
     val homePath: String = "/",
     val moviesPath: String = "/peliculas",
     val seriesPath: String = "/series"
+)
+
+/**
+ * Script de módulo de una página: la app lo lee y sabe cómo extraer
+ * inicio, sinopsis, temporadas, capítulos y servidores de ese sitio.
+ * Se escribe en JSON; todos los campos son opcionales menos baseUrl.
+ */
+data class ModuleScript(
+    val name: String = "",
+    val baseUrl: String = "",
+    val moviesPath: String = "",
+    val seriesPath: String = "",
+    val searchPath: String = "",          // usa {q} para la búsqueda
+    val itemSelector: String = "",        // tarjeta de película/serie
+    val titleSelector: String = "",
+    val posterSelector: String = "",
+    val synopsisSelector: String = "",
+    val seasonSelector: String = "",      // bloque de cada temporada
+    val episodeSelector: String = "",     // enlace de cada capítulo
+    val serverSelector: String = ""       // iframe/enlace de cada servidor
 )

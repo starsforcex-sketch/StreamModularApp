@@ -76,6 +76,7 @@ private fun StreamerApp() {
     var config by remember {
         mutableStateOf(SourceConfig(
             baseUrl = prefs.getString("baseUrl", "") ?: "",
+            moduleScript = prefs.getString("moduleScript", "") ?: "",
             subdomains = (prefs.getString("subdomains", "") ?: "").split(",").map { it.trim() }.filter { it.isNotEmpty() },
             homePath = prefs.getString("homePath", "/") ?: "/",
             moviesPath = prefs.getString("moviesPath", "/peliculas") ?: "/peliculas",
@@ -97,8 +98,11 @@ private fun StreamerApp() {
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
-    fun extractorFor(cfg: SourceConfig): SourceExtractor =
-        if (cfg.baseUrl.isBlank()) SampleExtractor() else GenericHtmlExtractor()
+    fun extractorFor(cfg: SourceConfig): SourceExtractor {
+        val script = ModuleScriptParser.parse(cfg.moduleScript)
+        return if (cfg.baseUrl.isBlank() && script == null) SampleExtractor()
+        else GenericHtmlExtractor(script)
+    }
 
     fun load(cfg: SourceConfig = config) {
         loading = true; error = null
@@ -156,6 +160,7 @@ private fun StreamerApp() {
                     config = newConfig
                     prefs.edit()
                         .putString("baseUrl", newConfig.baseUrl)
+                        .putString("moduleScript", newConfig.moduleScript)
                         .putString("subdomains", newConfig.subdomains.joinToString(","))
                         .putString("homePath", newConfig.homePath)
                         .putString("moviesPath", newConfig.moviesPath)
@@ -575,6 +580,7 @@ private fun PlayerScreen(title: String, servers: List<VideoServer>, onBack: () -
 @Composable
 private fun Settings(config: SourceConfig, onSave: (SourceConfig) -> Unit) {
     var baseUrl by remember { mutableStateOf(config.baseUrl) }
+    var moduleScript by remember { mutableStateOf(config.moduleScript) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("Configuración", fontSize = 26.sp, fontWeight = FontWeight.Bold)
@@ -593,16 +599,33 @@ private fun Settings(config: SourceConfig, onSave: (SourceConfig) -> Unit) {
         if (config.baseUrl.isNotBlank()) {
             Text("Conectado a: ${config.baseUrl}", fontSize = 13.sp, color = Cyan)
         }
+        Text("Módulo de página (opcional)", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Cyan)
+        Text("Si tienes el script JSON de una página, pégalo aquí y la app lo lee para " +
+            "extraer inicio, sinopsis, temporadas, capítulos y servidores de ese sitio.",
+            color = GrayText, lineHeight = 20.sp)
+        OutlinedTextField(moduleScript, { moduleScript = it }, Modifier.fillMaxWidth().height(150.dp),
+            label = { Text("Script del módulo (JSON)") },
+            placeholder = { Text("{ \"name\": \"Mi página\", \"baseUrl\": \"https://...\", \"item\": \".item\", ... }") },
+            shape = RoundedCornerShape(16.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = SearchBg, unfocusedContainerColor = SearchBg,
+                focusedBorderColor = Cyan, unfocusedBorderColor = Color.Transparent,
+                focusedTextColor = Color.White, unfocusedTextColor = Color.White
+            ))
         Button(onClick = {
-            onSave(SourceConfig(baseUrl = UrlResolver.normalizeBase(baseUrl)))
+            val parsed = ModuleScriptParser.parse(moduleScript)
+            onSave(SourceConfig(
+                baseUrl = UrlResolver.normalizeBase(baseUrl.ifBlank { parsed?.baseUrl.orEmpty() }),
+                moduleScript = moduleScript
+            ))
         }, Modifier.fillMaxWidth().height(54.dp), shape = RoundedCornerShape(16.dp),
-            enabled = baseUrl.isNotBlank(),
+            enabled = baseUrl.isNotBlank() || moduleScript.isNotBlank(),
             colors = ButtonDefaults.buttonColors(containerColor = Purple)) {
             Text("Conectar y extraer todo", fontWeight = FontWeight.Bold, fontSize = 16.sp)
         }
         OutlinedButton(onClick = {
-            baseUrl = ""
-            onSave(SourceConfig(baseUrl = ""))
+            baseUrl = ""; moduleScript = ""
+            onSave(SourceConfig(baseUrl = "", moduleScript = ""))
         }, Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(16.dp)) {
             Text("Usar catálogo de ejemplo", color = Color.White)
         }

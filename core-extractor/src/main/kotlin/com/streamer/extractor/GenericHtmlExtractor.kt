@@ -21,6 +21,7 @@ import java.util.concurrent.TimeUnit
  * sesión, no salta DRM ni protecciones.
  */
 class GenericHtmlExtractor(
+    private val script: ModuleScript? = null,
     private val client: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
@@ -80,8 +81,14 @@ class GenericHtmlExtractor(
         val href = link.absUrl("href")
         if (href.isBlank() || junkHref.containsMatchIn(href)) return null
         val card = link.closest("article, .item, .TPost, .poster, .card, li, .result-item") ?: link
-        val poster = posterOf(card) ?: posterOf(link)
+        val poster = script?.posterSelector?.takeIf { it.isNotBlank() }
+            ?.let { sel -> runCatching { card.selectFirst(sel) }.getOrNull() }
+            ?.let { img -> listOf("data-src", "data-lazy-src", "src")
+                .map { img.absUrl(it) }.firstOrNull { it.isNotBlank() } }
+            ?: posterOf(card) ?: posterOf(link)
         val rawTitle = listOf(
+            script?.titleSelector?.takeIf { it.isNotBlank() }
+                ?.let { sel -> runCatching { card.selectFirst(sel)?.text() }.getOrNull() },
             card.selectFirst("h2, h3, .title, .name, .entry-title")?.text(),
             link.attr("title"),
             card.selectFirst("img")?.attr("alt"),
@@ -108,6 +115,15 @@ class GenericHtmlExtractor(
     }
 
     private fun items(doc: Document, fallbackType: MediaType): List<MediaItem> {
+        val scriptItems = script?.itemSelector?.takeIf { it.isNotBlank() }?.let { selector ->
+            runCatching {
+                doc.select(selector).mapNotNull { el ->
+                    val link = if (el.tagName() == "a") el else el.selectFirst("a[href]") ?: el
+                    itemFrom(link, fallbackType)
+                }.distinctBy { it.detailUrl }.take(80)
+            }.getOrNull()
+        }
+        if (!scriptItems.isNullOrEmpty()) return scriptItems
         val links = doc.select(
             "article a[href], .item a[href], .TPost a[href], .poster a[href], " +
                 ".result-item a[href], .movies-list a[href], .list a[href], a[href]:has(img)"
@@ -131,14 +147,21 @@ class GenericHtmlExtractor(
         }
     }
 
+    private fun baseOf(config: SourceConfig): String =
+        UrlResolver.normalizeBase(config.baseUrl.ifBlank { script?.baseUrl.orEmpty() })
+
     override suspend fun home(config: SourceConfig): List<CatalogSection> {
-        val base = UrlResolver.normalizeBase(config.baseUrl)
+        val base = baseOf(config)
         val homeDoc = fetch(base)
-        val moviesUrl = discoverSectionUrl(homeDoc, base,
-            listOf("peliculas", "pelicula", "movies", "movie", "cine", "films"))
+        val moviesUrl = script?.moviesPath?.takeIf { it.isNotBlank() }
+            ?.let { UrlResolver.join(base, it) }
+            ?: discoverSectionUrl(homeDoc, base,
+                listOf("peliculas", "pelicula", "movies", "movie", "cine", "films"))
             ?: UrlResolver.join(base, "/peliculas")
-        val seriesUrl = discoverSectionUrl(homeDoc, base,
-            listOf("series", "serie", "tvshows", "tv-shows", "shows", "animes"))
+        val seriesUrl = script?.seriesPath?.takeIf { it.isNotBlank() }
+            ?.let { UrlResolver.join(base, it) }
+            ?: discoverSectionUrl(homeDoc, base,
+                listOf("series", "serie", "tvshows", "tv-shows", "shows", "animes"))
             ?: UrlResolver.join(base, "/series")
 
         val movies = fetchOrNull(moviesUrl)?.let { items(it, MediaType.MOVIE) }
@@ -166,10 +189,12 @@ class GenericHtmlExtractor(
     }
 
     override suspend fun search(config: SourceConfig, query: String): List<MediaItem> {
-        val base = UrlResolver.normalizeBase(config.baseUrl)
+        val base = baseOf(config)
         val q = URLEncoder.encode(query.trim(), "UTF-8")
         if (q.isBlank()) return emptyList()
-        val candidates = listOf(
+        val scriptSearch = script?.searchPath?.takeIf { it.isNotBlank() }
+            ?.let { listOf(UrlResolver.join(base, it.replace("{q}", q))) }.orEmpty()
+        val candidates = scriptSearch + listOf(
             "$base/?s=$q", "$base/search/$q", "$base/buscar/$q",
             "$base/?q=$q", "$base/search?q=$q", "$base/buscar?q=$q"
         )
@@ -204,11 +229,19 @@ class GenericHtmlExtractor(
     }
 
     private fun parseSeasons(doc: Document): List<Season> {
-        val blocks = doc.select("#seasons .se-c, .seasons .se-c, .temporada, .season, .season-item")
+        val blocks = script?.seasonSelector?.takeIf { it.isNotBlank() }
+            ?.let { sel -> runCatching { doc.select(sel) }.getOrNull() }
+            ?.takeIf { it.isNotEmpty() }
+            ?: doc.select("#seasons .se-c, .seasons .se-c, .temporada, .season, .season-item")
         val fromBlocks = blocks.mapIndexedNotNull { index, block ->
             val headText = block.selectFirst(".se-t, .title, h3, h4, .season-title")?.text().orEmpty()
             val seasonNumber = Regex("(\\d{1,2})").find(headText)?.value?.toIntOrNull() ?: (index + 1)
-            val episodes = block.select("a[href]").mapNotNull { a ->
+            val episodeLinks = script?.episodeSelector?.takeIf { it.isNotBlank() }
+                ?.let { sel -> runCatching { block.select(sel) }.getOrNull() }
+                ?.takeIf { it.isNotEmpty() }
+                ?.map { el -> if (el.tagName() == "a") el else el.selectFirst("a[href]") ?: el }
+                ?: block.select("a[href]")
+            val episodes = episodeLinks.mapNotNull { a ->
                 val href = a.absUrl("href")
                 if (href.isBlank() || junkHref.containsMatchIn(href)) return@mapNotNull null
                 val numbers = seasonEpisodeNumbers("$href ${a.text()}")
@@ -253,6 +286,8 @@ class GenericHtmlExtractor(
     override suspend fun detail(config: SourceConfig, item: MediaItem): MediaDetail {
         val doc = fetch(item.detailUrl)
         val synopsis = listOf(
+            script?.synopsisSelector?.takeIf { it.isNotBlank() }
+                ?.let { sel -> runCatching { doc.selectFirst(sel)?.text() }.getOrNull() },
             doc.selectFirst(".Description p, .description p, .sinopsis p, .synopsis p, .overview p, .resumen p")?.text(),
             doc.selectFirst("meta[property=og:description]")?.attr("content"),
             doc.selectFirst("meta[name=description]")?.attr("content"),
@@ -320,6 +355,16 @@ class GenericHtmlExtractor(
             if (url !in found) found[url] = label
         }
 
+        script?.serverSelector?.takeIf { it.isNotBlank() }?.let { sel ->
+            runCatching { doc.select(sel) }.getOrNull()?.forEach { el ->
+                val url = listOf("href", "src", "data-src", "data-link", "data-url", "data-embed")
+                    .map { el.absUrl(it).ifBlank { el.attr(it) } }
+                    .firstOrNull { it.isNotBlank() }.orEmpty()
+                val iframeSrc = Regex("src\\s*=\\s*[\"'\"]([^\"'\"]+)[\"'\"]")
+                    .find(url)?.groupValues?.get(1)
+                add(iframeSrc ?: url, el.text().trim())
+            }
+        }
         doc.select("iframe[src], iframe[data-src], embed[src], video[src], video source[src]")
             .forEach { el ->
                 val url = el.absUrl("src").ifBlank { el.absUrl("data-src") }
