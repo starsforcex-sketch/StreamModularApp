@@ -1,0 +1,205 @@
+package com.streammodular.app.provider
+
+import com.streammodular.app.model.CatalogSection
+import com.streammodular.app.model.Episode
+import com.streammodular.app.model.MediaItem
+import com.streammodular.app.model.MediaType
+import com.streammodular.app.model.ModuleType
+import com.streammodular.app.model.StreamType
+import com.streammodular.app.model.UrlModuleConfig
+import com.streammodular.app.model.VideoServer
+import com.streammodular.app.scanner.UrlScanner
+
+interface StreamProvider {
+    val config: UrlModuleConfig
+    suspend fun loadCatalog(): List<CatalogSection>
+    suspend fun loadDetails(url: String): MediaItem
+    suspend fun extractServers(url: String): List<VideoServer>
+}
+
+class DynamicUrlProvider(
+    override val config: UrlModuleConfig,
+    private val scanner: UrlScanner
+) : StreamProvider {
+
+    override suspend fun loadCatalog(): List<CatalogSection> {
+        val result = scanner.scanUrl(config.fullCatalogUrl(), config)
+        val items = when {
+            result.catalogItems.isNotEmpty() -> result.catalogItems
+            result.mediaDetails != null -> listOf(result.mediaDetails)
+            else -> emptyList()
+        }
+        return if (items.isNotEmpty()) {
+            listOf(CatalogSection(title = config.name, providerId = config.id, items = items))
+        } else {
+            emptyList()
+        }
+    }
+
+    override suspend fun loadDetails(url: String): MediaItem {
+        val result = scanner.scanUrl(url, config)
+        return result.mediaDetails ?: MediaItem(
+            id = url.hashCode().toString(),
+            title = result.pageTitle,
+            url = url,
+            type = result.detectedType,
+            providerId = config.id,
+            episodes = result.episodes,
+            servers = result.videoServers
+        )
+    }
+
+    override suspend fun extractServers(url: String): List<VideoServer> {
+        return scanner.scanUrl(url, config).videoServers
+    }
+}
+
+class DemoPublicCatalogProvider : StreamProvider {
+    override val config: UrlModuleConfig = UrlModuleConfig(
+        id = "demo_public",
+        name = "Catálogo Demo (Streams Abiertos)",
+        baseUrl = "https://commondatastorage.googleapis.com",
+        moduleType = ModuleType.JSON_API,
+        enabled = true,
+        isBuiltIn = true
+    )
+
+    private val demoMovies = listOf(
+        MediaItem(
+            id = "demo_bbb",
+            title = "Big Buck Bunny",
+            url = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4",
+            posterUrl = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/images/BigBuckBunny.jpg",
+            description = "Cortometraje animado de código abierto de Blender Foundation. Ideal para probar reproducción MP4 y HLS.",
+            type = MediaType.MOVIE,
+            year = "2008",
+            rating = "4.8",
+            genre = "Animación",
+            providerId = config.id,
+            servers = listOf(
+                VideoServer(
+                    name = "Servidor MP4 (Google CDN)",
+                    url = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4",
+                    quality = "1080p",
+                    streamType = StreamType.MP4
+                ),
+                VideoServer(
+                    name = "Servidor HLS (Mux Test)",
+                    url = "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8",
+                    quality = "Auto",
+                    streamType = StreamType.HLS
+                )
+            )
+        ),
+        MediaItem(
+            id = "demo_sintel",
+            title = "Sintel",
+            url = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/Sintel.mp4",
+            posterUrl = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/images/Sintel.jpg",
+            description = "Película de fantasía producida por Blender Institute.",
+            type = MediaType.MOVIE,
+            year = "2010",
+            rating = "4.7",
+            genre = "Fantasía",
+            providerId = config.id,
+            servers = listOf(
+                VideoServer(
+                    name = "Servidor MP4 Directo",
+                    url = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/Sintel.mp4",
+                    quality = "1080p",
+                    streamType = StreamType.MP4
+                )
+            )
+        ),
+        MediaItem(
+            id = "demo_tos",
+            title = "Tears of Steel",
+            url = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/TearsOfSteel.mp4",
+            posterUrl = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/images/TearsOfSteel.jpg",
+            description = "Cortometraje de ciencia ficción de Blender Foundation.",
+            type = MediaType.MOVIE,
+            year = "2012",
+            rating = "4.8",
+            genre = "Sci-Fi",
+            providerId = config.id,
+            servers = listOf(
+                VideoServer(
+                    name = "Servidor HLS (Unified Streaming)",
+                    url = "https://demo.unified-streaming.com/k8s/features/stable/video/tears-of-steel/tears-of-steel.ism/.m3u8",
+                    quality = "Auto",
+                    streamType = StreamType.HLS
+                ),
+                VideoServer(
+                    name = "Servidor MP4 Directo",
+                    url = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/TearsOfSteel.mp4",
+                    quality = "1080p",
+                    streamType = StreamType.MP4
+                )
+            )
+        )
+    )
+
+    private val demoSeries = listOf(
+        MediaItem(
+            id = "demo_series_1",
+            title = "Blender Open Anthology",
+            url = "demo://series/blender-anthology",
+            posterUrl = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/images/ElephantsDream.jpg",
+            description = "Serie de ejemplo con múltiples temporadas y episodios para probar la selección de capítulos y servidores.",
+            type = MediaType.SERIES,
+            year = "2024",
+            rating = "4.9",
+            genre = "Antología",
+            providerId = config.id,
+            episodes = listOf(
+                Episode(
+                    id = "ep_1",
+                    title = "Episodio 1: Elephants Dream",
+                    seasonNumber = 1,
+                    episodeNumber = 1,
+                    url = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4",
+                    servers = listOf(
+                        VideoServer(
+                            name = "Servidor Principal MP4",
+                            url = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4",
+                            quality = "1080p",
+                            streamType = StreamType.MP4
+                        )
+                    )
+                ),
+                Episode(
+                    id = "ep_2",
+                    title = "Episodio 2: For Bigger Blazes",
+                    seasonNumber = 1,
+                    episodeNumber = 2,
+                    url = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4",
+                    servers = listOf(
+                        VideoServer(
+                            name = "Servidor Principal MP4",
+                            url = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4",
+                            quality = "720p",
+                            streamType = StreamType.MP4
+                        )
+                    )
+                )
+            )
+        )
+    )
+
+    override suspend fun loadCatalog(): List<CatalogSection> {
+        return listOf(
+            CatalogSection("Películas Demo", config.id, demoMovies),
+            CatalogSection("Series Demo", config.id, demoSeries)
+        )
+    }
+
+    override suspend fun loadDetails(url: String): MediaItem {
+        return (demoMovies + demoSeries).firstOrNull { it.url == url } ?: demoMovies.first()
+    }
+
+    override suspend fun extractServers(url: String): List<VideoServer> {
+        val allEpisodes = demoSeries.flatMap { it.episodes }
+        allEpisodes.firstOrNull { it.url == url }?.let { return it.servers }
+        return (demoMovies + demoSeries).firstOrNull { it.url == url }?.servers ?: emptyList()
+    }
+}
