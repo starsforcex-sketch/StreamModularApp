@@ -344,7 +344,7 @@ private fun HomeScreen(
             }
         } else if (visible.isEmpty()) {
             Text(
-                if (query.isBlank()) "Sin títulos todavía. Pega la URL de la página en Config."
+                if (query.isBlank()) "Sin títulos todavía. Agrega un script en Config."
                 else "Nada coincide con «$query» en la página.",
                 color = GrayText, modifier = Modifier.padding(18.dp)
             )
@@ -800,27 +800,13 @@ private fun Settings(
     initialResolvers: List<SavedEntry>,
     onSave: (SourceConfig, List<SavedEntry>, List<SavedEntry>) -> Unit
 ) {
-    var baseUrl by remember { mutableStateOf(config.baseUrl) }
     var scripts by remember { mutableStateOf(initialScripts) }
     var resolvers by remember { mutableStateOf(initialResolvers) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("Configuración", fontSize = 26.sp, fontWeight = FontWeight.Bold)
-        Text("Pega solo la URL de la página. La app detecta sola el inicio, " +
-            "las películas, las series, el buscador, las temporadas, los episodios " +
-            "y los servidores de video.", color = GrayText, lineHeight = 21.sp)
-        OutlinedTextField(baseUrl, { baseUrl = it }, Modifier.fillMaxWidth(),
-            label = { Text("URL de la página") },
-            placeholder = { Text("https://www.ejemplo.com") },
-            singleLine = true, shape = RoundedCornerShape(16.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = SearchBg, unfocusedContainerColor = SearchBg,
-                focusedBorderColor = Cyan, unfocusedBorderColor = Color.Transparent,
-                focusedTextColor = Color.White, unfocusedTextColor = Color.White
-            ))
-        if (config.baseUrl.isNotBlank()) {
-            Text("Conectado a: ${config.baseUrl}", fontSize = 13.sp, color = Cyan)
-        }
+        Text("Agrega tus scripts y resolvers. La página se toma del script " +
+            "activado, no tienes que pegar ninguna URL.", color = GrayText, lineHeight = 21.sp)
 
         // Scripts de módulos: varios, con interruptor, + para agregar y borrar
         EntrySection(
@@ -857,20 +843,17 @@ private fun Settings(
                 ?.let { ModuleScriptParser.parse(it.json) }
             onSave(
                 SourceConfig(
-                    baseUrl = UrlResolver.normalizeBase(
-                        baseUrl.ifBlank { firstActive?.baseUrl.orEmpty() }
-                    ),
+                    baseUrl = UrlResolver.normalizeBase(firstActive?.baseUrl.orEmpty()),
                     moduleScript = scripts.firstOrNull { it.enabled }?.json.orEmpty()
                 ),
                 scripts, resolvers
             )
         }, Modifier.fillMaxWidth().height(54.dp), shape = RoundedCornerShape(16.dp),
-            enabled = baseUrl.isNotBlank() || scripts.any { it.enabled && it.json.isNotBlank() },
+            enabled = scripts.any { it.enabled && it.json.isNotBlank() },
             colors = ButtonDefaults.buttonColors(containerColor = Purple)) {
             Text("Conectar y extraer todo", fontWeight = FontWeight.Bold, fontSize = 16.sp)
         }
         OutlinedButton(onClick = {
-            baseUrl = ""
             onSave(SourceConfig(baseUrl = "", moduleScript = ""), scripts, resolvers)
         }, Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(16.dp)) {
             Text("Usar catálogo de ejemplo", color = Color.White)
