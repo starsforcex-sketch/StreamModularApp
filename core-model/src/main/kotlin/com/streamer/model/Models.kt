@@ -13,7 +13,9 @@ data class MediaItem(
     val rating: Double? = null,
     val synopsis: String = "",
     val genres: List<String> = emptyList(),
-    val progress: Float = 0f
+    val progress: Float = 0f,
+    val status: String = "",
+    val lastSeenEpisode: Int? = null
 )
 
 data class VideoServer(

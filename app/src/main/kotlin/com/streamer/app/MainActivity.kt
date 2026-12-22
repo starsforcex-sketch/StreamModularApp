@@ -434,105 +434,208 @@ private fun Detail(detail: MediaDetail, isFavorite: Boolean, onToggleFavorite: (
     var selectedEpisodeId by remember { mutableStateOf<String?>(null) }
     var episodeServers by remember { mutableStateOf<Pair<String, List<VideoServer>>?>(null) }
     var loadingServersFor by remember { mutableStateOf<String?>(null) }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onBack) { Text("← Volver", color = Cyan) }
-            Spacer(Modifier.weight(1f))
-            TextButton(onClick = onToggleFavorite) {
-                Text(if (isFavorite) "♥ En favoritos" else "♡ Favorito",
-                    color = if (isFavorite) Color(0xFFF472B6) else Color.White)
-            }
-        }
-        Box(Modifier.fillMaxWidth().aspectRatio(16f / 10f).clip(RoundedCornerShape(18.dp))
-            .background(Color(0xFF262633))) {
-            val image = detail.item.backdropUrl ?: detail.item.posterUrl
+    var synopsisExpanded by remember { mutableStateOf(false) }
+    var episodesDescending by remember { mutableStateOf(false) }
+    val item = detail.item
+    val totalEpisodes = detail.seasons.sumOf { it.episodes.size }
+    val percentage = (item.progress.coerceIn(0f, 1f) * 100).toInt()
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        // Portada grande con botones circulares, como la referencia
+        Box(Modifier.fillMaxWidth().aspectRatio(0.92f).background(Color(0xFF262633))) {
+            val image = item.backdropUrl ?: item.posterUrl
             if (image != null) {
-                AsyncImage(model = image, contentDescription = detail.item.title,
+                AsyncImage(model = image, contentDescription = item.title,
                     modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             }
             Box(Modifier.fillMaxSize().background(
-                Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.75f)))))
-            Text(detail.item.title, Modifier.align(Alignment.BottomStart).padding(16.dp),
-                fontSize = 28.sp, fontWeight = FontWeight.Black, color = Color.White)
-        }
-        Text(listOfNotNull(
-            if (detail.item.type == MediaType.MOVIE) "Película" else "Serie",
-            detail.item.year?.toString(),
-            detail.item.rating?.let { String.format(Locale.US, "★ %.1f", it) },
-            detail.item.genres.joinToString(", ").ifBlank { null }
-        ).joinToString(" · "), color = GrayText)
-        Text(detail.item.synopsis.ifBlank { "Sin sinopsis disponible." }, lineHeight = 22.sp)
-
-        if (detail.item.type == MediaType.MOVIE && detail.servers.isEmpty()) {
-            Text("Servidores", fontSize = 19.sp, fontWeight = FontWeight.Bold)
-            Text("No se encontraron servidores de video en esta página.", color = GrayText)
-        }
-        if (detail.servers.isNotEmpty()) {
-            Text("Servidores", fontSize = 19.sp, fontWeight = FontWeight.Bold)
-            detail.servers.forEach { server ->
-                Button(onClick = { onPlay(detail.item.title, detail.servers) },
-                    Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Purple)) {
-                    Text("▶  ${server.name} · ${server.quality}", fontWeight = FontWeight.Bold)
+                Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.55f)))))
+            Box(
+                Modifier.align(Alignment.TopStart).padding(16.dp).size(42.dp).clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.55f)).clickable(onClick = onBack),
+                contentAlignment = Alignment.Center
+            ) { Text("←", color = Color(0xFFF472B6), fontSize = 20.sp, fontWeight = FontWeight.Bold) }
+            Row(
+                Modifier.align(Alignment.BottomEnd).padding(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                listOf("◎", "👁").forEach { icon ->
+                    Box(
+                        Modifier.size(42.dp).clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.55f)),
+                        contentAlignment = Alignment.Center
+                    ) { Text(icon, color = Color.White, fontSize = 16.sp) }
                 }
-            }
-        }
-
-        if (detail.item.type == MediaType.SERIES && detail.seasons.isEmpty()) {
-            Text("Temporadas y episodios", fontSize = 19.sp, fontWeight = FontWeight.Bold)
-            Text("No se encontraron temporadas ni episodios en esta página.", color = GrayText)
-        }
-        if (detail.seasons.isNotEmpty()) {
-            Text("Temporadas", fontSize = 19.sp, fontWeight = FontWeight.Bold)
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                itemsIndexed(detail.seasons) { index, season ->
-                    FilterChip(selected = seasonIndex == index, onClick = { seasonIndex = index },
-                        label = { Text(season.title) })
-                }
-            }
-            Text("Toca un episodio para ver sus servidores.", fontSize = 13.sp, color = GrayText)
-            detail.seasons.getOrNull(seasonIndex)?.episodes?.forEach { episode ->
-                val expanded = selectedEpisodeId == episode.id
-                Card(
-                    Modifier.fillMaxWidth().clickable {
-                        selectedEpisodeId = episode.id
-                        episodeServers = null
-                        if (episode.servers.isNotEmpty()) {
-                            episodeServers = episode.title to episode.servers
-                        } else if (episode.detailUrl.isNotBlank()) {
-                            loadingServersFor = episode.id
-                            onLoadServers(episode.detailUrl) { servers ->
-                                loadingServersFor = null
-                                episodeServers = episode.title to servers
-                            }
-                        }
-                    },
-                    shape = RoundedCornerShape(14.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = if (expanded) Color(0xFF1E1E30) else SurfaceDark)
+                Box(
+                    Modifier.size(42.dp).clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.55f))
+                        .clickable(onClick = onToggleFavorite),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("${episode.number}. ${episode.title}",
-                                fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                            Text(if (expanded) "▾" else "▶", color = Cyan)
+                    Text(if (isFavorite) "♥" else "♡", fontSize = 19.sp,
+                        color = if (isFavorite) Color(0xFFF472B6) else Color.White)
+                }
+            }
+        }
+
+        Column(Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            // Géneros en chips
+            if (item.genres.isNotEmpty()) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(item.genres) { genre ->
+                        Box(
+                            Modifier.clip(RoundedCornerShape(10.dp))
+                                .background(Color(0xFF23232F))
+                                .padding(horizontal = 16.dp, vertical = 8.dp)
+                        ) { Text(genre, fontSize = 14.sp, color = Color.White) }
+                    }
+                }
+            }
+
+            // Descripción con Ver más
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Descripción", fontSize = 17.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f))
+                Text(if (synopsisExpanded) "Ver menos" else "Ver más",
+                    fontSize = 13.sp, color = GrayText,
+                    modifier = Modifier.clickable { synopsisExpanded = !synopsisExpanded })
+            }
+            Text(
+                item.synopsis.ifBlank { "Sin sinopsis disponible." },
+                color = Color(0xFFD1D5DB), lineHeight = 21.sp,
+                maxLines = if (synopsisExpanded) Int.MAX_VALUE else 4,
+                overflow = TextOverflow.Ellipsis
+            )
+
+            // Título
+            Column {
+                Text("Título", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Text(item.title, color = GrayText, fontSize = 15.sp)
+            }
+
+            // Datos: Tipo · Episodios · Estado · Último visto
+            Row(Modifier.fillMaxWidth()) {
+                InfoCell("▦", "Tipo",
+                    if (item.type == MediaType.MOVIE) "Película" else "TV",
+                    Modifier.weight(1f))
+                InfoCell("▤", if (item.type == MediaType.MOVIE) "Servidores" else "Episodios",
+                    if (item.type == MediaType.MOVIE) detail.servers.size.toString()
+                    else totalEpisodes.toString(),
+                    Modifier.weight(1f))
+            }
+            Row(Modifier.fillMaxWidth()) {
+                InfoCell("○", "Estado",
+                    item.status.ifBlank { item.year?.toString() ?: "—" },
+                    Modifier.weight(1f))
+                InfoCell("▶", "Último visto",
+                    item.lastSeenEpisode?.toString() ?: "—",
+                    Modifier.weight(1f))
+            }
+
+            // Porcentaje visto
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Porcentaje", fontSize = 15.sp, modifier = Modifier.weight(1f))
+                Text("$percentage%", fontSize = 14.sp, color = GrayText)
+            }
+            Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp))
+                .background(Color.White.copy(alpha = 0.18f))) {
+                Box(
+                    Modifier.fillMaxWidth(item.progress.coerceIn(0f, 1f)).fillMaxHeight()
+                        .clip(RoundedCornerShape(2.dp)).background(AccentGradient)
+                )
+            }
+
+            // Servidores de la película
+            if (item.type == MediaType.MOVIE) {
+                Text("Servidores", fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                if (detail.servers.isEmpty()) {
+                    Text("No se encontraron servidores de video en esta página.", color = GrayText)
+                }
+                detail.servers.forEach { server ->
+                    Button(onClick = { onPlay(item.title, detail.servers) },
+                        Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Purple)) {
+                        Text("▶  ${server.name} · ${server.quality}", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+
+            // Temporadas y episodios
+            if (item.type == MediaType.SERIES && detail.seasons.isEmpty()) {
+                Text("Episodios", fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                Text("No se encontraron temporadas ni episodios en esta página.", color = GrayText)
+            }
+            if (detail.seasons.isNotEmpty()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Episodios", fontSize = 19.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f))
+                    Box(
+                        Modifier.size(34.dp).clip(CircleShape).background(Color(0xFF23232F))
+                            .clickable { episodesDescending = !episodesDescending },
+                        contentAlignment = Alignment.Center
+                    ) { Text("⇅", color = Color.White, fontSize = 15.sp) }
+                }
+                if (detail.seasons.size > 1) {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        itemsIndexed(detail.seasons) { index, season ->
+                            FilterChip(selected = seasonIndex == index,
+                                onClick = { seasonIndex = index; selectedEpisodeId = null },
+                                label = { Text(season.title) })
                         }
-                        if (episode.synopsis.isNotBlank()) Text(episode.synopsis,
-                            fontSize = 13.sp, color = GrayText)
-                        episode.durationMinutes?.let {
-                            Text("$it min", fontSize = 13.sp, color = GrayText)
+                    }
+                }
+                val episodes = detail.seasons.getOrNull(seasonIndex)?.episodes.orEmpty()
+                    .let { if (episodesDescending) it.reversed() else it }
+                episodes.forEach { episode ->
+                    val expanded = selectedEpisodeId == episode.id
+                    val seen = item.lastSeenEpisode != null && episode.number <= item.lastSeenEpisode
+                    Column(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                            .background(if (expanded) Color(0xFF1E1E30) else SurfaceDark)
+                            .clickable {
+                                selectedEpisodeId = episode.id
+                                episodeServers = null
+                                if (episode.servers.isNotEmpty()) {
+                                    episodeServers = episode.title to episode.servers
+                                } else if (episode.detailUrl.isNotBlank()) {
+                                    loadingServersFor = episode.id
+                                    onLoadServers(episode.detailUrl) { servers ->
+                                        loadingServersFor = null
+                                        episodeServers = episode.title to servers
+                                    }
+                                }
+                            }
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                if (episode.title.startsWith("Episodio", true) ||
+                                    episode.title.startsWith("Capítulo", true)
+                                ) episode.title else "Episodio ${episode.number} · ${episode.title}",
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.weight(1f),
+                                maxLines = 1, overflow = TextOverflow.Ellipsis
+                            )
+                            Text("👁", fontSize = 15.sp,
+                                color = if (seen) Cyan else GrayText)
+                        }
+                        if (episode.synopsis.isNotBlank() && expanded) {
+                            Text(episode.synopsis, fontSize = 13.sp, color = GrayText)
                         }
                         if (expanded && loadingServersFor == episode.id) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                CircularProgressIndicator(Modifier.size(18.dp), color = Cyan, strokeWidth = 2.dp)
+                                CircularProgressIndicator(Modifier.size(18.dp),
+                                    color = Cyan, strokeWidth = 2.dp)
                                 Spacer(Modifier.width(8.dp))
                                 Text("Extrayendo servidores…", fontSize = 13.sp, color = GrayText)
                             }
                         }
                         if (expanded) {
                             episodeServers?.let { (title, servers) ->
-                                Text("Servidores del episodio", fontWeight = FontWeight.Bold, color = Cyan)
+                                Text("Servidores del episodio",
+                                    fontWeight = FontWeight.Bold, color = Cyan)
                                 if (servers.isEmpty()) {
                                     Text("No se encontraron servidores en la página de este episodio.",
                                         fontSize = 13.sp, color = GrayText)
@@ -551,6 +654,19 @@ private fun Detail(detail: MediaDetail, isFavorite: Boolean, onToggleFavorite: (
                     }
                 }
             }
+            Spacer(Modifier.height(10.dp))
+        }
+    }
+}
+
+@Composable
+private fun InfoCell(icon: String, label: String, value: String, modifier: Modifier = Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Text(icon, fontSize = 22.sp, color = GrayText)
+        Spacer(Modifier.width(10.dp))
+        Column {
+            Text(label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text(value, fontSize = 14.sp, color = GrayText)
         }
     }
 }
