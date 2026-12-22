@@ -236,6 +236,11 @@ class GenericHtmlExtractor(
     }
 
     private fun parseSeasons(doc: Document): List<Season> {
+        if (script?.episodeType == "javascript") {
+            val json = jsVariableJson(doc, script.episodeVariable)
+            val seasons = json?.let { seasonsFromJson(it, doc.baseUri()) }.orEmpty()
+            if (seasons.isNotEmpty()) return seasons
+        }
         val blocks = script?.seasonSelector?.takeIf { it.isNotBlank() }
             ?.let { sel -> runCatching { doc.select(sel) }.getOrNull() }
             ?.takeIf { it.isNotEmpty() }
@@ -338,7 +343,7 @@ class GenericHtmlExtractor(
         return MediaDetail(
             item = enriched,
             seasons = seasons,
-            servers = if (seasons.isEmpty()) resolveServers(extractServers(doc)) else emptyList()
+            servers = if (seasons.isEmpty()) resolveServers(extractServersByType(doc, doc.baseUri())) else emptyList()
         )
     }
 
@@ -357,6 +362,216 @@ class GenericHtmlExtractor(
             ?.removePrefix("www.")?.substringBefore(".")
             ?.replaceFirstChar { it.uppercase() }
         return host?.takeIf { it.isNotBlank() } ?: "Servidor ${index + 1}"
+    }
+
+    /**
+     * Lee una variable JS del <script> de la página, p. ej. "var videos =".
+     * Extrae el contenido entre "=" y ";" (respetando llaves/corchetes y
+     * strings) y lo devuelve como texto JSON.
+     */
+    private fun jsVariableJson(doc: Document, variable: String): String? {
+        if (variable.isBlank()) return null
+        val scripts = doc.select("script").joinToString("\n") { it.data().ifBlank { it.html() } }
+        val start = scripts.indexOf(variable)
+        if (start < 0) return null
+        val equals = scripts.indexOf('=', start + variable.length)
+        if (equals < 0) return null
+        var i = equals + 1
+        while (i < scripts.length && scripts[i].isWhitespace()) i++
+        if (i >= scripts.length) return null
+        val open = scripts[i]
+        if (open != '[' && open != '{') {
+            val end = scripts.indexOf(';', i)
+            return if (end > i) scripts.substring(i, end).trim() else null
+        }
+        var depth = 0
+        var inString = false
+        var quote = '"'
+        var escaped = false
+        var j = i
+        while (j < scripts.length) {
+            val c = scripts[j]
+            when {
+                escaped -> escaped = false
+                c == '\\' && inString -> escaped = true
+                inString && c == quote -> inString = false
+                !inString && (c == '"' || c == '\'') -> { inString = true; quote = c }
+                !inString && (c == '[' || c == '{') -> depth++
+                !inString && (c == ']' || c == '}') -> {
+                    depth--
+                    if (depth == 0) return scripts.substring(i, j + 1)
+                }
+            }
+            j++
+        }
+        return null
+    }
+
+    private fun jsonItems(json: String, vararg wrapperKeys: String): List<org.json.JSONObject> {
+        val text = json.trim()
+        val array: org.json.JSONArray? = when {
+            text.startsWith("[") -> runCatching { org.json.JSONArray(text) }.getOrNull()
+            text.startsWith("{") -> {
+                val obj = runCatching { org.json.JSONObject(text) }.getOrNull()
+                wrapperKeys.firstNotNullOfOrNull { key -> obj?.optJSONArray(key) }
+                    ?: obj?.let { single ->
+                        // Mapa nombre -> URL u objeto suelto
+                        val keys = single.keys()
+                        val items = org.json.JSONArray()
+                        var isMap = true
+                        while (keys.hasNext()) {
+                            val key = keys.next()
+                            when (val value = single.opt(key)) {
+                                is String -> items.put(
+                                    org.json.JSONObject().put("nombre", key).put("url", value)
+                                )
+                                is org.json.JSONObject -> items.put(value.put("nombre", key))
+                                else -> isMap = false
+                            }
+                        }
+                        if (isMap && items.length() > 0) items
+                        else org.json.JSONArray().put(single)
+                    }
+            }
+            else -> null
+        }
+        if (array == null) return emptyList()
+        return (0 until array.length()).mapNotNull { i ->
+            when (val value = array.opt(i)) {
+                is org.json.JSONObject -> value
+                is String -> org.json.JSONObject().put("url", value)
+                else -> null
+            }
+        }
+    }
+
+    private fun org.json.JSONObject.firstString(vararg keys: String): String =
+        keys.map { optString(it, "").trim() }.firstOrNull { it.isNotBlank() }.orEmpty()
+
+    private fun absoluteUrl(raw: String, base: String): String {
+        var url = raw.trim().replace("\\/", "/")
+        if (url.startsWith("//")) url = "https:$url"
+        if (url.isNotBlank() && !url.startsWith("http://") && !url.startsWith("https://")) {
+            url = runCatching { URI(base).resolve(url).toString() }.getOrDefault(url)
+        }
+        return url
+    }
+
+    /** Convierte el JSON de servidores (variable JS o API) en VideoServer. */
+    private fun serversFromJson(json: String, referer: String): List<VideoServer> =
+        jsonItems(json, "videos", "servidores", "servers", "data", "results")
+            .mapIndexedNotNull { index, obj ->
+                val url = absoluteUrl(
+                    obj.firstString("url", "link", "embed", "src", "href", "video", "file"),
+                    referer
+                )
+                if (url.isBlank() || adHosts.containsMatchIn(url)) return@mapIndexedNotNull null
+                VideoServer(
+                    name = serverName(
+                        url,
+                        obj.firstString("nombre", "name", "servidor", "server", "titulo", "title"),
+                        index
+                    ),
+                    url = url,
+                    quality = obj.firstString("calidad", "quality").ifBlank {
+                        when {
+                            url.contains(".m3u8", true) -> "HLS"
+                            url.contains(".mp4", true) -> "MP4"
+                            else -> "Embed"
+                        }
+                    },
+                    headers = mapOf("Referer" to referer)
+                )
+            }.distinctBy { it.url }
+
+    /** Convierte el JSON de capítulos (variable JS) en temporadas/episodios. */
+    private fun seasonsFromJson(json: String, base: String): List<Season> {
+        val episodes = jsonItems(json, "capitulos", "episodios", "episodes", "data", "results")
+            .mapIndexedNotNull { index, obj ->
+                val url = absoluteUrl(
+                    obj.firstString("url", "link", "href", "slug"),
+                    base
+                )
+                val number = obj.optInt("numero", 0).takeIf { it > 0 }
+                    ?: obj.optInt("number", 0).takeIf { it > 0 }
+                    ?: obj.optInt("episodio", 0).takeIf { it > 0 }
+                    ?: Regex("(\\d{1,3})").find(url)?.value?.toIntOrNull()
+                    ?: (index + 1)
+                val season = obj.optInt("temporada", 0).takeIf { it > 0 }
+                    ?: obj.optInt("season", 0).takeIf { it > 0 } ?: 1
+                if (url.isBlank()) return@mapIndexedNotNull null
+                season to Episode(
+                    id = url,
+                    number = number,
+                    title = obj.firstString("titulo", "title", "nombre", "name")
+                        .ifBlank { "Episodio $number" },
+                    synopsis = obj.firstString("sinopsis", "synopsis", "descripcion"),
+                    detailUrl = url,
+                    thumbnailUrl = absoluteUrl(
+                        obj.firstString("imagen", "poster", "thumbnail", "caratula", "image"),
+                        base
+                    ).ifBlank { null }
+                )
+            }
+        return episodes.groupBy { it.first }.toSortedMap().map { (season, list) ->
+            Season(
+                number = season,
+                title = "Temporada $season",
+                episodes = list.map { it.second }.distinctBy { it.detailUrl }
+                    .sortedBy { it.number }
+            )
+        }
+    }
+
+    private suspend fun fetchText(url: String, referer: String): String? =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val request = Request.Builder().url(url)
+                    .header("User-Agent", ua)
+                    .header("Accept", "application/json, text/plain, */*")
+                    .header("Referer", referer)
+                    .build()
+                client.newCall(request).execute().use { response ->
+                    if (response.isSuccessful) response.body?.string() else null
+                }
+            }.getOrNull()
+        }
+
+    /**
+     * Servidores según el tipo del script:
+     * - "javascript": variable JS de la página (servidores.variable)
+     * - "api": GET a servidores.endpoint reemplazando {slug}
+     * - otro/vacío: extracción del DOM de siempre
+     * Si el modo elegido no da resultados, cae a la extracción del DOM.
+     */
+    private suspend fun extractServersByType(doc: Document, pageUrl: String): List<VideoServer> {
+        val current = script
+        if (current != null) {
+            when (current.serverType) {
+                "javascript" -> {
+                    val json = jsVariableJson(doc, current.serverVariable)
+                    val servers = json?.let { serversFromJson(it, pageUrl) }.orEmpty()
+                    if (servers.isNotEmpty()) return servers
+                }
+                "api" -> {
+                    if (current.serverEndpoint.isNotBlank()) {
+                        val slug = pageUrl.trimEnd('/').substringBefore('?')
+                            .substringAfterLast('/')
+                        val endpoint = absoluteUrl(
+                            current.serverEndpoint.replace(
+                                "{slug}",
+                                URLEncoder.encode(slug, "UTF-8")
+                            ),
+                            current.baseUrl.ifBlank { pageUrl }
+                        )
+                        val json = fetchText(endpoint, pageUrl)
+                        val servers = json?.let { serversFromJson(it, pageUrl) }.orEmpty()
+                        if (servers.isNotEmpty()) return servers
+                    }
+                }
+            }
+        }
+        return extractServers(doc)
     }
 
     private fun extractServers(doc: Document): List<VideoServer> {
@@ -453,7 +668,7 @@ class GenericHtmlExtractor(
                         .firstOrNull { it.isNotBlank() }
                 }
             }
-            var url = (fromPattern ?: fromSelector)?.trim()?.replace("\\/", "/").orEmpty()
+            var url = (fromSelector ?: fromPattern)?.trim()?.replace("\\/", "/").orEmpty()
             if (url.startsWith("//")) url = "https:$url"
             if (!url.startsWith("http://") && !url.startsWith("https://")) return@map server
             server.copy(
@@ -471,6 +686,6 @@ class GenericHtmlExtractor(
 
     override suspend fun servers(config: SourceConfig, pageUrl: String): List<VideoServer> {
         val doc = fetch(pageUrl)
-        return resolveServers(extractServers(doc))
+        return resolveServers(extractServersByType(doc, pageUrl))
     }
 }

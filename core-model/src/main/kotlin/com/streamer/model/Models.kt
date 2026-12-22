@@ -75,6 +75,11 @@ data class ModuleScript(
     val searchItemSelector: String = "",  // tarjeta en resultados de búsqueda
     val genreSelector: String = "",       // géneros en la ficha
     val backdropSelector: String = "",    // portada grande en la ficha
+    val episodeType: String = "",         // capitulos.tipo: "" | "javascript"
+    val episodeVariable: String = "",     // capitulos.variable, ej. "var capitulos ="
+    val serverType: String = "",          // servidores.tipo: "" | "javascript" | "api"
+    val serverVariable: String = "",      // servidores.variable, ej. "var videos ="
+    val serverEndpoint: String = "",      // servidores.endpoint con {slug}
     val resolvers: List<ModuleResolver> = emptyList()
 )
 

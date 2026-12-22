@@ -170,6 +170,11 @@ object ModuleScriptParser {
             searchItemSelector = fieldIn(buscador, "tarjeta", "item", "itemSelector"),
             genreSelector = fieldIn(ficha, "generos", "genres", "genreSelector"),
             backdropSelector = fieldIn(ficha, "portada", "backdrop", "backdropSelector"),
+            episodeType = fieldIn(capitulos, "tipo", "type").lowercase(),
+            episodeVariable = fieldIn(capitulos, "variable"),
+            serverType = fieldIn(servidores, "tipo", "type").lowercase(),
+            serverVariable = fieldIn(servidores, "variable"),
+            serverEndpoint = fieldIn(servidores, "endpoint", "api"),
             resolvers = resolvers
         )
         return if (script.baseUrl.isBlank() && script.itemSelector.isBlank()) null else script
@@ -208,6 +213,11 @@ object ModuleScriptParser {
             searchItemSelector = pick { it.searchItemSelector },
             genreSelector = pick { it.genreSelector },
             backdropSelector = pick { it.backdropSelector },
+            episodeType = pick { it.episodeType },
+            episodeVariable = pick { it.episodeVariable },
+            serverType = pick { it.serverType },
+            serverVariable = pick { it.serverVariable },
+            serverEndpoint = pick { it.serverEndpoint },
             resolvers = scripts.flatMap { it.resolvers } + extraResolvers
         )
     }

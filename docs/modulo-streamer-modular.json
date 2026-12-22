@@ -25,9 +25,14 @@
     "bloque": ".temporada, .season"
   },
   "capitulos": {
+    "tipo": "",
+    "variable": "var capitulos =",
     "enlace": ".capitulos a, .episodios a"
   },
   "servidores": {
+    "tipo": "",
+    "variable": "var videos =",
+    "endpoint": "/api/servidores/{slug}",
     "selector": "iframe, .servidores a, .servers a"
   },
   "resolvers": [
