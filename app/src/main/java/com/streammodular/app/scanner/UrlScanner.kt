@@ -169,6 +169,8 @@ class UrlScanner(
             null
         }
 
+        val (subdomains, routes) = extractSubdomainsAndRoutes(pageUrl, doc)
+
         return UrlScanResult(
             scannedUrl = pageUrl,
             pageTitle = pageTitle,
@@ -176,7 +178,9 @@ class UrlScanner(
             mediaDetails = mediaDetails,
             catalogItems = catalogItems,
             episodes = episodes,
-            videoServers = videoServers
+            videoServers = videoServers,
+            discoveredSubdomains = subdomains,
+            discoveredRoutes = routes
         )
     }
 
@@ -509,6 +513,62 @@ class UrlScanner(
     private fun JsonObject.str(key: String): String? {
         val value: JsonElement = this[key] ?: return null
         return runCatching { value.jsonPrimitive.content }.getOrNull()?.takeIf { it.isNotBlank() }
+    }
+
+    private fun extractSubdomainsAndRoutes(
+        pageUrl: String,
+        doc: Document
+    ): Pair<List<String>, List<String>> {
+        val baseUri = runCatching { java.net.URI(pageUrl) }.getOrNull() ?: return emptyList<String>() to emptyList()
+        val baseHost = baseUri.host?.lowercase()?.removePrefix("www.") ?: return emptyList<String>() to emptyList()
+        val hostParts = baseHost.split(".")
+        val rootDomain = if (hostParts.size >= 2) {
+            hostParts.takeLast(2).joinToString(".")
+        } else {
+            baseHost
+        }
+
+        val subdomains = linkedSetOf<String>()
+        val routes = linkedSetOf<String>()
+        val urlInTextRegex = Regex("""https?://[a-zA-Z0-9.-]+(?:/[^\s"'<>\\)]*)?""")
+        val routeKeywords = listOf(
+            "pelicula", "peliculas", "movie", "movies", "serie", "series",
+            "tv", "inicio", "catalogo", "estrenos", "anime", "populares"
+        )
+
+        val candidateUrls = linkedSetOf<String>()
+        doc.select("a[href], iframe[src], script[src], link[href], img[src]").forEach { el ->
+            val raw = el.attr("href").ifBlank { el.attr("src") }
+            StreamUrlUtils.resolveUrl(pageUrl, raw)?.let { candidateUrls.add(it) }
+        }
+        doc.select("script").forEach { script ->
+            urlInTextRegex.findAll(script.data()).forEach { match ->
+                candidateUrls.add(match.value)
+            }
+        }
+
+        for (url in candidateUrls) {
+            val uri = runCatching { java.net.URI(url) }.getOrNull() ?: continue
+            val host = uri.host?.lowercase() ?: continue
+            val cleanHost = host.removePrefix("www.")
+
+            if (cleanHost != baseHost && cleanHost.endsWith(".$rootDomain")) {
+                val scheme = uri.scheme ?: "https"
+                subdomains.add("$scheme://$host")
+            }
+
+            if (cleanHost == baseHost || cleanHost.endsWith(".$rootDomain")) {
+                val path = uri.path?.lowercase().orEmpty()
+                if (path.isNotBlank() && path != "/" && routeKeywords.any { it in path }) {
+                    val cleanRoute = "${uri.scheme ?: "https"}://$host${uri.path}"
+                    if (cleanRoute.length <= 120) {
+                        routes.add(cleanRoute)
+                    }
+                }
+            }
+        }
+
+        return subdomains.take(25) to routes.take(20)
     }
 
     private fun normalizeInputUrl(raw: String): String {

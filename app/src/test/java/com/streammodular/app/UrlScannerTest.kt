@@ -157,6 +157,9 @@ class UrlScannerTest {
                 </section>
                 <section class="series-section">
                     <h2>Series Populares</h2>
+                    <a href="https://inicio.ejemplo.com/peliculas">Películas</a>
+                    <a href="https://series.ejemplo.com/series">Series</a>
+                    <iframe src="https://player.ejemplo.com/embed/1"></iframe>
                     <article class="card">
                         <a href="/ver/drama-1">
                             <img src="/img/s1.jpg" />
@@ -174,6 +177,9 @@ class UrlScannerTest {
         assertEquals("4.9", homeResult.catalogItems[0].rating)
         assertEquals("Acción", homeResult.catalogItems[0].genre)
         assertEquals(MediaType.SERIES, homeResult.catalogItems[1].type)
+        assertTrue(homeResult.discoveredSubdomains.contains("https://series.ejemplo.com"))
+        assertTrue(homeResult.discoveredSubdomains.contains("https://player.ejemplo.com"))
+        assertTrue(homeResult.discoveredRoutes.any { it.contains("/peliculas") })
 
         val detailHtml = """
             <html>

@@ -77,9 +77,33 @@ class ProviderManager(
             enabled = true,
             isBuiltIn = false
         )
-        modules.add(config)
+        // Al agregar un módulo propio, desactivamos el catálogo demo para que Inicio muestre el módulo del usuario
+        for (i in modules.indices) {
+            if (modules[i].id == demoProvider.config.id) {
+                modules[i] = modules[i].copy(enabled = false)
+            }
+        }
+        modules.add(0, config)
         saveModules()
         return config
+    }
+
+    fun updateModuleDiscovery(id: String, subdomains: List<String>, routes: List<String>) {
+        val index = modules.indexOfFirst { it.id == id }
+        if (index != -1) {
+            modules[index] = modules[index].copy(
+                discoveredSubdomains = subdomains.distinct(),
+                discoveredRoutes = routes.distinct()
+            )
+            saveModules()
+        }
+    }
+
+    fun activateOnlyModule(id: String) {
+        for (i in modules.indices) {
+            modules[i] = modules[i].copy(enabled = modules[i].id == id)
+        }
+        saveModules()
     }
 
     fun toggleModule(id: String) {
@@ -92,6 +116,12 @@ class ProviderManager(
 
     fun removeModule(id: String) {
         modules.removeAll { it.id == id && !it.isBuiltIn }
+        if (modules.none { it.enabled }) {
+            val demoIdx = modules.indexOfFirst { it.id == demoProvider.config.id }
+            if (demoIdx != -1) {
+                modules[demoIdx] = modules[demoIdx].copy(enabled = true)
+            }
+        }
         saveModules()
     }
 

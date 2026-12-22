@@ -186,7 +186,19 @@ fun CatalogScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(14.dp))
+        val activeModuleNames = uiState.modules.filter { it.enabled }.joinToString(", ") { it.name }
+        if (activeModuleNames.isNotBlank()) {
+            Text(
+                text = "Módulo en Inicio: $activeModuleNames",
+                color = AccentPurple,
+                fontSize = 11.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp)
+            )
+        } else {
+            Spacer(modifier = Modifier.height(10.dp))
+        }
 
         // Pestañas Películas | Series con indicador morado brillante (soporta tap y swipe)
         Row(
@@ -684,10 +696,14 @@ fun ScannerScreen(
 fun ModulesScreen(
     uiState: StreamUiState,
     onToggleModule: (String) -> Unit,
+    onActivateModuleForHome: (String) -> Unit,
+    onScanSubdomainOrRoute: (String) -> Unit,
     onRemoveModule: (String) -> Unit,
     onAddModule: (String, String, ModuleType, String, String, String, String) -> Unit
 ) {
     var showAddDialog by remember { mutableStateOf(false) }
+    var quickUrl by remember { mutableStateOf("") }
+    var quickName by remember { mutableStateOf("") }
 
     Scaffold(
         containerColor = BgDark,
@@ -697,40 +713,92 @@ fun ModulesScreen(
                 containerColor = AccentPurpleDeep,
                 contentColor = Color.White
             ) {
-                Icon(Icons.Default.Add, contentDescription = "Agregar Módulo")
+                Icon(Icons.Default.Add, contentDescription = "Opciones avanzadas")
             }
         }
     ) { padding ->
-        Column(
+        LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .padding(16.dp)
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text(
-                text = "Módulos y Config.",
-                color = Color.White,
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold
-            )
-            Text(
-                text = "Activa, desactiva o agrega nuevas fuentes modulares por URL (HTML automático, reglas CSS o API JSON).",
-                style = MaterialTheme.typography.bodySmall,
-                color = TextMuted,
-                modifier = Modifier.padding(top = 4.dp, bottom = 12.dp)
-            )
+            item {
+                Text(
+                    text = "Config. • Módulos URL",
+                    color = Color.White,
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "Ingresa el URL de la página. Se extraerán sus subdominios, rutas de películas/series, sinopsis, capítulos, temporadas y servidores, y se actualizará Inicio automáticamente.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextMuted,
+                    modifier = Modifier.padding(top = 4.dp, bottom = 8.dp)
+                )
 
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(uiState.modules, key = { it.id }) { mod ->
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = CardDark),
-                        border = BorderStroke(1.dp, BorderDark)
+                // Tarjeta directa para ingresar el URL del módulo
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = CardDark),
+                    border = BorderStroke(1.dp, AccentPurpleDeep)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        OutlinedTextField(
+                            value = quickName,
+                            onValueChange = { quickName = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Nombre del módulo (opcional)") },
+                            singleLine = true
+                        )
+                        OutlinedTextField(
+                            value = quickUrl,
+                            onValueChange = { quickUrl = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("URL de la página") },
+                            placeholder = { Text("https://tupagina.com") },
+                            leadingIcon = { Icon(Icons.Default.Link, contentDescription = null, tint = AccentPurple) },
+                            singleLine = true
+                        )
+                        Button(
+                            onClick = {
+                                if (quickUrl.isNotBlank()) {
+                                    onAddModule(
+                                        quickName.ifBlank { quickUrl },
+                                        quickUrl,
+                                        ModuleType.HTML_AUTO,
+                                        "",
+                                        "",
+                                        "",
+                                        ""
+                                    )
+                                    quickUrl = ""
+                                    quickName = ""
+                                }
+                            },
+                            enabled = quickUrl.isNotBlank(),
+                            colors = ButtonDefaults.buttonColors(containerColor = AccentPurpleDeep),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Agregar, Escanear Subdominios y Actualizar Inicio")
+                        }
+                    }
+                }
+            }
+
+            items(uiState.modules, key = { it.id }) { mod ->
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = CardDark),
+                    border = BorderStroke(1.dp, if (mod.enabled) AccentPurple else BorderDark)
+                ) {
+                    Column(modifier = Modifier.padding(12.dp)) {
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(12.dp),
+                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
@@ -747,11 +815,6 @@ fun ModulesScreen(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                                AssistChip(
-                                    onClick = {},
-                                    label = { Text(mod.moduleType.name) },
-                                    modifier = Modifier.padding(top = 4.dp)
-                                )
                             }
                             Switch(
                                 checked = mod.enabled,
@@ -760,6 +823,72 @@ fun ModulesScreen(
                             if (!mod.isBuiltIn) {
                                 IconButton(onClick = { onRemoveModule(mod.id) }) {
                                     Icon(Icons.Default.Delete, contentDescription = "Eliminar", tint = TextMuted)
+                                }
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.padding(top = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            AssistChip(
+                                onClick = {},
+                                label = { Text(mod.moduleType.name) }
+                            )
+                            OutlinedButton(onClick = { onActivateModuleForHome(mod.id) }) {
+                                Text("Usar solo este en Inicio", fontSize = 12.sp)
+                            }
+                        }
+
+                        if (mod.discoveredSubdomains.isNotEmpty()) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = "Subdominios encontrados (${mod.discoveredSubdomains.size}) — toca para escanear:",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = AccentPurple
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                mod.discoveredSubdomains.take(4).forEach { sub ->
+                                    AssistChip(
+                                        onClick = { onScanSubdomainOrRoute(sub) },
+                                        label = {
+                                            Text(
+                                                sub.removePrefix("https://").removePrefix("http://"),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    )
+                                }
+                            }
+                        }
+
+                        if (mod.discoveredRoutes.isNotEmpty()) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = "Rutas de inicio/películas/series (${mod.discoveredRoutes.size}):",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = StarGold
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                mod.discoveredRoutes.take(5).forEach { route ->
+                                    Text(
+                                        text = "• $route",
+                                        color = TextMuted,
+                                        fontSize = 12.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable { onScanSubdomainOrRoute(route) }
+                                            .padding(vertical = 2.dp)
+                                    )
                                 }
                             }
                         }

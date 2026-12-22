@@ -244,6 +244,14 @@ fun StreamModularAppRoot(
                 3 -> ModulesScreen(
                     uiState = uiState,
                     onToggleModule = viewModel::toggleModule,
+                    onActivateModuleForHome = { id ->
+                        viewModel.activateModuleForHome(id)
+                        selectedTab = 0
+                    },
+                    onScanSubdomainOrRoute = { targetUrl ->
+                        viewModel.scanUrl(targetUrl)
+                        selectedTab = 1
+                    },
                     onRemoveModule = viewModel::removeModule,
                     onAddModule = { name, url, type, itemSel, titleSel, linkSel, imgSel ->
                         viewModel.addModule(

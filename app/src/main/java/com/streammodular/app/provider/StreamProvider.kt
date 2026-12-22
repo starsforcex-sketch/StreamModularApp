@@ -23,12 +23,48 @@ class DynamicUrlProvider(
 ) : StreamProvider {
 
     override suspend fun loadCatalog(): List<CatalogSection> {
-        val result = scanner.scanUrl(config.fullCatalogUrl(), config)
-        val items = when {
-            result.catalogItems.isNotEmpty() -> result.catalogItems
-            result.mediaDetails != null -> listOf(result.mediaDetails)
-            else -> emptyList()
+        val mainResult = scanner.scanUrl(config.fullCatalogUrl(), config)
+        val collected = linkedMapOf<String, MediaItem>()
+
+        mainResult.catalogItems.forEach { collected[it.url] = it }
+        if (collected.isEmpty() && mainResult.mediaDetails != null) {
+            collected[mainResult.mediaDetails.url] = mainResult.mediaDetails
         }
+
+        // Si la página de inicio tiene enlaces a /peliculas o /series, escanear hasta 2 rutas clave
+        val extraRoutes = (mainResult.discoveredRoutes + config.discoveredRoutes)
+            .distinct()
+            .filter { it != config.fullCatalogUrl() }
+            .sortedByDescending { route ->
+                val lower = route.lowercase()
+                when {
+                    "serie" in lower || "/tv" in lower -> 2
+                    "pelicula" in lower || "movie" in lower -> 1
+                    else -> 0
+                }
+            }
+            .take(2)
+
+        for (routeUrl in extraRoutes) {
+            runCatching {
+                val routeResult = scanner.scanUrl(routeUrl, config)
+                routeResult.catalogItems.forEach { item ->
+                    val adjustedType = if (item.type == MediaType.UNKNOWN) {
+                        val lower = routeUrl.lowercase()
+                        when {
+                            "serie" in lower || "/tv" in lower -> MediaType.SERIES
+                            "pelicula" in lower || "movie" in lower -> MediaType.MOVIE
+                            else -> item.type
+                        }
+                    } else {
+                        item.type
+                    }
+                    collected.putIfAbsent(item.url, item.copy(type = adjustedType))
+                }
+            }
+        }
+
+        val items = collected.values.toList()
         return if (items.isNotEmpty()) {
             listOf(CatalogSection(title = config.name, providerId = config.id, items = items))
         } else {

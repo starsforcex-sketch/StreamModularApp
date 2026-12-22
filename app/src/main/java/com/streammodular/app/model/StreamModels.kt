@@ -92,7 +92,9 @@ data class UrlModuleConfig(
     val linkSelector: String = "",
     val imageSelector: String = "",
     val enabled: Boolean = true,
-    val isBuiltIn: Boolean = false
+    val isBuiltIn: Boolean = false,
+    val discoveredSubdomains: List<String> = emptyList(),
+    val discoveredRoutes: List<String> = emptyList()
 ) {
     fun fullCatalogUrl(): String {
         if (catalogPath.isBlank()) return baseUrl
@@ -113,5 +115,7 @@ data class UrlScanResult(
     val catalogItems: List<MediaItem>,
     val episodes: List<Episode>,
     val videoServers: List<VideoServer>,
+    val discoveredSubdomains: List<String> = emptyList(),
+    val discoveredRoutes: List<String> = emptyList(),
     val error: String? = null
 )

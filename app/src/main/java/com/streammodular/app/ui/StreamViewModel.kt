@@ -93,7 +93,7 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
         linkSelector: String = "",
         imageSelector: String = ""
     ) {
-        providerManager.addModule(
+        val created = providerManager.addModule(
             name = name,
             baseUrl = baseUrl,
             catalogPath = catalogPath,
@@ -103,6 +103,37 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
             linkSelector = linkSelector,
             imageSelector = imageSelector
         )
+        _uiState.update {
+            it.copy(
+                modules = providerManager.getAllModules(),
+                isLoadingCatalogs = true,
+                statusMessage = "Escaneando '${created.name}' y sus subdominios..."
+            )
+        }
+
+        viewModelScope.launch {
+            val scanRes = providerManager.scanner.scanUrl(created.fullCatalogUrl(), created)
+            providerManager.updateModuleDiscovery(
+                id = created.id,
+                subdomains = scanRes.discoveredSubdomains,
+                routes = scanRes.discoveredRoutes
+            )
+            val sections = providerManager.loadAllCatalogs()
+            _uiState.update {
+                it.copy(
+                    modules = providerManager.getAllModules(),
+                    catalogSections = sections,
+                    scanResult = scanRes,
+                    scanUrlInput = created.fullCatalogUrl(),
+                    isLoadingCatalogs = false,
+                    statusMessage = "Inicio actualizado con '${created.name}' (${scanRes.discoveredSubdomains.size} subdominios, ${scanRes.discoveredRoutes.size} rutas)"
+                )
+            }
+        }
+    }
+
+    fun activateModuleForHome(id: String) {
+        providerManager.activateOnlyModule(id)
         _uiState.update { it.copy(modules = providerManager.getAllModules()) }
         loadCatalogs()
     }
