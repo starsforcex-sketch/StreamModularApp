@@ -37,6 +37,8 @@ import com.streamer.extractor.*
 import com.streamer.model.*
 import com.streamer.player.InternalPlayer
 import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
 import java.util.Locale
 
 // Paleta de la referencia: fondo casi negro, acento degradado cian -> morado
@@ -69,6 +71,35 @@ private sealed interface Screen {
     data class Player(val title: String, val servers: List<VideoServer>) : Screen
 }
 
+/** Un script o resolver guardado en Config., con su interruptor. */
+private data class SavedEntry(val id: Long, val json: String, val enabled: Boolean)
+
+private fun encodeEntries(entries: List<SavedEntry>): String {
+    val array = JSONArray()
+    entries.forEach { entry ->
+        array.put(JSONObject()
+            .put("id", entry.id)
+            .put("json", entry.json)
+            .put("enabled", entry.enabled))
+    }
+    return array.toString()
+}
+
+private fun decodeEntries(raw: String?): List<SavedEntry> {
+    if (raw.isNullOrBlank()) return emptyList()
+    return runCatching {
+        val array = JSONArray(raw)
+        (0 until array.length()).map { i ->
+            val obj = array.getJSONObject(i)
+            SavedEntry(
+                id = obj.optLong("id", i.toLong()),
+                json = obj.optString("json", ""),
+                enabled = obj.optBoolean("enabled", true)
+            )
+        }
+    }.getOrDefault(emptyList())
+}
+
 @Composable
 private fun StreamerApp() {
     val context = LocalContext.current
@@ -82,6 +113,18 @@ private fun StreamerApp() {
             moviesPath = prefs.getString("moviesPath", "/peliculas") ?: "/peliculas",
             seriesPath = prefs.getString("seriesPath", "/series") ?: "/series"
         ))
+    }
+    var scripts by remember {
+        mutableStateOf(
+            decodeEntries(prefs.getString("scripts", null)).ifEmpty {
+                val old = prefs.getString("moduleScript", "") ?: ""
+                if (old.isBlank()) emptyList()
+                else listOf(SavedEntry(1L, old, true))
+            }
+        )
+    }
+    var resolvers by remember {
+        mutableStateOf(decodeEntries(prefs.getString("resolvers", null)))
     }
     var favorites by remember {
         mutableStateOf(prefs.getStringSet("favorites", emptySet())?.toSet() ?: emptySet())
@@ -99,7 +142,11 @@ private fun StreamerApp() {
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     fun extractorFor(cfg: SourceConfig): SourceExtractor {
-        val script = ModuleScriptParser.parse(cfg.moduleScript)
+        val activeScripts = scripts.filter { it.enabled }
+            .mapNotNull { ModuleScriptParser.parse(it.json) }
+        val activeResolvers = resolvers.filter { it.enabled }
+            .flatMap { ModuleScriptParser.parseResolvers(it.json) }
+        val script = ModuleScriptParser.merge(activeScripts, activeResolvers)
         return if (cfg.baseUrl.isBlank() && script == null) SampleExtractor()
         else GenericHtmlExtractor(script)
     }
@@ -156,11 +203,15 @@ private fun StreamerApp() {
                     items = allItems.filter { it.id in favorites },
                     favorites = favorites, onOpen = ::open, onToggleFavorite = ::toggleFavorite
                 )
-                Screen.Settings -> Settings(config) { newConfig ->
+                Screen.Settings -> Settings(config, scripts, resolvers) { newConfig, newScripts, newResolvers ->
                     config = newConfig
+                    scripts = newScripts
+                    resolvers = newResolvers
                     prefs.edit()
                         .putString("baseUrl", newConfig.baseUrl)
                         .putString("moduleScript", newConfig.moduleScript)
+                        .putString("scripts", encodeEntries(newScripts))
+                        .putString("resolvers", encodeEntries(newResolvers))
                         .putString("subdomains", newConfig.subdomains.joinToString(","))
                         .putString("homePath", newConfig.homePath)
                         .putString("moviesPath", newConfig.moviesPath)
@@ -519,9 +570,8 @@ private fun Detail(detail: MediaDetail, isFavorite: Boolean, onToggleFavorite: (
                 InfoCell("▦", "Tipo",
                     if (item.type == MediaType.MOVIE) "Película" else "TV",
                     Modifier.weight(1f))
-                InfoCell("▤", if (item.type == MediaType.MOVIE) "Servidores" else "Episodios",
-                    if (item.type == MediaType.MOVIE) detail.servers.size.toString()
-                    else totalEpisodes.toString(),
+                InfoCell("▤", "Episodios",
+                    if (item.type == MediaType.MOVIE) "1" else totalEpisodes.toString(),
                     Modifier.weight(1f))
             }
             Row(Modifier.fillMaxWidth()) {
@@ -546,17 +596,42 @@ private fun Detail(detail: MediaDetail, isFavorite: Boolean, onToggleFavorite: (
                 )
             }
 
-            // Servidores de la película
+            // Película: un episodio con carátula; al tocarlo salen los servidores
             if (item.type == MediaType.MOVIE) {
-                Text("Servidores", fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                if (detail.servers.isEmpty()) {
-                    Text("No se encontraron servidores de video en esta página.", color = GrayText)
-                }
-                detail.servers.forEach { server ->
-                    Button(onClick = { onPlay(item.title, detail.servers) },
-                        Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Purple)) {
-                        Text("▶  ${server.name} · ${server.quality}", fontWeight = FontWeight.Bold)
+                Text("Episodios", fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                val expanded = selectedEpisodeId == "pelicula"
+                Column(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                        .background(if (expanded) Color(0xFF1E1E30) else SurfaceDark)
+                        .clickable { selectedEpisodeId = if (expanded) null else "pelicula" }
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        EpisodeCover(item.backdropUrl ?: item.posterUrl, item.title)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("Episodio 1 · ${item.title}", fontWeight = FontWeight.SemiBold,
+                                maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text("Toca para ver los servidores", fontSize = 12.sp, color = GrayText)
+                        }
+                        Text(if (expanded) "▾" else "▸", color = Cyan, fontSize = 18.sp)
+                    }
+                    if (expanded) {
+                        Text("Servidores", fontWeight = FontWeight.Bold, color = Cyan)
+                        if (detail.servers.isEmpty()) {
+                            Text("No se encontraron servidores de video en esta página.",
+                                fontSize = 13.sp, color = GrayText)
+                        }
+                        detail.servers.forEach { server ->
+                            Button(onClick = { onPlay(item.title, detail.servers) },
+                                Modifier.fillMaxWidth().height(50.dp),
+                                shape = RoundedCornerShape(14.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = Purple)) {
+                                Text("▶  ${server.name} · ${server.quality}",
+                                    fontWeight = FontWeight.Bold)
+                            }
+                        }
                     }
                 }
             }
@@ -610,13 +685,18 @@ private fun Detail(detail: MediaDetail, isFavorite: Boolean, onToggleFavorite: (
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
+                            EpisodeCover(
+                                episode.thumbnailUrl ?: item.backdropUrl ?: item.posterUrl,
+                                episode.title
+                            )
+                            Spacer(Modifier.width(12.dp))
                             Text(
                                 if (episode.title.startsWith("Episodio", true) ||
                                     episode.title.startsWith("Capítulo", true)
                                 ) episode.title else "Episodio ${episode.number} · ${episode.title}",
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.weight(1f),
-                                maxLines = 1, overflow = TextOverflow.Ellipsis
+                                maxLines = 2, overflow = TextOverflow.Ellipsis
                             )
                             Text("👁", fontSize = 15.sp,
                                 color = if (seen) Cyan else GrayText)
@@ -659,6 +739,26 @@ private fun Detail(detail: MediaDetail, isFavorite: Boolean, onToggleFavorite: (
     }
 }
 
+/** Carátula de un episodio con botón de reproducir encima. */
+@Composable
+private fun EpisodeCover(image: String?, title: String) {
+    Box(
+        Modifier.width(104.dp).height(60.dp).clip(RoundedCornerShape(10.dp))
+            .background(Color(0xFF262633)),
+        contentAlignment = Alignment.Center
+    ) {
+        if (image != null) {
+            AsyncImage(model = image, contentDescription = title,
+                modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        }
+        Box(
+            Modifier.size(30.dp).clip(CircleShape)
+                .background(Color.Black.copy(alpha = 0.55f)),
+            contentAlignment = Alignment.Center
+        ) { Text("▶", color = Color.White, fontSize = 13.sp) }
+    }
+}
+
 @Composable
 private fun InfoCell(icon: String, label: String, value: String, modifier: Modifier = Modifier) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
@@ -694,9 +794,15 @@ private fun PlayerScreen(title: String, servers: List<VideoServer>, onBack: () -
 }
 
 @Composable
-private fun Settings(config: SourceConfig, onSave: (SourceConfig) -> Unit) {
+private fun Settings(
+    config: SourceConfig,
+    initialScripts: List<SavedEntry>,
+    initialResolvers: List<SavedEntry>,
+    onSave: (SourceConfig, List<SavedEntry>, List<SavedEntry>) -> Unit
+) {
     var baseUrl by remember { mutableStateOf(config.baseUrl) }
-    var moduleScript by remember { mutableStateOf(config.moduleScript) }
+    var scripts by remember { mutableStateOf(initialScripts) }
+    var resolvers by remember { mutableStateOf(initialResolvers) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("Configuración", fontSize = 26.sp, fontWeight = FontWeight.Bold)
@@ -715,33 +821,57 @@ private fun Settings(config: SourceConfig, onSave: (SourceConfig) -> Unit) {
         if (config.baseUrl.isNotBlank()) {
             Text("Conectado a: ${config.baseUrl}", fontSize = 13.sp, color = Cyan)
         }
-        Text("Módulo de página (opcional)", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Cyan)
-        Text("Si tienes el script JSON de una página, pégalo aquí y la app lo lee para " +
-            "extraer inicio, sinopsis, temporadas, capítulos y servidores de ese sitio.",
-            color = GrayText, lineHeight = 20.sp)
-        OutlinedTextField(moduleScript, { moduleScript = it }, Modifier.fillMaxWidth().height(150.dp),
-            label = { Text("Script del módulo (JSON)") },
-            placeholder = { Text("{ \"name\": \"Mi página\", \"baseUrl\": \"https://...\", \"item\": \".item\", ... }") },
-            shape = RoundedCornerShape(16.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = SearchBg, unfocusedContainerColor = SearchBg,
-                focusedBorderColor = Cyan, unfocusedBorderColor = Color.Transparent,
-                focusedTextColor = Color.White, unfocusedTextColor = Color.White
-            ))
+
+        // Scripts de módulos: varios, con interruptor, + para agregar y borrar
+        EntrySection(
+            title = "Scripts",
+            description = "Scripts JSON de módulos de página. Puedes agregar varios, " +
+                "activar o desactivar cada uno y borrar los que no uses.",
+            entries = scripts,
+            addLabel = "Agregar script",
+            placeholder = "{ \"formato\": \"streamer-modular/2\", \"modulo\": { ... }, ... }",
+            nameOf = { entry, index ->
+                ModuleScriptParser.parse(entry.json)?.name?.ifBlank { null }
+                    ?: "Script ${index + 1}"
+            },
+            onChange = { scripts = it }
+        )
+
+        // Resolvers: apartado aparte, igual que los scripts
+        EntrySection(
+            title = "Resolver",
+            description = "Resolvers para extraer el video directo de los servidores. " +
+                "Puedes agregar varios, activarlos o desactivarlos y borrarlos.",
+            entries = resolvers,
+            addLabel = "Agregar resolver",
+            placeholder = "{ \"resolvers\": [ { \"nombre\": \"...\", \"coincide\": \"...\" } ] }",
+            nameOf = { entry, index ->
+                ModuleScriptParser.parseResolvers(entry.json).firstOrNull()?.name
+                    ?.ifBlank { null } ?: "Resolver ${index + 1}"
+            },
+            onChange = { resolvers = it }
+        )
+
         Button(onClick = {
-            val parsed = ModuleScriptParser.parse(moduleScript)
-            onSave(SourceConfig(
-                baseUrl = UrlResolver.normalizeBase(baseUrl.ifBlank { parsed?.baseUrl.orEmpty() }),
-                moduleScript = moduleScript
-            ))
+            val firstActive = scripts.firstOrNull { it.enabled }
+                ?.let { ModuleScriptParser.parse(it.json) }
+            onSave(
+                SourceConfig(
+                    baseUrl = UrlResolver.normalizeBase(
+                        baseUrl.ifBlank { firstActive?.baseUrl.orEmpty() }
+                    ),
+                    moduleScript = scripts.firstOrNull { it.enabled }?.json.orEmpty()
+                ),
+                scripts, resolvers
+            )
         }, Modifier.fillMaxWidth().height(54.dp), shape = RoundedCornerShape(16.dp),
-            enabled = baseUrl.isNotBlank() || moduleScript.isNotBlank(),
+            enabled = baseUrl.isNotBlank() || scripts.any { it.enabled && it.json.isNotBlank() },
             colors = ButtonDefaults.buttonColors(containerColor = Purple)) {
             Text("Conectar y extraer todo", fontWeight = FontWeight.Bold, fontSize = 16.sp)
         }
         OutlinedButton(onClick = {
-            baseUrl = ""; moduleScript = ""
-            onSave(SourceConfig(baseUrl = "", moduleScript = ""))
+            baseUrl = ""
+            onSave(SourceConfig(baseUrl = "", moduleScript = ""), scripts, resolvers)
         }, Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(16.dp)) {
             Text("Usar catálogo de ejemplo", color = Color.White)
         }
@@ -749,4 +879,98 @@ private fun Settings(config: SourceConfig, onSave: (SourceConfig) -> Unit) {
             "La app lee el HTML público de la URL; no inicia sesión ni salta protecciones.",
             fontSize = 12.sp, color = GrayText, lineHeight = 17.sp)
     }
+}
+
+/** Apartado de Config. con lista de entradas: +, interruptor y borrar. */
+@Composable
+private fun EntrySection(
+    title: String,
+    description: String,
+    entries: List<SavedEntry>,
+    addLabel: String,
+    placeholder: String,
+    nameOf: (SavedEntry, Int) -> String,
+    onChange: (List<SavedEntry>) -> Unit
+) {
+    var expandedId by remember { mutableStateOf<Long?>(null) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(title, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Cyan,
+            modifier = Modifier.weight(1f))
+        Box(
+            Modifier.size(36.dp).clip(CircleShape).background(AccentGradient)
+                .clickable {
+                    val entry = SavedEntry(System.currentTimeMillis(), "", true)
+                    onChange(entries + entry)
+                    expandedId = entry.id
+                },
+            contentAlignment = Alignment.Center
+        ) { Text("+", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold) }
+    }
+    Text(description, color = GrayText, lineHeight = 20.sp)
+    if (entries.isEmpty()) {
+        Text("Todavía no hay ninguno. Toca + para agregar.", fontSize = 13.sp, color = GrayText)
+    }
+    entries.forEachIndexed { index, entry ->
+        val expanded = expandedId == entry.id
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                .background(SurfaceDark).padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(
+                    Modifier.weight(1f).clickable {
+                        expandedId = if (expanded) null else entry.id
+                    }
+                ) {
+                    Text(nameOf(entry, index), fontWeight = FontWeight.SemiBold,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(if (entry.enabled) "Activado" else "Desactivado",
+                        fontSize = 12.sp, color = if (entry.enabled) Cyan else GrayText)
+                }
+                Switch(
+                    checked = entry.enabled,
+                    onCheckedChange = { checked ->
+                        onChange(entries.map {
+                            if (it.id == entry.id) it.copy(enabled = checked) else it
+                        })
+                    }
+                )
+                Spacer(Modifier.width(4.dp))
+                Box(
+                    Modifier.size(36.dp).clip(CircleShape)
+                        .background(Color(0xFF2A1620))
+                        .clickable { onChange(entries.filter { it.id != entry.id }) },
+                    contentAlignment = Alignment.Center
+                ) { Text("🗑", fontSize = 15.sp) }
+            }
+            if (expanded) {
+                OutlinedTextField(
+                    entry.json,
+                    { value ->
+                        onChange(entries.map {
+                            if (it.id == entry.id) it.copy(json = value) else it
+                        })
+                    },
+                    Modifier.fillMaxWidth().height(150.dp),
+                    label = { Text("JSON") },
+                    placeholder = { Text(placeholder) },
+                    shape = RoundedCornerShape(16.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = SearchBg, unfocusedContainerColor = SearchBg,
+                        focusedBorderColor = Cyan, unfocusedBorderColor = Color.Transparent,
+                        focusedTextColor = Color.White, unfocusedTextColor = Color.White
+                    )
+                )
+            }
+        }
+    }
+    OutlinedButton(
+        onClick = {
+            val entry = SavedEntry(System.currentTimeMillis(), "", true)
+            onChange(entries + entry)
+            expandedId = entry.id
+        },
+        Modifier.fillMaxWidth().height(46.dp), shape = RoundedCornerShape(16.dp)
+    ) { Text("+  $addLabel", color = Color.White, fontWeight = FontWeight.Bold) }
 }

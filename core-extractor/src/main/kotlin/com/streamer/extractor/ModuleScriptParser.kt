@@ -175,6 +175,43 @@ object ModuleScriptParser {
         return if (script.baseUrl.isBlank() && script.itemSelector.isBlank()) null else script
     }
 
+    /** Lee una plantilla de resolver suelta: { "resolvers": [...] } o un solo resolver. */
+    fun parseResolvers(json: String): List<ModuleResolver> {
+        val text = json.trim()
+        if (!text.startsWith("{")) return emptyList()
+        val wrapped = if (text.contains("\"resolvers\"")) {
+            "{\"baseUrl\":\"https://resolver.local\"," + text.drop(1)
+        } else {
+            "{\"baseUrl\":\"https://resolver.local\",\"resolvers\":[$text]}"
+        }
+        return parse(wrapped)?.resolvers.orEmpty()
+    }
+
+    /** Une varios scripts activos: gana el primer campo no vacío; resolvers se suman. */
+    fun merge(scripts: List<ModuleScript>, extraResolvers: List<ModuleResolver>): ModuleScript? {
+        if (scripts.isEmpty() && extraResolvers.isEmpty()) return null
+        fun pick(field: (ModuleScript) -> String): String =
+            scripts.map(field).firstOrNull { it.isNotBlank() }.orEmpty()
+        return ModuleScript(
+            name = pick { it.name },
+            baseUrl = pick { it.baseUrl },
+            moviesPath = pick { it.moviesPath },
+            seriesPath = pick { it.seriesPath },
+            searchPath = pick { it.searchPath },
+            itemSelector = pick { it.itemSelector },
+            titleSelector = pick { it.titleSelector },
+            posterSelector = pick { it.posterSelector },
+            synopsisSelector = pick { it.synopsisSelector },
+            seasonSelector = pick { it.seasonSelector },
+            episodeSelector = pick { it.episodeSelector },
+            serverSelector = pick { it.serverSelector },
+            searchItemSelector = pick { it.searchItemSelector },
+            genreSelector = pick { it.genreSelector },
+            backdropSelector = pick { it.backdropSelector },
+            resolvers = scripts.flatMap { it.resolvers } + extraResolvers
+        )
+    }
+
     private fun unescape(value: String): String = value
         .replace("\\/", "/")
         .replace("\\\"", "\"")

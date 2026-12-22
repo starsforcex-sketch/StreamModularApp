@@ -70,7 +70,8 @@ class SampleExtractor : SourceExtractor {
                 Episode(
                     id = "${item.id}-s${season}e$ep", number = ep, title = "Capítulo $ep",
                     synopsis = "Sinopsis breve del capítulo $ep de la temporada $season.",
-                    durationMinutes = 42, servers = testServers
+                    durationMinutes = 42, servers = testServers,
+                    thumbnailUrl = item.posterUrl
                 )
             })
         })

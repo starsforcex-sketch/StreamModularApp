@@ -258,7 +258,8 @@ class GenericHtmlExtractor(
                     ?: return@mapNotNull null
                 val epTitle = a.selectFirst(".episodiotitle, .title, .name")?.text()?.trim()
                     ?.ifBlank { null } ?: a.text().trim().ifBlank { "Episodio $epNumber" }
-                Episode(id = href, number = epNumber, title = epTitle, detailUrl = href)
+                Episode(id = href, number = epNumber, title = epTitle, detailUrl = href,
+                    thumbnailUrl = posterOf(a) ?: a.parent()?.let { posterOf(it) })
             }.distinctBy { it.detailUrl }.sortedBy { it.number }
             if (episodes.isEmpty()) null
             else Season(number = seasonNumber, title = "Temporada $seasonNumber", episodes = episodes)
@@ -283,7 +284,8 @@ class GenericHtmlExtractor(
                     Episode(
                         id = href, number = epNumber,
                         title = a.text().trim().ifBlank { "Episodio $epNumber" },
-                        detailUrl = href
+                        detailUrl = href,
+                        thumbnailUrl = posterOf(a) ?: a.parent()?.let { posterOf(it) }
                     )
                 }
             )

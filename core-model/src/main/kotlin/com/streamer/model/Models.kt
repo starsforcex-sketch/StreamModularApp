@@ -34,7 +34,8 @@ data class Episode(
     val synopsis: String = "",
     val durationMinutes: Int? = null,
     val detailUrl: String = "",
-    val servers: List<VideoServer> = emptyList()
+    val servers: List<VideoServer> = emptyList(),
+    val thumbnailUrl: String? = null
 )
 
 data class Season(val number: Int, val title: String = "Temporada $number", val episodes: List<Episode> = emptyList())
