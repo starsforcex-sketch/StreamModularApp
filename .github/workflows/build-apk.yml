@@ -3,9 +3,8 @@ name: Build APK
 on:
   push:
     branches: [main, diseno-streamer]
-    paths:
-      - "streamer-modular-android/**"
-      - ".github/workflows/build-apk.yml"
+    paths-ignore:
+      - "apk/**"
   workflow_dispatch:
 
 permissions:
@@ -33,20 +32,19 @@ jobs:
           gradle-version: "8.7"
 
       - name: Compilar APK de prueba
-        working-directory: streamer-modular-android
         run: gradle :app:assembleDebug --stacktrace
 
       - name: Subir el APK como artefacto
         uses: actions/upload-artifact@v4
         with:
           name: streamer-modular-apk
-          path: streamer-modular-android/app/build/outputs/apk/debug/*.apk
+          path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
 
       - name: Publicar el APK en la carpeta apk del repositorio
         run: |
           mkdir -p apk
-          cp streamer-modular-android/app/build/outputs/apk/debug/*.apk apk/streamer-modular-prueba.apk
+          cp app/build/outputs/apk/debug/*.apk apk/streamer-modular-prueba.apk
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add apk/streamer-modular-prueba.apk
