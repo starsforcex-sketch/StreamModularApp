@@ -92,6 +92,8 @@ private fun StreamerApp() {
 
     var screen by remember { mutableStateOf<Screen>(Screen.Home) }
     var sections by remember { mutableStateOf<List<CatalogSection>>(emptyList()) }
+    var searchResults by remember { mutableStateOf<List<MediaItem>?>(null) }
+    var searching by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -116,6 +118,16 @@ private fun StreamerApp() {
             loading = false
         }
     }
+    fun search(query: String) {
+        if (query.isBlank()) { searchResults = null; searching = false; return }
+        searching = true
+        scope.launch {
+            runCatching { extractorFor(config).search(config, query) }
+                .onSuccess { searchResults = it }
+                .onFailure { searchResults = emptyList(); error = it.message }
+            searching = false
+        }
+    }
     LaunchedEffect(Unit) { load() }
 
     val allItems = sections.flatMap { it.items }.distinctBy { it.id }
@@ -131,6 +143,8 @@ private fun StreamerApp() {
             when (val current = screen) {
                 Screen.Home -> HomeScreen(
                     items = allItems, favorites = favorites, error = error,
+                    searchResults = searchResults, searching = searching,
+                    onSearch = ::search,
                     onRetry = { load() }, onOpen = ::open, onToggleFavorite = ::toggleFavorite
                 )
                 Screen.Downloads -> DownloadsScreen()
@@ -207,12 +221,22 @@ private fun BottomBar(screen: Screen, onSelect: (Screen) -> Unit) {
 @Composable
 private fun HomeScreen(
     items: List<MediaItem>, favorites: Set<String>, error: String?,
+    searchResults: List<MediaItem>?, searching: Boolean,
+    onSearch: (String) -> Unit,
     onRetry: () -> Unit, onOpen: (MediaItem) -> Unit, onToggleFavorite: (MediaItem) -> Unit
 ) {
     var query by remember { mutableStateOf("") }
     var tab by remember { mutableStateOf(MediaType.MOVIE) }
-    val visible = items.filter { it.type == tab }
-        .filter { query.isBlank() || it.title.contains(query, ignoreCase = true) }
+    LaunchedEffect(query) {
+        if (query.isBlank()) { onSearch(""); return@LaunchedEffect }
+        kotlinx.coroutines.delay(600)
+        onSearch(query)
+    }
+    val visible = if (query.isNotBlank()) {
+        (searchResults ?: items.filter { it.title.contains(query, ignoreCase = true) })
+    } else {
+        items.filter { it.type == tab }
+    }
 
     Column(Modifier.fillMaxSize()) {
         // Buscador en píldora
@@ -256,10 +280,16 @@ private fun HomeScreen(
                 Spacer(Modifier.height(8.dp))
                 Button(onClick = onRetry) { Text("Reintentar") }
             }
+        } else if (searching) {
+            Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(Modifier.size(22.dp), color = Cyan, strokeWidth = 2.dp)
+                Spacer(Modifier.width(10.dp))
+                Text("Buscando «$query» en la página…", color = GrayText)
+            }
         } else if (visible.isEmpty()) {
             Text(
-                if (query.isBlank()) "Sin títulos todavía. Revisa la URL en Config."
-                else "Nada coincide con «$query».",
+                if (query.isBlank()) "Sin títulos todavía. Pega la URL de la página en Config."
+                else "Nada coincide con «$query» en la página.",
                 color = GrayText, modifier = Modifier.padding(18.dp)
             )
         } else {
@@ -396,7 +426,9 @@ private fun Detail(detail: MediaDetail, isFavorite: Boolean, onToggleFavorite: (
                    onBack: () -> Unit, onPlay: (String, List<VideoServer>) -> Unit,
                    onLoadServers: (String, (List<VideoServer>) -> Unit) -> Unit) {
     var seasonIndex by remember { mutableIntStateOf(0) }
+    var selectedEpisodeId by remember { mutableStateOf<String?>(null) }
     var episodeServers by remember { mutableStateOf<Pair<String, List<VideoServer>>?>(null) }
+    var loadingServersFor by remember { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -427,6 +459,10 @@ private fun Detail(detail: MediaDetail, isFavorite: Boolean, onToggleFavorite: (
         ).joinToString(" · "), color = GrayText)
         Text(detail.item.synopsis.ifBlank { "Sin sinopsis disponible." }, lineHeight = 22.sp)
 
+        if (detail.item.type == MediaType.MOVIE && detail.servers.isEmpty()) {
+            Text("Servidores", fontSize = 19.sp, fontWeight = FontWeight.Bold)
+            Text("No se encontraron servidores de video en esta página.", color = GrayText)
+        }
         if (detail.servers.isNotEmpty()) {
             Text("Servidores", fontSize = 19.sp, fontWeight = FontWeight.Bold)
             detail.servers.forEach { server ->
@@ -438,6 +474,10 @@ private fun Detail(detail: MediaDetail, isFavorite: Boolean, onToggleFavorite: (
             }
         }
 
+        if (detail.item.type == MediaType.SERIES && detail.seasons.isEmpty()) {
+            Text("Temporadas y episodios", fontSize = 19.sp, fontWeight = FontWeight.Bold)
+            Text("No se encontraron temporadas ni episodios en esta página.", color = GrayText)
+        }
         if (detail.seasons.isNotEmpty()) {
             Text("Temporadas", fontSize = 19.sp, fontWeight = FontWeight.Bold)
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -446,38 +486,63 @@ private fun Detail(detail: MediaDetail, isFavorite: Boolean, onToggleFavorite: (
                         label = { Text(season.title) })
                 }
             }
+            Text("Toca un episodio para ver sus servidores.", fontSize = 13.sp, color = GrayText)
             detail.seasons.getOrNull(seasonIndex)?.episodes?.forEach { episode ->
+                val expanded = selectedEpisodeId == episode.id
                 Card(
                     Modifier.fillMaxWidth().clickable {
+                        selectedEpisodeId = episode.id
+                        episodeServers = null
                         if (episode.servers.isNotEmpty()) {
                             episodeServers = episode.title to episode.servers
                         } else if (episode.detailUrl.isNotBlank()) {
+                            loadingServersFor = episode.id
                             onLoadServers(episode.detailUrl) { servers ->
+                                loadingServersFor = null
                                 episodeServers = episode.title to servers
                             }
                         }
                     },
                     shape = RoundedCornerShape(14.dp),
-                    colors = CardDefaults.cardColors(containerColor = SurfaceDark)
+                    colors = CardDefaults.cardColors(
+                        containerColor = if (expanded) Color(0xFF1E1E30) else SurfaceDark)
                 ) {
-                    Column(Modifier.padding(14.dp)) {
-                        Text("${episode.number}. ${episode.title}", fontWeight = FontWeight.SemiBold)
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("${episode.number}. ${episode.title}",
+                                fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                            Text(if (expanded) "▾" else "▶", color = Cyan)
+                        }
                         if (episode.synopsis.isNotBlank()) Text(episode.synopsis,
                             fontSize = 13.sp, color = GrayText)
                         episode.durationMinutes?.let {
                             Text("$it min", fontSize = 13.sp, color = GrayText)
                         }
-                    }
-                }
-            }
-            episodeServers?.let { (title, servers) ->
-                Text("Servidores · $title", fontWeight = FontWeight.Bold)
-                if (servers.isEmpty()) Text("Esta página no expone servidores compatibles.", color = GrayText)
-                servers.forEach { server ->
-                    Button(onClick = { onPlay(title, servers) },
-                        Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Purple)) {
-                        Text("▶  ${server.name} · ${server.quality}", fontWeight = FontWeight.Bold)
+                        if (expanded && loadingServersFor == episode.id) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                CircularProgressIndicator(Modifier.size(18.dp), color = Cyan, strokeWidth = 2.dp)
+                                Spacer(Modifier.width(8.dp))
+                                Text("Extrayendo servidores…", fontSize = 13.sp, color = GrayText)
+                            }
+                        }
+                        if (expanded) {
+                            episodeServers?.let { (title, servers) ->
+                                Text("Servidores del episodio", fontWeight = FontWeight.Bold, color = Cyan)
+                                if (servers.isEmpty()) {
+                                    Text("No se encontraron servidores en la página de este episodio.",
+                                        fontSize = 13.sp, color = GrayText)
+                                }
+                                servers.forEach { server ->
+                                    Button(onClick = { onPlay(title, servers) },
+                                        Modifier.fillMaxWidth().height(50.dp),
+                                        shape = RoundedCornerShape(14.dp),
+                                        colors = ButtonDefaults.buttonColors(containerColor = Purple)) {
+                                        Text("▶  ${server.name} · ${server.quality}",
+                                            fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -510,42 +575,39 @@ private fun PlayerScreen(title: String, servers: List<VideoServer>, onBack: () -
 @Composable
 private fun Settings(config: SourceConfig, onSave: (SourceConfig) -> Unit) {
     var baseUrl by remember { mutableStateOf(config.baseUrl) }
-    var subdomains by remember { mutableStateOf(config.subdomains.joinToString(", ")) }
-    var homePath by remember { mutableStateOf(config.homePath) }
-    var moviesPath by remember { mutableStateOf(config.moviesPath) }
-    var seriesPath by remember { mutableStateOf(config.seriesPath) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("Configuración", fontSize = 26.sp, fontWeight = FontWeight.Bold)
-        Text("Fuente", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Cyan)
-        Text("Escribe la URL de tu sitio o de una fuente que tengas permiso de usar. " +
-            "Déjala vacía para ver el catálogo de ejemplo.", color = GrayText)
+        Text("Pega solo la URL de la página. La app detecta sola el inicio, " +
+            "las películas, las series, el buscador, las temporadas, los episodios " +
+            "y los servidores de video.", color = GrayText, lineHeight = 21.sp)
         OutlinedTextField(baseUrl, { baseUrl = it }, Modifier.fillMaxWidth(),
-            label = { Text("URL base") }, placeholder = { Text("https://www.tusitio.com") }, singleLine = true)
-        OutlinedTextField(subdomains, { subdomains = it }, Modifier.fillMaxWidth(),
-            label = { Text("Subdominios (separados por comas)") },
-            placeholder = { Text("api, cdn, videos") }, singleLine = true)
-        if (baseUrl.isNotBlank() && subdomains.isNotBlank()) {
-            val urls = UrlResolver.subdomainUrls(baseUrl, subdomains.split(",").map { it.trim() })
-            Text("Se detectarán: ${urls.joinToString(" · ")}", fontSize = 13.sp, color = GrayText)
-        }
-        OutlinedTextField(homePath, { homePath = it }, Modifier.fillMaxWidth(),
-            label = { Text("Ruta de inicio") }, singleLine = true)
-        OutlinedTextField(moviesPath, { moviesPath = it }, Modifier.fillMaxWidth(),
-            label = { Text("Ruta de películas") }, singleLine = true)
-        OutlinedTextField(seriesPath, { seriesPath = it }, Modifier.fillMaxWidth(),
-            label = { Text("Ruta de series") }, singleLine = true)
-        Button(onClick = {
-            onSave(SourceConfig(
-                baseUrl = UrlResolver.normalizeBase(baseUrl),
-                subdomains = subdomains.split(",").map { it.trim() }.filter { it.isNotEmpty() },
-                homePath = homePath.ifBlank { "/" },
-                moviesPath = moviesPath.ifBlank { "/peliculas" },
-                seriesPath = seriesPath.ifBlank { "/series" }
+            label = { Text("URL de la página") },
+            placeholder = { Text("https://www.ejemplo.com") },
+            singleLine = true, shape = RoundedCornerShape(16.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = SearchBg, unfocusedContainerColor = SearchBg,
+                focusedBorderColor = Cyan, unfocusedBorderColor = Color.Transparent,
+                focusedTextColor = Color.White, unfocusedTextColor = Color.White
             ))
-        }, Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(14.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = Purple)) {
-            Text("Guardar y cargar", fontWeight = FontWeight.Bold)
+        if (config.baseUrl.isNotBlank()) {
+            Text("Conectado a: ${config.baseUrl}", fontSize = 13.sp, color = Cyan)
         }
+        Button(onClick = {
+            onSave(SourceConfig(baseUrl = UrlResolver.normalizeBase(baseUrl)))
+        }, Modifier.fillMaxWidth().height(54.dp), shape = RoundedCornerShape(16.dp),
+            enabled = baseUrl.isNotBlank(),
+            colors = ButtonDefaults.buttonColors(containerColor = Purple)) {
+            Text("Conectar y extraer todo", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+        }
+        OutlinedButton(onClick = {
+            baseUrl = ""
+            onSave(SourceConfig(baseUrl = ""))
+        }, Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(16.dp)) {
+            Text("Usar catálogo de ejemplo", color = Color.White)
+        }
+        Text("Usa solo páginas propias o fuentes que tengas permiso de usar. " +
+            "La app lee el HTML público de la URL; no inicia sesión ni salta protecciones.",
+            fontSize = 12.sp, color = GrayText, lineHeight = 17.sp)
     }
 }

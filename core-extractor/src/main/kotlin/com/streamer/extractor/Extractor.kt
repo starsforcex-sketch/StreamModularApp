@@ -10,6 +10,7 @@ interface SourceExtractor {
     suspend fun home(config: SourceConfig): List<CatalogSection>
     suspend fun detail(config: SourceConfig, item: MediaItem): MediaDetail
     suspend fun servers(config: SourceConfig, pageUrl: String): List<VideoServer>
+    suspend fun search(config: SourceConfig, query: String): List<MediaItem>
 }
 
 object UrlResolver {

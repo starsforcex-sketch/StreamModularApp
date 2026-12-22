@@ -7,10 +7,12 @@ class SampleExtractor : SourceExtractor {
     override val id = "sample"
     override val name = "Ejemplo"
 
-    private val testServer = VideoServer(
-        name = "Servidor de prueba", quality = "HLS",
-        url = "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8"
+    private val testServers = listOf(
+        VideoServer("Servidor 1", "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8", "HLS"),
+        VideoServer("Servidor 2", "https://demo.unified-streaming.com/k8s/features/stable/video/tears-of-steel/tears-of-steel.ism/.m3u8", "HLS"),
+        VideoServer("Servidor 3", "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4", "MP4")
     )
+    private val testServer = testServers.first()
 
     private fun poster(seed: String) = "https://picsum.photos/seed/$seed/500/700"
 
@@ -62,16 +64,24 @@ class SampleExtractor : SourceExtractor {
     )
 
     override suspend fun detail(config: SourceConfig, item: MediaItem): MediaDetail =
-        if (item.type == MediaType.MOVIE) MediaDetail(item, servers = listOf(testServer))
-        else MediaDetail(item, seasons = (1..2).map { season ->
+        if (item.type == MediaType.MOVIE) MediaDetail(item, servers = testServers)
+        else MediaDetail(item, seasons = (1..3).map { season ->
             Season(season, episodes = (1..6).map { ep ->
                 Episode(
                     id = "${item.id}-s${season}e$ep", number = ep, title = "Capítulo $ep",
                     synopsis = "Sinopsis breve del capítulo $ep de la temporada $season.",
-                    durationMinutes = 42, servers = listOf(testServer)
+                    durationMinutes = 42, servers = testServers
                 )
             })
         })
 
-    override suspend fun servers(config: SourceConfig, pageUrl: String) = listOf(testServer)
+    override suspend fun servers(config: SourceConfig, pageUrl: String) = testServers
+
+    override suspend fun search(config: SourceConfig, query: String): List<MediaItem> {
+        val q = query.trim().lowercase()
+        if (q.isBlank()) return emptyList()
+        return (movies + series).filter {
+            it.title.lowercase().contains(q) || it.genres.any { g -> g.lowercase().contains(q) }
+        }
+    }
 }
