@@ -29,5 +29,14 @@
   },
   "servidores": {
     "selector": "iframe, .servidores a, .servers a"
-  }
+  },
+  "resolvers": [
+    {
+      "nombre": "ServidorEjemplo",
+      "coincide": "servidor-ejemplo.com",
+      "selector": "video source, video",
+      "patron": "",
+      "atributo": "src"
+    }
+  ]
 }

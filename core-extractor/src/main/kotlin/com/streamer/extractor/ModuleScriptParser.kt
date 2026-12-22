@@ -1,5 +1,6 @@
 package com.streamer.extractor
 
+import com.streamer.model.ModuleResolver
 import com.streamer.model.ModuleScript
 
 /**
@@ -72,6 +73,54 @@ object ModuleScriptParser {
         fun firstOf(vararg values: String): String =
             values.firstOrNull { it.isNotBlank() }.orEmpty()
 
+        // Lista de objetos de "resolvers": [ { ... }, { ... } ]
+        fun resolverObjects(): List<String> {
+            val key = Regex("\"resolvers\"\\s*:\\s*\\[").find(text) ?: return emptyList()
+            val objects = mutableListOf<String>()
+            var i = key.range.last + 1
+            while (i < text.length) {
+                when (text[i]) {
+                    ']' -> return objects
+                    '{' -> {
+                        var depth = 0
+                        var inString = false
+                        var escaped = false
+                        var j = i
+                        while (j < text.length) {
+                            val c = text[j]
+                            when {
+                                escaped -> escaped = false
+                                c == '\\' && inString -> escaped = true
+                                c == '"' -> inString = !inString
+                                !inString && c == '{' -> depth++
+                                !inString && c == '}' -> {
+                                    depth--
+                                    if (depth == 0) break
+                                }
+                            }
+                            j++
+                        }
+                        if (j >= text.length) return objects
+                        objects += text.substring(i, j + 1)
+                        i = j + 1
+                    }
+                    else -> i++
+                }
+            }
+            return objects
+        }
+
+        val resolvers = resolverObjects().mapNotNull { obj ->
+            val resolver = ModuleResolver(
+                name = fieldIn(obj, "nombre", "name"),
+                match = fieldIn(obj, "coincide", "match", "dominio", "host"),
+                selector = fieldIn(obj, "selector"),
+                pattern = fieldIn(obj, "patron", "pattern", "regex"),
+                attribute = fieldIn(obj, "atributo", "attribute", "attr")
+            )
+            resolver.takeIf { it.match.isNotBlank() }
+        }
+
         val script = ModuleScript(
             name = firstOf(fieldIn(modulo, "nombre", "name"), field("name", "nombre")),
             baseUrl = firstOf(
@@ -120,7 +169,8 @@ object ModuleScriptParser {
             ),
             searchItemSelector = fieldIn(buscador, "tarjeta", "item", "itemSelector"),
             genreSelector = fieldIn(ficha, "generos", "genres", "genreSelector"),
-            backdropSelector = fieldIn(ficha, "portada", "backdrop", "backdropSelector")
+            backdropSelector = fieldIn(ficha, "portada", "backdrop", "backdropSelector"),
+            resolvers = resolvers
         )
         return if (script.baseUrl.isBlank() && script.itemSelector.isBlank()) null else script
     }

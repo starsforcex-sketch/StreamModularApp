@@ -336,7 +336,7 @@ class GenericHtmlExtractor(
         return MediaDetail(
             item = enriched,
             seasons = seasons,
-            servers = if (seasons.isEmpty()) extractServers(doc) else emptyList()
+            servers = if (seasons.isEmpty()) resolveServers(extractServers(doc)) else emptyList()
         )
     }
 
@@ -423,8 +423,52 @@ class GenericHtmlExtractor(
         }
     }
 
+    /**
+     * Aplica los resolvers del módulo: si la URL de un servidor coincide
+     * con un resolver, abre esa página y extrae el video directo con su
+     * selector CSS o su patrón. Si no se encuentra, deja el servidor tal
+     * cual (se reproduce como embed en la WebView interna).
+     */
+    private suspend fun resolveServers(servers: List<VideoServer>): List<VideoServer> {
+        val resolvers = script?.resolvers.orEmpty()
+        if (resolvers.isEmpty()) return servers
+        return servers.map { server ->
+            val direct = server.url.contains(".m3u8", true) || server.url.contains(".mp4", true)
+            val resolver = if (direct) null else resolvers.firstOrNull {
+                server.url.contains(it.match, ignoreCase = true)
+            }
+            if (resolver == null) return@map server
+            val doc = fetchOrNull(server.url) ?: return@map server
+            val fromPattern = resolver.pattern.takeIf { it.isNotBlank() }?.let { pattern ->
+                runCatching { Regex(pattern).find(doc.html())?.groupValues?.getOrNull(1) }
+                    .getOrNull()
+            }
+            val fromSelector = resolver.selector.takeIf { it.isNotBlank() }?.let { sel ->
+                runCatching { doc.selectFirst(sel) }.getOrNull()?.let { el ->
+                    val attrs = listOf(resolver.attribute, "src", "href", "data-src", "data-url")
+                        .filter { it.isNotBlank() }
+                    attrs.map { el.absUrl(it).ifBlank { el.attr(it) } }
+                        .firstOrNull { it.isNotBlank() }
+                }
+            }
+            var url = (fromPattern ?: fromSelector)?.trim()?.replace("\\/", "/").orEmpty()
+            if (url.startsWith("//")) url = "https:$url"
+            if (!url.startsWith("http://") && !url.startsWith("https://")) return@map server
+            server.copy(
+                name = resolver.name.ifBlank { server.name },
+                url = url,
+                quality = when {
+                    url.contains(".m3u8", true) -> "HLS"
+                    url.contains(".mp4", true) -> "MP4"
+                    else -> server.quality
+                },
+                headers = mapOf("Referer" to server.url)
+            )
+        }.distinctBy { it.url }
+    }
+
     override suspend fun servers(config: SourceConfig, pageUrl: String): List<VideoServer> {
         val doc = fetch(pageUrl)
-        return extractServers(doc)
+        return resolveServers(extractServers(doc))
     }
 }

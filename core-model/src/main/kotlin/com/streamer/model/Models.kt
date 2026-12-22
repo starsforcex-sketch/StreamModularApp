@@ -73,5 +73,19 @@ data class ModuleScript(
     // Formato propio StreamerModular por secciones (v2):
     val searchItemSelector: String = "",  // tarjeta en resultados de búsqueda
     val genreSelector: String = "",       // géneros en la ficha
-    val backdropSelector: String = ""     // portada grande en la ficha
+    val backdropSelector: String = "",    // portada grande en la ficha
+    val resolvers: List<ModuleResolver> = emptyList()
+)
+
+/**
+ * Resolver de servidor: cuando la URL de un servidor coincide con
+ * [match] (parte del dominio), la app abre esa página y extrae el
+ * video directo con el selector CSS o con el patrón (regex, grupo 1).
+ */
+data class ModuleResolver(
+    val name: String = "",
+    val match: String = "",
+    val selector: String = "",
+    val pattern: String = "",
+    val attribute: String = ""
 )

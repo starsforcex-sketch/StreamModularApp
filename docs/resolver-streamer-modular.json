@@ -1,0 +1,19 @@
+{
+  "formato": "streamer-modular/resolver/1",
+  "resolvers": [
+    {
+      "nombre": "ServidorEjemplo",
+      "coincide": "servidor-ejemplo.com",
+      "selector": "video source, video",
+      "patron": "",
+      "atributo": "src"
+    },
+    {
+      "nombre": "OtroServidor",
+      "coincide": "otro-servidor.com",
+      "selector": "",
+      "patron": "file:\\s*[\"']([^\"']+\\.m3u8[^\"']*)[\"']",
+      "atributo": ""
+    }
+  ]
+}
