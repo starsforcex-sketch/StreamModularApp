@@ -2,6 +2,11 @@ package com.streamer.app
 
 import android.content.Context
 import android.os.Bundle
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowCompat
+import android.content.pm.ActivityInfo
+import android.app.Activity
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -777,17 +782,49 @@ private fun PlayerScreen(title: String, servers: List<VideoServer>, onBack: () -
     var failed by remember { mutableStateOf<Set<Int>>(emptySet()) }
     var message by remember { mutableStateOf<String?>(null) }
     var buffering by remember { mutableStateOf(false) }
+    var fullscreen by remember { mutableStateOf(false) }
     val selected = servers.getOrNull(index)
-    Column(Modifier.fillMaxSize().background(Color.Black)) {
-        Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onBack) { Text("← Volver", color = Cyan) }
-            Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Bold)
+    val context = LocalContext.current
+    val activity = context as? Activity
+
+    fun setFullscreen(value: Boolean) {
+        fullscreen = value
+        val act = activity ?: return
+        act.requestedOrientation = if (value) {
+            ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+        } else {
+            ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         }
-        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
+        val controller = WindowInsetsControllerCompat(act.window, act.window.decorView)
+        if (value) {
+            WindowCompat.setDecorFitsSystemWindows(act.window, false)
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+            controller.systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        } else {
+            WindowCompat.setDecorFitsSystemWindows(act.window, true)
+            controller.show(WindowInsetsCompat.Type.systemBars())
+        }
+    }
+    DisposableEffect(Unit) { onDispose { if (fullscreen) setFullscreen(false) } }
+
+    Column(Modifier.fillMaxSize().background(Color.Black)) {
+        if (!fullscreen) {
+            Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = onBack) { Text("← Volver", color = Cyan) }
+                Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Bold)
+            }
+        }
+        Box(
+            if (fullscreen) Modifier.fillMaxSize()
+            else Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+        ) {
             if (selected != null && index !in failed) {
                 InternalPlayer(
                     selected,
                     Modifier.fillMaxSize(),
+                    isFullscreen = fullscreen,
+                    onToggleFullscreen = { setFullscreen(!fullscreen) },
                     onError = {
                         val nowFailed = failed + index
                         failed = nowFailed
@@ -816,28 +853,30 @@ private fun PlayerScreen(title: String, servers: List<VideoServer>, onBack: () -
                 )
             }
         }
-        message?.let {
-            Text(it, color = Cyan, fontSize = 13.sp,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
-        }
-        Spacer(Modifier.height(4.dp))
-        Text("Cambiar servidor", Modifier.padding(horizontal = 16.dp), fontWeight = FontWeight.Bold)
-        LazyRow(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            itemsIndexed(servers) { i, server ->
-                FilterChip(
-                    selected = index == i,
-                    onClick = {
-                        index = i
-                        failed = failed - i
-                        message = null
-                    },
-                    label = {
-                        Text(
-                            "${server.name} · ${server.quality}" +
-                                if (i in failed) " ✕" else ""
-                        )
-                    }
-                )
+        if (!fullscreen) {
+            message?.let {
+                Text(it, color = Cyan, fontSize = 13.sp,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+            }
+            Spacer(Modifier.height(4.dp))
+            Text("Cambiar servidor", Modifier.padding(horizontal = 16.dp), fontWeight = FontWeight.Bold)
+            LazyRow(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                itemsIndexed(servers) { i, server ->
+                    FilterChip(
+                        selected = index == i,
+                        onClick = {
+                            index = i
+                            failed = failed - i
+                            message = null
+                        },
+                        label = {
+                            Text(
+                                "${server.name} · ${server.quality}" +
+                                    if (i in failed) " ✕" else ""
+                            )
+                        }
+                    )
+                }
             }
         }
     }
