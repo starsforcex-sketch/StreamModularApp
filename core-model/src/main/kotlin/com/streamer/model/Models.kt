@@ -75,8 +75,10 @@ data class ModuleScript(
     val searchItemSelector: String = "",  // tarjeta en resultados de búsqueda
     val genreSelector: String = "",       // géneros en la ficha
     val backdropSelector: String = "",    // portada grande en la ficha
-    val episodeType: String = "",         // capitulos.tipo: "" | "javascript"
+    val episodeType: String = "",         // capitulos.tipo: "" | "dom" | "javascript" | "api"
     val episodeVariable: String = "",     // capitulos.variable, ej. "var capitulos ="
+    val episodeUrlPattern: String = "",   // capitulos.urlPatron, ej. "/ver/{slug}-{n}"
+    val episodeEndpoint: String = "",     // capitulos.endpoint con {slug} y {url}
     val serverType: String = "",          // servidores.tipo: "" | "javascript" | "api"
     val serverVariable: String = "",      // servidores.variable, ej. "var videos ="
     val serverEndpoint: String = "",      // servidores.endpoint con {slug}

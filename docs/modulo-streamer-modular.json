@@ -27,6 +27,8 @@
   "capitulos": {
     "tipo": "",
     "variable": "var capitulos =",
+    "urlPatron": "/ver/{slug}-{n}",
+    "endpoint": "",
     "enlace": ".capitulos a, .episodios a"
   },
   "servidores": {

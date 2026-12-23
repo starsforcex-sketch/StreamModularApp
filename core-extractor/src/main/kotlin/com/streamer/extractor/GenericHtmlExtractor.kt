@@ -235,11 +235,27 @@ class GenericHtmlExtractor(
         return null
     }
 
-    private fun parseSeasons(doc: Document): List<Season> {
-        if (script?.episodeType == "javascript") {
-            val json = jsVariableJson(doc, script.episodeVariable)
-            val seasons = json?.let { seasonsFromJson(it, doc.baseUri()) }.orEmpty()
-            if (seasons.isNotEmpty()) return seasons
+    private suspend fun parseSeasons(doc: Document): List<Season> {
+        when (script?.episodeType) {
+            "javascript" -> {
+                val json = jsVariableJson(doc, script.episodeVariable)
+                val seasons = json?.let {
+                    seasonsFromJson(it, doc.baseUri(), script.episodeUrlPattern)
+                }.orEmpty()
+                if (seasons.isNotEmpty()) return seasons
+            }
+            "api" -> {
+                if (script.episodeEndpoint.isNotBlank()) {
+                    val json = fetchText(
+                        apiUrl(script.episodeEndpoint, doc.baseUri()), doc.baseUri()
+                    )
+                    val seasons = json?.let {
+                        seasonsFromJson(it, doc.baseUri(), script.episodeUrlPattern)
+                    }.orEmpty()
+                    if (seasons.isNotEmpty()) return seasons
+                }
+            }
+            // "" o "dom": selectores CSS, como siempre
         }
         val blocks = script?.seasonSelector?.takeIf { it.isNotBlank() }
             ?.let { sel -> runCatching { doc.select(sel) }.getOrNull() }
@@ -408,7 +424,7 @@ class GenericHtmlExtractor(
         return null
     }
 
-    private fun jsonItems(json: String, vararg wrapperKeys: String): List<org.json.JSONObject> {
+    private fun jsonArray(json: String, vararg wrapperKeys: String): org.json.JSONArray? {
         val text = json.trim()
         val array: org.json.JSONArray? = when {
             text.startsWith("[") -> runCatching { org.json.JSONArray(text) }.getOrNull()
@@ -436,14 +452,7 @@ class GenericHtmlExtractor(
             }
             else -> null
         }
-        if (array == null) return emptyList()
-        return (0 until array.length()).mapNotNull { i ->
-            when (val value = array.opt(i)) {
-                is org.json.JSONObject -> value
-                is String -> org.json.JSONObject().put("url", value)
-                else -> null
-            }
-        }
+        return array
     }
 
     private fun org.json.JSONObject.firstString(vararg keys: String): String =
@@ -459,61 +468,112 @@ class GenericHtmlExtractor(
     }
 
     /** Convierte el JSON de servidores (variable JS o API) en VideoServer. */
-    private fun serversFromJson(json: String, referer: String): List<VideoServer> =
-        jsonItems(json, "videos", "servidores", "servers", "data", "results")
-            .mapIndexedNotNull { index, obj ->
-                val url = absoluteUrl(
-                    obj.firstString("url", "link", "embed", "src", "href", "video", "file"),
-                    referer
+    private fun serversFromJson(json: String, referer: String): List<VideoServer> {
+        val array = jsonArray(json, "videos", "servidores", "servers", "data", "results")
+            ?: return emptyList()
+        return (0 until array.length()).mapNotNull { index ->
+            val (label, rawUrl, quality) = when (val item = array.opt(index)) {
+                is org.json.JSONArray -> Triple(
+                    item.optString(0, ""),
+                    item.optString(1, ""),
+                    item.optString(2, "")
                 )
-                if (url.isBlank() || adHosts.containsMatchIn(url)) return@mapIndexedNotNull null
-                VideoServer(
-                    name = serverName(
-                        url,
-                        obj.firstString("nombre", "name", "servidor", "server", "titulo", "title"),
-                        index
-                    ),
-                    url = url,
-                    quality = obj.firstString("calidad", "quality").ifBlank {
-                        when {
-                            url.contains(".m3u8", true) -> "HLS"
-                            url.contains(".mp4", true) -> "MP4"
-                            else -> "Embed"
-                        }
-                    },
-                    headers = mapOf("Referer" to referer)
+                is org.json.JSONObject -> Triple(
+                    item.firstString("nombre", "name", "servidor", "server", "titulo", "title"),
+                    item.firstString("url", "link", "embed", "src", "href", "video", "file"),
+                    item.firstString("calidad", "quality")
                 )
-            }.distinctBy { it.url }
-
-    /** Convierte el JSON de capítulos (variable JS) en temporadas/episodios. */
-    private fun seasonsFromJson(json: String, base: String): List<Season> {
-        val episodes = jsonItems(json, "capitulos", "episodios", "episodes", "data", "results")
-            .mapIndexedNotNull { index, obj ->
-                val url = absoluteUrl(
-                    obj.firstString("url", "link", "href", "slug"),
-                    base
-                )
-                val number = obj.optInt("numero", 0).takeIf { it > 0 }
-                    ?: obj.optInt("number", 0).takeIf { it > 0 }
-                    ?: obj.optInt("episodio", 0).takeIf { it > 0 }
-                    ?: Regex("(\\d{1,3})").find(url)?.value?.toIntOrNull()
-                    ?: (index + 1)
-                val season = obj.optInt("temporada", 0).takeIf { it > 0 }
-                    ?: obj.optInt("season", 0).takeIf { it > 0 } ?: 1
-                if (url.isBlank()) return@mapIndexedNotNull null
-                season to Episode(
-                    id = url,
-                    number = number,
-                    title = obj.firstString("titulo", "title", "nombre", "name")
-                        .ifBlank { "Episodio $number" },
-                    synopsis = obj.firstString("sinopsis", "synopsis", "descripcion"),
-                    detailUrl = url,
-                    thumbnailUrl = absoluteUrl(
-                        obj.firstString("imagen", "poster", "thumbnail", "caratula", "image"),
-                        base
-                    ).ifBlank { null }
-                )
+                is String -> Triple("", item, "")
+                else -> return@mapNotNull null
             }
+            val url = absoluteUrl(rawUrl, referer)
+            if (url.isBlank() || adHosts.containsMatchIn(url)) return@mapNotNull null
+            VideoServer(
+                name = serverName(url, label, index),
+                url = url,
+                quality = quality.ifBlank {
+                    when {
+                        url.contains(".m3u8", true) -> "HLS"
+                        url.contains(".mp4", true) -> "MP4"
+                        else -> "Embed"
+                    }
+                },
+                headers = mapOf("Referer" to referer)
+            )
+        }.distinctBy { it.url }
+    }
+
+    /**
+     * Convierte el JSON de capítulos (variable JS o API) en temporadas.
+     * Formas: números (URL con urlPatron {slug}/{n}/{base}), strings (URL
+     * directa) u objetos (url/link/href, title/name/episode, temporada).
+     */
+    private fun seasonsFromJson(
+        json: String,
+        pageUrl: String,
+        urlPattern: String = ""
+    ): List<Season> {
+        val array = jsonArray(json, "capitulos", "episodios", "episodes", "data", "results")
+            ?: return emptyList()
+        val slug = pageUrl.trimEnd('/').substringBefore('?').substringAfterLast('/')
+        val base = pageUrl.trimEnd('/').substringBeforeLast('/', pageUrl)
+        val episodes = (0 until array.length()).mapNotNull { index ->
+            when (val item = array.opt(index)) {
+                is Number -> {
+                    val n = item.toInt()
+                    val link = if (urlPattern.isNotBlank()) {
+                        absoluteUrl(
+                            urlPattern.replace("{slug}", slug)
+                                .replace("{n}", n.toString())
+                                .replace("{base}", base),
+                            pageUrl
+                        )
+                    } else "$pageUrl-$n"
+                    1 to Episode(
+                        id = link, number = n,
+                        title = "Episodio $n", detailUrl = link
+                    )
+                }
+                is String -> {
+                    val link = absoluteUrl(item, pageUrl)
+                    if (link.isBlank()) return@mapNotNull null
+                    1 to Episode(
+                        id = link, number = index + 1,
+                        title = "Episodio ${index + 1}", detailUrl = link
+                    )
+                }
+                is org.json.JSONObject -> {
+                    val url = absoluteUrl(
+                        item.firstString("url", "link", "href", "slug"),
+                        pageUrl
+                    )
+                    if (url.isBlank()) return@mapNotNull null
+                    val number = item.optInt("numero", 0).takeIf { it > 0 }
+                        ?: item.optInt("number", 0).takeIf { it > 0 }
+                        ?: item.optInt("episodio", 0).takeIf { it > 0 }
+                        ?: Regex("(\\d{1,3})").find(url)?.value?.toIntOrNull()
+                        ?: (index + 1)
+                    val season = item.optInt("temporada", 0).takeIf { it > 0 }
+                        ?: item.optInt("season", 0).takeIf { it > 0 } ?: 1
+                    season to Episode(
+                        id = url,
+                        number = number,
+                        title = item.firstString(
+                            "titulo", "title", "nombre", "name", "episode"
+                        ).ifBlank { "Episodio $number" },
+                        synopsis = item.firstString("sinopsis", "synopsis", "descripcion"),
+                        detailUrl = url,
+                        thumbnailUrl = absoluteUrl(
+                            item.firstString(
+                                "imagen", "poster", "thumbnail", "caratula", "image"
+                            ),
+                            pageUrl
+                        ).ifBlank { null }
+                    )
+                }
+                else -> null
+            }
+        }
         return episodes.groupBy { it.first }.toSortedMap().map { (season, list) ->
             Season(
                 number = season,
@@ -522,6 +582,16 @@ class GenericHtmlExtractor(
                     .sortedBy { it.number }
             )
         }
+    }
+
+    /** Endpoint de API con placeholders {slug} y {url} reemplazados. */
+    private fun apiUrl(endpoint: String, pageUrl: String): String {
+        val slug = pageUrl.trimEnd('/').substringBefore('?').substringAfterLast('/')
+        return absoluteUrl(
+            endpoint.replace("{slug}", URLEncoder.encode(slug, "UTF-8"))
+                .replace("{url}", URLEncoder.encode(pageUrl, "UTF-8")),
+            script?.baseUrl?.ifBlank { pageUrl } ?: pageUrl
+        )
     }
 
     private suspend fun fetchText(url: String, referer: String): String? =
@@ -556,15 +626,7 @@ class GenericHtmlExtractor(
                 }
                 "api" -> {
                     if (current.serverEndpoint.isNotBlank()) {
-                        val slug = pageUrl.trimEnd('/').substringBefore('?')
-                            .substringAfterLast('/')
-                        val endpoint = absoluteUrl(
-                            current.serverEndpoint.replace(
-                                "{slug}",
-                                URLEncoder.encode(slug, "UTF-8")
-                            ),
-                            current.baseUrl.ifBlank { pageUrl }
-                        )
+                        val endpoint = apiUrl(current.serverEndpoint, pageUrl)
                         val json = fetchText(endpoint, pageUrl)
                         val servers = json?.let { serversFromJson(it, pageUrl) }.orEmpty()
                         if (servers.isNotEmpty()) return servers
@@ -669,7 +731,7 @@ class GenericHtmlExtractor(
                         .firstOrNull { it.isNotBlank() }
                 }
             }
-            var url = (fromSelector ?: fromPattern)?.trim()?.replace("\\/", "/").orEmpty()
+            var url = (fromPattern ?: fromSelector)?.trim()?.replace("\\/", "/").orEmpty()
             if (url.startsWith("//")) url = "https:$url"
             if (!url.startsWith("http://") && !url.startsWith("https://")) return@map server
             server.copy(
