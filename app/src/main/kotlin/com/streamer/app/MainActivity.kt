@@ -773,21 +773,71 @@ private fun InfoCell(icon: String, label: String, value: String, modifier: Modif
 
 @Composable
 private fun PlayerScreen(title: String, servers: List<VideoServer>, onBack: () -> Unit) {
-    var selected by remember { mutableStateOf(servers.firstOrNull()) }
+    var index by remember { mutableIntStateOf(0) }
+    var failed by remember { mutableStateOf<Set<Int>>(emptySet()) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var buffering by remember { mutableStateOf(false) }
+    val selected = servers.getOrNull(index)
     Column(Modifier.fillMaxSize().background(Color.Black)) {
         Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = onBack) { Text("← Volver", color = Cyan) }
             Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Bold)
         }
-        selected?.let { server ->
-            InternalPlayer(server, Modifier.fillMaxWidth().aspectRatio(16f / 9f))
-        } ?: Text("Sin servidor disponible.", Modifier.padding(16.dp))
-        Spacer(Modifier.height(12.dp))
+        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
+            if (selected != null && index !in failed) {
+                InternalPlayer(
+                    selected,
+                    Modifier.fillMaxSize(),
+                    onError = {
+                        val nowFailed = failed + index
+                        failed = nowFailed
+                        val next = servers.indices.firstOrNull { it !in nowFailed }
+                        if (next != null) {
+                            message = "Servidor no soportado, probando siguiente…"
+                            index = next
+                        } else {
+                            message = "No se pudo reproducir ningún servidor."
+                        }
+                    },
+                    onBuffering = { buffering = it }
+                )
+            } else {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text(
+                        message ?: "Sin servidor disponible.",
+                        color = GrayText, textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(16.dp)
+                    )
+                }
+            }
+            if (buffering) {
+                CircularProgressIndicator(
+                    Modifier.align(Alignment.Center), color = Cyan
+                )
+            }
+        }
+        message?.let {
+            Text(it, color = Cyan, fontSize = 13.sp,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+        }
+        Spacer(Modifier.height(4.dp))
         Text("Cambiar servidor", Modifier.padding(horizontal = 16.dp), fontWeight = FontWeight.Bold)
         LazyRow(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(servers) { server ->
-                FilterChip(selected = selected == server, onClick = { selected = server },
-                    label = { Text("${server.name} · ${server.quality}") })
+            itemsIndexed(servers) { i, server ->
+                FilterChip(
+                    selected = index == i,
+                    onClick = {
+                        index = i
+                        failed = failed - i
+                        message = null
+                    },
+                    label = {
+                        Text(
+                            "${server.name} · ${server.quality}" +
+                                if (i in failed) " ✕" else ""
+                        )
+                    }
+                )
             }
         }
     }
