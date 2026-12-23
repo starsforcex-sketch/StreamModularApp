@@ -374,7 +374,8 @@ class GenericHtmlExtractor(
         val scripts = doc.select("script").joinToString("\n") { it.data().ifBlank { it.html() } }
         val start = scripts.indexOf(variable)
         if (start < 0) return null
-        val equals = scripts.indexOf('=', start + variable.length)
+        val equals = if (variable.contains('=')) start + variable.indexOf('=')
+            else scripts.indexOf('=', start + variable.length)
         if (equals < 0) return null
         var i = equals + 1
         while (i < scripts.length && scripts[i].isWhitespace()) i++
