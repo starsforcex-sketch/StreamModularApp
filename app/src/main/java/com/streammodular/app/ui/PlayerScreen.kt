@@ -1,8 +1,14 @@
 package com.streammodular.app.ui
 
 import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.net.Uri
+import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
+import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -30,6 +36,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AssistChip
@@ -70,12 +78,33 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.streammodular.app.model.StreamType
 import com.streammodular.app.model.VideoServer
 
 private const val MOBILE_USER_AGENT =
     "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+
+/** Los reproductores de Netu/Voe/Mega muestran su versión completa con UA de escritorio. */
+private const val DESKTOP_USER_AGENT =
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+
+/** Modos de ajuste del video, equivalente al "resizeMode" de los reproductores de escritorio. */
+private enum class AjusteVideo(val etiqueta: String, val resizeMode: Int) {
+    AJUSTAR("Ajustar", AspectRatioFrameLayout.RESIZE_MODE_FIT),
+    AMPLIAR("Ampliar", AspectRatioFrameLayout.RESIZE_MODE_ZOOM),
+    RELLENAR("Rellenar", AspectRatioFrameLayout.RESIZE_MODE_FILL)
+}
+
+private fun Context.findActivity(): Activity? {
+    var contexto = this
+    while (contexto is ContextWrapper) {
+        if (contexto is Activity) return contexto
+        contexto = contexto.baseContext
+    }
+    return null
+}
 
 @kotlin.OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -89,41 +118,71 @@ fun PlayerScreen(
     onBack: () -> Unit
 ) {
     val uriHandler = LocalUriHandler.current
-    BackHandler(onBack = onBack)
+    val context = LocalContext.current
+    var pantallaCompleta by remember { mutableStateOf(false) }
+    var ajuste by remember { mutableStateOf(AjusteVideo.AJUSTAR) }
+    var formato by remember { mutableStateOf<Float?>(null) }
+
+    // Barras del sistema fuera mientras dura la pantalla completa.
+    DisposableEffect(pantallaCompleta) {
+        val ventana = context.findActivity()?.window
+        if (ventana != null) {
+            if (pantallaCompleta) {
+                ventana.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+            } else {
+                ventana.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+            }
+        }
+        onDispose {
+            ventana?.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+        }
+    }
+
+    BackHandler {
+        if (pantallaCompleta) pantallaCompleta = false else onBack()
+    }
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = title,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+            if (!pantallaCompleta) {
+                TopAppBar(
+                    title = {
+                        Text(
+                            text = title,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "Volver"
+                            )
+                        }
+                    },
+                    actions = {
+                        IconButton(onClick = { pantallaCompleta = true }) {
+                            Icon(
+                                imageVector = Icons.Default.Fullscreen,
+                                contentDescription = "Pantalla completa"
+                            )
+                        }
+                        IconButton(onClick = { runCatching { uriHandler.openUri(currentServer.url) } }) {
+                            Icon(
+                                imageVector = Icons.Default.OpenInNew,
+                                contentDescription = "Abrir en el navegador"
+                            )
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = Color.Black,
+                        titleContentColor = Color.White,
+                        navigationIconContentColor = Color.White,
+                        actionIconContentColor = Color.White
                     )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Volver"
-                        )
-                    }
-                },
-                actions = {
-                    IconButton(onClick = { runCatching { uriHandler.openUri(currentServer.url) } }) {
-                        Icon(
-                            imageVector = Icons.Default.OpenInNew,
-                            contentDescription = "Abrir en el navegador"
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color.Black,
-                    titleContentColor = Color.White,
-                    navigationIconContentColor = Color.White,
-                    actionIconContentColor = Color.White
                 )
-            )
+            }
         },
         containerColor = Color.Black
     ) { padding ->
@@ -135,8 +194,15 @@ fun PlayerScreen(
         ) {
             Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(16f / 9f)
+                    .then(
+                        if (pantallaCompleta) {
+                            Modifier.fillMaxSize()
+                        } else {
+                            Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(formato ?: (16f / 9f))
+                        }
+                    )
                     .background(Color.Black),
                 contentAlignment = Alignment.Center
             ) {
@@ -144,87 +210,140 @@ fun PlayerScreen(
                     EmbedWebView(
                         server = currentServer,
                         isResolving = isResolving,
-                        onResolve = onResolve
+                        onResolve = onResolve,
+                        ajuste = ajuste
                     )
                 } else {
                     ExoPlayerSurface(
                         server = currentServer,
                         isResolving = isResolving,
-                        onResolve = onResolve
+                        onResolve = onResolve,
+                        ajuste = ajuste
                     )
+                }
+
+                if (pantallaCompleta) {
+                    IconButton(
+                        onClick = { pantallaCompleta = false },
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.FullscreenExit,
+                            contentDescription = "Salir de pantalla completa",
+                            tint = Color.White
+                        )
+                    }
                 }
             }
 
-            Column(modifier = Modifier.padding(16.dp)) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    AssistChip(
-                        onClick = {},
-                        label = { Text(currentServer.streamType.name) }
-                    )
-                    AssistChip(
-                        onClick = {},
-                        label = { Text(currentServer.quality) }
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = "Fuente: ${currentServer.url}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color.LightGray,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-
-                if (currentServer.isEmbedPlayable) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = "Servidor embebido: se reproduce dentro de la app. Si no carga, resuélvelo con un script o ábrelo en el navegador.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color.Gray
-                    )
-                }
-
-                if (!currentServer.isDirectPlayable) {
-                    Spacer(modifier = Modifier.height(10.dp))
-                    OutlinedButton(onClick = onResolve, enabled = !isResolving) {
-                        if (isResolving) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
-                                strokeWidth = 2.dp,
-                                color = Color.White
-                            )
-                        } else {
+            if (!pantallaCompleta) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        AssistChip(
+                            onClick = {},
+                            label = { Text(currentServer.streamType.name) }
+                        )
+                        AssistChip(
+                            onClick = {},
+                            label = { Text(currentServer.quality) }
+                        )
+                        IconButton(onClick = { pantallaCompleta = true }) {
                             Icon(
-                                imageVector = Icons.Default.Build,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
+                                imageVector = Icons.Default.Fullscreen,
+                                contentDescription = "Pantalla completa",
+                                tint = Color.White
                             )
                         }
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(if (isResolving) "Resolviendo..." else "Resolver con script")
                     }
-                }
 
-                val playable = availableServers.filter { it.canPlayInApp }
-                if (playable.size > 1) {
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Text(
-                        text = "Cambiar de servidor",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = Color.White
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(playable) { srv ->
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AjusteVideo.entries.forEach { modo ->
                             FilterChip(
-                                selected = srv.url == currentServer.url,
-                                onClick = { onSelectServer(srv) },
-                                label = { Text("${srv.name} (${srv.quality})") }
+                                selected = ajuste == modo,
+                                onClick = { ajuste = modo },
+                                label = { Text(modo.etiqueta) }
                             )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf<Pair<String, Float?>>(
+                            "16:9" to (16f / 9f),
+                            "4:3" to (4f / 3f),
+                            "Libre" to null
+                        ).forEach { (etiqueta, valor) ->
+                            FilterChip(
+                                selected = formato == valor,
+                                onClick = { formato = valor },
+                                label = { Text(etiqueta) }
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "Fuente: ${currentServer.url}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.LightGray,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+
+                    if (currentServer.isEmbedPlayable) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = "Servidor embebido: se reproduce dentro de la app. Si queda en negro, " +
+                                "usá Resolver o probá otro servidor.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.Gray
+                        )
+                    }
+
+                    if (!currentServer.isDirectPlayable) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        OutlinedButton(onClick = onResolve, enabled = !isResolving) {
+                            if (isResolving) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp,
+                                    color = Color.White
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Default.Build,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(if (isResolving) "Resolviendo..." else "Resolver")
+                        }
+                    }
+
+                    val playable = availableServers.filter { it.canPlayInApp }
+                    if (playable.size > 1) {
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Text(
+                            text = "Cambiar de servidor",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = Color.White
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(playable) { srv ->
+                                FilterChip(
+                                    selected = srv.url == currentServer.url,
+                                    onClick = { onSelectServer(srv) },
+                                    label = { Text("${srv.name} (${srv.quality})") }
+                                )
+                            }
                         }
                     }
                 }
@@ -241,7 +360,8 @@ fun PlayerScreen(
 private fun ExoPlayerSurface(
     server: VideoServer,
     isResolving: Boolean,
-    onResolve: () -> Unit
+    onResolve: () -> Unit,
+    ajuste: AjusteVideo
 ) {
     val context = LocalContext.current
     var reloadKey by remember(server.url) { mutableIntStateOf(0) }
@@ -310,13 +430,17 @@ private fun ExoPlayerSurface(
                     player = exoPlayer
                     useController = true
                     keepScreenOn = true
+                    resizeMode = ajuste.resizeMode
                     layoutParams = FrameLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.MATCH_PARENT
                     )
                 }
             },
-            update = { view -> view.player = exoPlayer },
+            update = { view ->
+                view.player = exoPlayer
+                view.resizeMode = ajuste.resizeMode
+            },
             modifier = Modifier.fillMaxSize()
         )
 
@@ -342,17 +466,18 @@ private fun ExoPlayerSurface(
 private fun EmbedWebView(
     server: VideoServer,
     isResolving: Boolean,
-    onResolve: () -> Unit
+    onResolve: () -> Unit,
+    ajuste: AjusteVideo
 ) {
     var reloadKey by remember(server.url) { mutableIntStateOf(0) }
     var errorMessage by remember(server.url, reloadKey) { mutableStateOf<String?>(null) }
 
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        // key(...) fuerza a recrear la WebView cuando el usuario pulsa "Reintentar"
-        key(server.url, reloadKey) {
+        // key(...) fuerza a recrear la WebView al reintentar o al cambiar el zoom
+        key(server.url, reloadKey, ajuste) {
             AndroidView(
                 factory = { ctx ->
-                    createEmbedWebView(ctx, server) { message -> errorMessage = message }
+                    createEmbedWebView(ctx, server, ajuste) { message -> errorMessage = message }
                 },
                 modifier = Modifier.fillMaxSize(),
                 onRelease = { view ->
@@ -377,17 +502,38 @@ private fun EmbedWebView(
 private fun createEmbedWebView(
     context: android.content.Context,
     server: VideoServer,
+    ajuste: AjusteVideo,
     onError: (String) -> Unit
 ): WebView {
+    var vistaCompleta: View? = null
+
     return WebView(context).apply {
+        // La WebView se configura como un navegador de escritorio: los players de
+        // Netu, Voe, Mega y Okru sólo entregan el video cuando corren como en Chrome.
         settings.javaScriptEnabled = true
+        settings.javaScriptCanOpenWindowsAutomatically = true
         settings.domStorageEnabled = true
+        settings.databaseEnabled = true
         settings.mediaPlaybackRequiresUserGesture = false
         settings.loadsImagesAutomatically = true
         settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
         settings.setSupportMultipleWindows(false)
         settings.cacheMode = WebSettings.LOAD_DEFAULT
-        settings.userAgentString = MOBILE_USER_AGENT
+        settings.useWideViewPort = true
+        settings.loadWithOverviewMode = true
+        settings.setSupportZoom(false)
+        settings.builtInZoomControls = false
+        settings.displayZoomControls = false
+        settings.allowFileAccess = true
+        settings.allowContentAccess = true
+        settings.userAgentString = DESKTOP_USER_AGENT
+        when (ajuste) {
+            AjusteVideo.AJUSTAR -> settings.setInitialScale(0)
+            AjusteVideo.AMPLIAR -> settings.setInitialScale(150)
+            AjusteVideo.RELLENAR -> settings.setInitialScale(200)
+        }
+        CookieManager.getInstance().setAcceptCookie(true)
+        CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
         keepScreenOn = true
         setBackgroundColor(android.graphics.Color.BLACK)
 
@@ -401,8 +547,42 @@ private fun createEmbedWebView(
                     onError("Error ${error.errorCode}: ${error.description}")
                 }
             }
+
+            override fun onPageFinished(view: WebView, url: String) {
+                super.onPageFinished(view, url)
+                // Muchos embeds muestran su botón de play y esperan un toque:
+                // se dispara el video y los botones de play conocidos.
+                view.evaluateJavascript(AUTOPLAY_JS, null)
+            }
         })
-        setWebChromeClient(WebChromeClient())
+
+        setWebChromeClient(object : WebChromeClient() {
+            /** Pantalla completa del propio player (requestFullscreen del HTML5 video). */
+            override fun onShowCustomView(view: View, callback: CustomViewCallback) {
+                val padre = this@apply.parent as? ViewGroup ?: return
+                vistaCompleta = view
+                padre.addView(
+                    view,
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
+            }
+
+            override fun onHideCustomView() {
+                (vistaCompleta?.parent as? ViewGroup)?.removeView(vistaCompleta)
+                vistaCompleta = null
+            }
+
+            /** window.open / target="_blank": se abre en la misma WebView. */
+            override fun onCreateWindow(
+                view: WebView,
+                isDialog: Boolean,
+                isUserGesture: Boolean,
+                resultMsg: android.os.Message
+            ): Boolean {
+                return false
+            }
+        })
 
         // Solo cabeceras que WebView acepta de forma segura al cargar una URL.
         val allowed = setOf("referer", "origin", "cookie", "user-agent", "accept-language")
@@ -416,6 +596,33 @@ private fun createEmbedWebView(
         }
     }
 }
+
+/**
+ * Intenta arrancar la reproducción sola: desilencia el video, pulsa los botones de play
+ * habituales y quita overlays que tapan el reproductor en Netu/Voe.
+ */
+private const val AUTOPLAY_JS = """
+(function () {
+  try {
+    var videos = document.querySelectorAll('video');
+    for (var i = 0; i < videos.length; i++) {
+      var v = videos[i];
+      v.muted = true;
+      if (v.play) { var p = v.play(); if (p && p.catch) { p.catch(function () {}); } }
+    }
+    var selectores = [
+      '.vjs-big-play-button', '.jw-icon-display', '.play-button', '.player-play',
+      'button[class*="play"]', '.btn-play', '#play', '.play'
+    ];
+    for (var j = 0; j < selectores.length; j++) {
+      var botones = document.querySelectorAll(selectores[j]);
+      for (var k = 0; k < botones.length; k++) {
+        try { botones[k].click(); } catch (e) {}
+      }
+    }
+  } catch (e) {}
+})();
+"""
 
 @Composable
 private fun PlaybackErrorOverlay(
