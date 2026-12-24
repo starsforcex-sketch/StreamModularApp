@@ -19,6 +19,8 @@ import android.widget.FrameLayout
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,6 +42,7 @@ import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -55,6 +58,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -70,6 +74,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.MediaItem as Media3Item
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
@@ -82,6 +89,7 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.streammodular.app.model.StreamType
 import com.streammodular.app.model.VideoServer
+import kotlinx.coroutines.delay
 
 private const val MOBILE_USER_AGENT =
     "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
@@ -95,6 +103,16 @@ private enum class AjusteVideo(val etiqueta: String, val resizeMode: Int) {
     AJUSTAR("Ajustar", AspectRatioFrameLayout.RESIZE_MODE_FIT),
     AMPLIAR("Ampliar", AspectRatioFrameLayout.RESIZE_MODE_ZOOM),
     RELLENAR("Rellenar", AspectRatioFrameLayout.RESIZE_MODE_FILL)
+}
+
+/** Devuelve las barras del sistema y el modo normal de la ventana. */
+private fun salirDePantallaCompleta(
+    ventana: android.view.Window,
+    controlador: WindowInsetsControllerCompat
+) {
+    ventana.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+    WindowCompat.setDecorFitsSystemWindows(ventana, true)
+    controlador.show(WindowInsetsCompat.Type.systemBars())
 }
 
 private fun Context.findActivity(): Activity? {
@@ -122,19 +140,39 @@ fun PlayerScreen(
     var pantallaCompleta by remember { mutableStateOf(false) }
     var ajuste by remember { mutableStateOf(AjusteVideo.AJUSTAR) }
     var formato by remember { mutableStateOf<Float?>(null) }
+    // Panel de tamaño dentro de pantalla completa.
+    var panelTamano by remember { mutableStateOf(false) }
 
-    // Barras del sistema fuera mientras dura la pantalla completa.
+    // El panel se cierra solo para no tapar el video.
+    LaunchedEffect(panelTamano, pantallaCompleta) {
+        if (panelTamano && pantallaCompleta) {
+            delay(6000)
+            panelTamano = false
+        }
+    }
+
+    // Barras del sistema fuera mientras dura la pantalla completa (video de borde a borde).
     DisposableEffect(pantallaCompleta) {
-        val ventana = context.findActivity()?.window
-        if (ventana != null) {
+        val activity = context.findActivity()
+        val ventana = activity?.window
+        val controlador = ventana?.let { WindowInsetsControllerCompat(it, it.decorView) }
+
+        if (ventana != null && controlador != null) {
             if (pantallaCompleta) {
                 ventana.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+                WindowCompat.setDecorFitsSystemWindows(ventana, false)
+                controlador.systemBarsBehavior =
+                    WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                controlador.hide(WindowInsetsCompat.Type.systemBars())
             } else {
-                ventana.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+                salirDePantallaCompleta(ventana, controlador)
             }
         }
+
         onDispose {
-            ventana?.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+            if (ventana != null && controlador != null) {
+                salirDePantallaCompleta(ventana, controlador)
+            }
         }
     }
 
@@ -206,20 +244,31 @@ fun PlayerScreen(
                     .background(Color.Black),
                 contentAlignment = Alignment.Center
             ) {
-                if (currentServer.isEmbedPlayable) {
-                    EmbedWebView(
-                        server = currentServer,
-                        isResolving = isResolving,
-                        onResolve = onResolve,
-                        ajuste = ajuste
-                    )
+                // En pantalla completa el formato elegido encuadra el video; "Libre" lo estira.
+                val modificadorVideo = if (pantallaCompleta && formato != null) {
+                    Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(formato ?: (16f / 9f))
                 } else {
-                    ExoPlayerSurface(
-                        server = currentServer,
-                        isResolving = isResolving,
-                        onResolve = onResolve,
-                        ajuste = ajuste
-                    )
+                    Modifier.fillMaxSize()
+                }
+
+                Box(modifier = modificadorVideo, contentAlignment = Alignment.Center) {
+                    if (currentServer.isEmbedPlayable) {
+                        EmbedWebView(
+                            server = currentServer,
+                            isResolving = isResolving,
+                            onResolve = onResolve,
+                            ajuste = ajuste
+                        )
+                    } else {
+                        ExoPlayerSurface(
+                            server = currentServer,
+                            isResolving = isResolving,
+                            onResolve = onResolve,
+                            ajuste = ajuste
+                        )
+                    }
                 }
 
                 if (pantallaCompleta) {
@@ -234,6 +283,39 @@ fun PlayerScreen(
                             contentDescription = "Salir de pantalla completa",
                             tint = Color.White
                         )
+                    }
+
+                    // Tamaño y formato disponibles también con el video estirado.
+                    IconButton(
+                        onClick = { panelTamano = !panelTamano },
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(12.dp)
+                            .background(Color.Black.copy(alpha = 0.45f), CircleShape)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Settings,
+                            contentDescription = "Tamaño y formato del video",
+                            tint = Color.White
+                        )
+                    }
+
+                    if (panelTamano) {
+                        Column(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(bottom = 12.dp)
+                                .background(
+                                    color = Color.Black.copy(alpha = 0.72f),
+                                    shape = RoundedCornerShape(14.dp)
+                                )
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            ChipsAjuste(ajuste = ajuste, onAjuste = { ajuste = it })
+                            Spacer(modifier = Modifier.height(6.dp))
+                            ChipsFormato(formato = formato, onFormato = { formato = it })
+                        }
                     }
                 }
             }
@@ -262,30 +344,10 @@ fun PlayerScreen(
                     }
 
                     Spacer(modifier = Modifier.height(6.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        AjusteVideo.entries.forEach { modo ->
-                            FilterChip(
-                                selected = ajuste == modo,
-                                onClick = { ajuste = modo },
-                                label = { Text(modo.etiqueta) }
-                            )
-                        }
-                    }
+                    ChipsAjuste(ajuste = ajuste, onAjuste = { ajuste = it })
 
                     Spacer(modifier = Modifier.height(6.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf<Pair<String, Float?>>(
-                            "16:9" to (16f / 9f),
-                            "4:3" to (4f / 3f),
-                            "Libre" to null
-                        ).forEach { (etiqueta, valor) ->
-                            FilterChip(
-                                selected = formato == valor,
-                                onClick = { formato = valor },
-                                label = { Text(etiqueta) }
-                            )
-                        }
-                    }
+                    ChipsFormato(formato = formato, onFormato = { formato = it })
 
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
@@ -348,6 +410,38 @@ fun PlayerScreen(
                     }
                 }
             }
+        }
+    }
+}
+
+/** Modos de encuadre (Ajustar / Ampliar / Rellenar). */
+@Composable
+private fun ChipsAjuste(ajuste: AjusteVideo, onAjuste: (AjusteVideo) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        AjusteVideo.entries.forEach { modo ->
+            FilterChip(
+                selected = ajuste == modo,
+                onClick = { onAjuste(modo) },
+                label = { Text(modo.etiqueta) }
+            )
+        }
+    }
+}
+
+/** Formato del video (16:9 / 4:3 / Libre). */
+@Composable
+private fun ChipsFormato(formato: Float?, onFormato: (Float?) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf<Pair<String, Float?>>(
+            "16:9" to (16f / 9f),
+            "4:3" to (4f / 3f),
+            "Libre" to null
+        ).forEach { (etiqueta, valor) ->
+            FilterChip(
+                selected = formato == valor,
+                onClick = { onFormato(valor) },
+                label = { Text(etiqueta) }
+            )
         }
     }
 }
