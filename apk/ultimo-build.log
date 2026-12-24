@@ -11,9 +11,9 @@ BUILD SUCCESSFUL in 2m 1s
 > Task :app:mapReleaseSourceSetPaths
 > Task :app:generateReleaseResources
 > Task :app:packageReleaseResources
-> Task :app:createReleaseCompatibleScreenManifests
+> Task :app:parseReleaseLocalResources
 --
-BUILD SUCCESSFUL in 3m 46s
+BUILD SUCCESSFUL in 4m 3s
 50 actionable tasks: 50 executed
 APK final (release, R8)
 
@@ -145,8 +145,8 @@ WARNING: R8: An error occurred when parsing kotlin metadata. This normally happe
 > Task :app:packageRelease
 > Task :app:createReleaseApkListingFileRedirect
 > Task :app:assembleRelease
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1798094624875.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1798095056283.json
 
-BUILD SUCCESSFUL in 3m 46s
+BUILD SUCCESSFUL in 4m 3s
 50 actionable tasks: 50 executed
 APK final (release, R8)
