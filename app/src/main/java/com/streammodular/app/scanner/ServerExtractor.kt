@@ -239,8 +239,7 @@ class IframeServerExtractor(
                         url = embedUrl,
                         quality = "Web",
                         streamType = StreamType.EMBED,
-                        headers = mapOf("Referer" to pageUrl),
-                        isDirectPlayable = false
+                        headers = mapOf("Referer" to pageUrl)
                     )
                 )
             }

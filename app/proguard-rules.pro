@@ -1,0 +1,35 @@
+# Reglas de R8 / ProGuard para StreamModular
+
+# --- Kotlinx Serialization ---
+-keepattributes *Annotation*, InnerClasses
+-dontnote kotlinx.serialization.**
+
+-keepclassmembers class kotlinx.serialization.json.** {
+    *** Companion;
+}
+-keepclasseswithmembers class kotlinx.serialization.json.** {
+    kotlinx.serialization.KSerializer serializer(...);
+}
+
+-keep,includedescriptorclasses class com.streammodular.app.model.**$$serializer { *; }
+-keepclassmembers class com.streammodular.app.model.** {
+    *** Companion;
+}
+-keepclasseswithmembers class com.streammodular.app.model.** {
+    kotlinx.serialization.KSerializer serializer(...);
+}
+
+# --- OkHttp / Okio ---
+-dontwarn okhttp3.**
+-dontwarn okio.**
+-dontwarn org.conscrypt.**
+-dontwarn org.bouncycastle.**
+-dontwarn org.openjsse.**
+
+# --- Jsoup ---
+-keep class org.jsoup.** { *; }
+-dontwarn org.jsoup.**
+
+# --- Media3 / ExoPlayer ---
+-dontwarn androidx.media3.**
+-keep class androidx.media3.exoplayer.** { *; }

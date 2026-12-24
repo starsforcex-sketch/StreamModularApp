@@ -26,14 +26,32 @@ data class VideoServer(
     val url: String,
     val quality: String = "Auto",
     val streamType: StreamType = StreamType.UNKNOWN,
-    val headers: Map<String, String> = emptyMap(),
-    val isDirectPlayable: Boolean = streamType in listOf(
-        StreamType.HLS,
-        StreamType.DASH,
-        StreamType.MP4,
-        StreamType.WEBM
-    )
-)
+    val headers: Map<String, String> = emptyMap()
+) {
+    /**
+     * Se calcula a partir de [streamType] para que nunca se desincronice
+     * al deserializar configuraciones antiguas o al hacer copy().
+     */
+    val isDirectPlayable: Boolean
+        get() = streamType in DIRECT_PLAYABLE_TYPES
+
+    /** Servidores EMBED se reproducen en la WebView interna, no con ExoPlayer. */
+    val isEmbedPlayable: Boolean
+        get() = streamType == StreamType.EMBED
+
+    /** Cualquier servidor que la app puede reproducir sin salir a un navegador externo. */
+    val canPlayInApp: Boolean
+        get() = isDirectPlayable || isEmbedPlayable
+
+    companion object {
+        private val DIRECT_PLAYABLE_TYPES = setOf(
+            StreamType.HLS,
+            StreamType.DASH,
+            StreamType.MP4,
+            StreamType.WEBM
+        )
+    }
+}
 
 @Serializable
 data class Episode(

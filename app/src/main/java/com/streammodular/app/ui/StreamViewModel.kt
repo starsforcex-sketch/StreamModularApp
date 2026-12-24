@@ -1,6 +1,7 @@
 package com.streammodular.app.ui
 
 import android.app.Application
+import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.streammodular.app.model.CatalogSection
@@ -38,14 +39,26 @@ data class StreamUiState(
 
 class StreamViewModel(application: Application) : AndroidViewModel(application) {
     private val providerManager = ProviderManager(application.applicationContext)
+    private val prefs = application.applicationContext
+        .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     private val _uiState = MutableStateFlow(
-        StreamUiState(modules = providerManager.getAllModules())
+        StreamUiState(
+            modules = providerManager.getAllModules(),
+            favoriteIds = loadFavorites()
+        )
     )
     val uiState: StateFlow<StreamUiState> = _uiState.asStateFlow()
 
     init {
         loadCatalogs()
+    }
+
+    private fun loadFavorites(): Set<String> =
+        prefs.getStringSet(KEY_FAVORITES, null)?.toSet().orEmpty()
+
+    private fun persistFavorites(ids: Set<String>) {
+        prefs.edit().putStringSet(KEY_FAVORITES, ids.toSet()).apply()
     }
 
     fun loadCatalogs() {
@@ -269,13 +282,14 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun toggleFavorite(mediaId: String) {
-        _uiState.update { state ->
-            val updated = if (mediaId in state.favoriteIds) {
-                state.favoriteIds - mediaId
-            } else {
-                state.favoriteIds + mediaId
-            }
-            state.copy(favoriteIds = updated)
-        }
+        val current = _uiState.value.favoriteIds
+        val updated = if (mediaId in current) current - mediaId else current + mediaId
+        _uiState.update { it.copy(favoriteIds = updated) }
+        persistFavorites(updated)
+    }
+
+    companion object {
+        private const val PREFS_NAME = "stream_modular_prefs"
+        private const val KEY_FAVORITES = "favorite_ids"
     }
 }

@@ -1251,7 +1251,7 @@ fun ServerCard(
                 )
             }
             Spacer(modifier = Modifier.width(8.dp))
-            if (server.isDirectPlayable) {
+            if (server.canPlayInApp) {
                 Button(
                     onClick = onPlay,
                     colors = ButtonDefaults.buttonColors(containerColor = AccentPurpleDeep)

@@ -4,10 +4,12 @@ import com.streammodular.app.model.MediaType
 import com.streammodular.app.model.ModuleType
 import com.streammodular.app.model.StreamType
 import com.streammodular.app.model.UrlModuleConfig
+import com.streammodular.app.model.VideoServer
 import com.streammodular.app.scanner.ServerExtractorRegistry
 import com.streammodular.app.scanner.UrlScanner
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -25,6 +27,30 @@ class UrlScannerTest {
         assertEquals(StreamType.HLS, server.streamType)
         assertEquals("1080p", server.quality)
         assertTrue(server.isDirectPlayable)
+    }
+
+    @Test
+    fun `VideoServer playback flags are derived from the stream type`() {
+        val embed = VideoServer(
+            name = "Embed",
+            url = "https://embed.ejemplo.com/v/1",
+            streamType = StreamType.EMBED
+        )
+        assertFalse(embed.isDirectPlayable)
+        assertTrue(embed.isEmbedPlayable)
+        assertTrue(embed.canPlayInApp)
+
+        val hls = VideoServer(
+            name = "HLS",
+            url = "https://cdn.ejemplo.com/master.m3u8",
+            streamType = StreamType.HLS
+        )
+        assertTrue(hls.isDirectPlayable)
+        assertFalse(hls.isEmbedPlayable)
+        assertTrue(hls.canPlayInApp)
+
+        val unknown = VideoServer(name = "Página", url = "https://ejemplo.com/pagina")
+        assertFalse(unknown.canPlayInApp)
     }
 
     @Test
