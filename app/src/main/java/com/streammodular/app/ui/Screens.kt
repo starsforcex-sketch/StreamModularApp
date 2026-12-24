@@ -1578,6 +1578,13 @@ private val SPEC_EXAMPLE_JSON = """
   },
   "resolvers": [
     {
+      "nombre": "Netu",
+      "coincide": "netu.tv,netu.io,netu.cc,hqq.tv,hqq.ac,waaw.to",
+      "selector": "",
+      "patron": "(?:file|src)\\s*:\\s*[\"'](https?://[^\"']+\\.(?:m3u8|mp4)[^\"']*)[\"']",
+      "atributo": ""
+    },
+    {
       "nombre": "YourUpload",
       "coincide": "yourupload.com",
       "selector": "video source, video",

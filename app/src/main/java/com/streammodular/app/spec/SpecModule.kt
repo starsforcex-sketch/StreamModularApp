@@ -138,12 +138,21 @@ data class SpecResolver(
 ) {
     fun matches(url: String): Boolean {
         if (coincide.isBlank()) return false
+        // Un mismo hosting usa varios dominios (netu.tv, hqq.tv, hqq.ac…): se aceptan
+        // separados por coma o espacio en el campo "coincide".
+        val needles = coincide.split(',', ';', ' ')
+            .map {
+                it.trim().lowercase()
+                    .removePrefix("*.")
+                    .removePrefix(".")
+                    .substringBefore('/')
+            }
+            .filter { it.isNotBlank() }
+        if (needles.isEmpty()) return false
         val host = runCatching { java.net.URI(url).host?.lowercase() }.getOrNull()
-            ?: return url.lowercase().contains(coincide.lowercase())
-        val needle = coincide.trim().lowercase()
-            .removePrefix("*.")
-            .removePrefix(".")
-            .substringBefore('/')
-        return host == needle || host.endsWith(".$needle") || host.contains(needle)
+            ?: return needles.any { url.lowercase().contains(it) }
+        return needles.any { needle ->
+            host == needle || host.endsWith(".$needle") || host.contains(needle)
+        }
     }
 }

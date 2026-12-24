@@ -575,4 +575,38 @@ class SpecEngineTest {
         assertEquals(2, engine.parseEpisodes(spec, url, html).size)
         assertEquals(1, engine.parseServers(spec, url, html).size)
     }
+
+    @Test
+    fun `el resolver de netu coincide con todos sus dominios`() {
+        val netu = SpecResolver(
+            nombre = "Netu",
+            coincide = "netu.tv,netu.io,hqq.tv,hqq.ac,waaw.to"
+        )
+
+        assertTrue(netu.matches("https://netu.tv/watch_video.php?v=ABC123"))
+        assertTrue(netu.matches("https://www.hqq.tv/player/embed_player.php?vid=ABC123"))
+        assertTrue(netu.matches("https://waaw.to/watch_video.php?v=ABC123"))
+        assertTrue(!netu.matches("https://voe.sx/e/xyz"))
+        assertTrue(!netu.matches("https://yourupload.com/embed/xyz"))
+    }
+
+    @Test
+    fun `el resolver de netu saca el m3u8 cuando la pagina lo expone`() {
+        val netu = SpecResolver(
+            nombre = "Netu",
+            coincide = "netu.tv,hqq.tv",
+            patron = """(?:file|src)\s*:\s*["'](https?://[^"']+\.(?:m3u8|mp4)[^"']*)["']"""
+        )
+        val html = """<script>jw.setup({ file: "https://s12.hqq.tv/videos/abc.mp4/index.m3u8" });</script>"""
+        val pedido = com.streammodular.app.model.VideoServer(
+            name = "Netu",
+            url = "https://netu.tv/watch_video.php?v=ABC123",
+            streamType = com.streammodular.app.model.StreamType.EMBED
+        )
+
+        val resuelto = engine.resolveEmbed(netu, pedido.url, html)
+
+        assertNotNull(resuelto)
+        assertEquals("https://s12.hqq.tv/videos/abc.mp4/index.m3u8", resuelto!!.url)
+    }
 }
