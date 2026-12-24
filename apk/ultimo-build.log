@@ -1,7 +1,7 @@
 ### Errores de compilación
 
 ### Resumen de Gradle
-BUILD SUCCESSFUL in 2m 1s
+BUILD SUCCESSFUL in 2m 6s
 22 actionable tasks: 22 executed
 > Task :app:checkKotlinGradlePluginConfigurationErrors SKIPPED
 > Task :app:preBuild UP-TO-DATE
@@ -11,9 +11,9 @@ BUILD SUCCESSFUL in 2m 1s
 > Task :app:mapReleaseSourceSetPaths
 > Task :app:generateReleaseResources
 > Task :app:packageReleaseResources
-> Task :app:parseReleaseLocalResources
+> Task :app:createReleaseCompatibleScreenManifests
 --
-BUILD SUCCESSFUL in 4m 3s
+BUILD SUCCESSFUL in 4m 2s
 50 actionable tasks: 50 executed
 APK final (release, R8)
 
@@ -38,10 +38,12 @@ testcase name="resolver payload with array of objects becomes playable servers"
 testcase name="resolver payload without media extension is treated as embed"
 testcase name="resolver payload with plain url strings is accepted"
 testcase name="page script payload becomes catalog items with resolved urls"
+testcase name="sin servidores el capitulo se abre en la web interna"
 testcase name="el resolver de netu saca el m3u8 cuando la pagina lo expone"
 testcase name="extrae capitulos desde la variable javascript con comas finales y comillas simples"
 testcase name="coincide solo con los hosts del resolver"
 testcase name="deduce los servidores de iframes y del javascript de la pagina"
+testcase name="la ficha del anime no inventa un reproductor"
 testcase name="lee el total de capitulos del texto cuando no hay lista"
 testcase name="el resolver de netu coincide con todos sus dominios"
 testcase name="sin urlPatron el total de capitulos sale del array JS"
@@ -50,6 +52,7 @@ testcase name="detecta planillas invalidas"
 testcase name="deduce los capitulos de los enlaces ver cuando la planilla no los define"
 testcase name="usa la meta descripcion cuando el selector de sinopsis no coincide"
 testcase name="tioanime - catalogo con article anime"
+testcase name="servidores desde var videos con solo codigo"
 testcase name="lee sinopsis total de capitulos y episodios desde json-ld"
 testcase name="extrae el catalogo con los selectores de la planilla"
 testcase name="auto arma los episodios desde el array JS si el sitio declara la ruta"
@@ -61,6 +64,7 @@ testcase name="los patrones estaticos del motor compilan"
 testcase name="el array js con objetos comas finales y llaves se limpia sin regex"
 testcase name="el resolver puede usar selector y atributo"
 testcase name="el resolver saca el m3u8 desde el html del embed usando el patron"
+testcase name="servidores desde data-server y data-code"
 testcase name="la planilla del ejemplo es valida"
 testcase name="scanUrl detects direct m3u8 stream without network"
 testcase name="parseHtmlResponse extracts video tags, script streams, iframes, and episodes"
@@ -145,8 +149,8 @@ WARNING: R8: An error occurred when parsing kotlin metadata. This normally happe
 > Task :app:packageRelease
 > Task :app:createReleaseApkListingFileRedirect
 > Task :app:assembleRelease
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1798095056283.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1798097158249.json
 
-BUILD SUCCESSFUL in 4m 3s
+BUILD SUCCESSFUL in 4m 2s
 50 actionable tasks: 50 executed
 APK final (release, R8)
