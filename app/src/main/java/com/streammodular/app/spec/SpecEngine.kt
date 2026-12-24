@@ -421,7 +421,9 @@ class SpecEngine(
             if (raw.isBlank()) return null
             // TioAnime y similares listan solo el número: [8,7,6,5...] y la URL se arma con urlPatron.
             val number = raw.toIntOrNull()
-            val url = if (number != null && urlTemplate.isNotBlank()) {
+            // Un número suelto no es una URL: sin urlPatron no se puede armar el enlace.
+            if (number != null && urlTemplate.isBlank()) return null
+            val url = if (number != null) {
                 val path = urlTemplate
                     .replace("{slug}", slug)
                     .replace("{n}", number.toString())
