@@ -1,0 +1,37 @@
+{
+  "formato": "streamer-modular/2",
+  "modulo": {
+    "nombre": "AnimeFLV",
+    "baseUrl": "https://vww.animeflv.one",
+    "version": 1
+  },
+  "inicio": {
+    "peliculas": "",
+    "series": "/animes",
+    "tarjeta": "ul.ListAnimes li, article.Anime, a[href*='/anime/']",
+    "titulo": "h3",
+    "poster": "img"
+  },
+  "buscador": {
+    "ruta": "/animes?buscar={q}",
+    "tarjeta": "ul.ListAnimes li, article.Anime, a[href*='/anime/']"
+  },
+  "ficha": {
+    "sinopsis": "div.Description p",
+    "generos": "nav.Nvgnrs a",
+    "portada": "div.AnimeCover img"
+  },
+  "temporadas": {
+    "bloque": "NO_APLICA"
+  },
+  "capitulos": {
+    "tipo": "dom",
+    "enlace": ""
+  },
+  "servidores": {
+    "tipo": "javascript",
+    "variable": "var videos =",
+    "selector": ""
+  },
+  "resolvers": []
+}

@@ -15,6 +15,70 @@ class SpecEngineTest {
 
     private val engine = SpecEngine()
 
+    /** Planilla mínima para AnimeFLV y clones (servidores en JavaScript o data-*). */
+    private val planillaAnime = """
+        {
+          "formato": "streamer-modular/2",
+          "modulo": { "nombre": "AnimeFLV", "baseUrl": "https://sitio.com", "version": 1 },
+          "inicio": { "peliculas": "", "series": "/animes", "tarjeta": "ul.ListAnimes li", "titulo": "h3", "poster": "img" },
+          "buscador": { "ruta": "/animes?buscar={q}", "tarjeta": "ul.ListAnimes li" },
+          "ficha": { "sinopsis": "div.Description p", "generos": "nav.Nvgnrs a", "portada": "div.AnimeCover img" },
+          "temporadas": { "bloque": "NO_APLICA" },
+          "capitulos": { "tipo": "dom", "enlace": "" },
+          "servidores": { "tipo": "javascript", "variable": "var videos =" }
+        }
+    """.trimIndent()
+
+    @Test
+    fun `servidores desde data-server y data-code`() {
+        val spec = SpecModule.parse(planillaAnime)!!
+        val html = """
+            <ul class="ListOptions">
+              <li data-server="filemoon" data-code="abc123">filemoon 1</li>
+              <li data-server="mp4upload" data-code="zz9">mp4upload 9</li>
+              <li data-server="desconocido" data-code="nada">otro</li>
+            </ul>
+        """.trimIndent()
+        val servidores = engine.parseServers(spec, "https://sitio.com/ver/dragon-ball-1", html)
+        val urls = servidores.map { it.url }
+        assertTrue(urls.contains("https://filemoon.sx/e/abc123"))
+        assertTrue(urls.contains("https://mp4upload.com/embed-zz9.html"))
+    }
+
+    @Test
+    fun `servidores desde var videos con solo codigo`() {
+        val spec = SpecModule.parse(planillaAnime)!!
+        val html = """<script>var videos = [{"server":"voe","code":"xyz789"},{"server":"byse","code":"q1"}];</script>"""
+        val servidores = engine.parseServers(spec, "https://sitio.com/ver/x-1", html)
+        val urls = servidores.map { it.url }
+        assertTrue(urls.contains("https://voe.sx/e/xyz789"))
+        assertTrue(urls.contains("https://byse.sx/e/q1"))
+    }
+
+    @Test
+    fun `sin servidores el capitulo se abre en la web interna`() {
+        val spec = SpecModule.parse(planillaAnime)!!
+        val servidores = engine.parseServers(
+            spec,
+            "https://sitio.com/ver/dragon-ball-1",
+            "<html><body><p>nada de enlaces</p></body></html>"
+        )
+        assertEquals(1, servidores.size)
+        assertEquals(StreamType.EMBED, servidores.first().streamType)
+        assertEquals("https://sitio.com/ver/dragon-ball-1", servidores.first().url)
+    }
+
+    @Test
+    fun `la ficha del anime no inventa un reproductor`() {
+        val spec = SpecModule.parse(planillaAnime)!!
+        val html = """
+            <html><head><meta property="og:title" content="Dragon Ball Super"></head>
+            <body><div class="Description"><p>Sinopsis larga del anime para la ficha.</p></div></body></html>
+        """.trimIndent()
+        val media = engine.parseDetails(spec, "https://sitio.com/anime/dragon-ball-super", html)
+        assertTrue(media.servers.isEmpty())
+    }
+
     private val planilla = """
         {
           "formato": "streamer-modular/2",

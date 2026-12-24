@@ -329,7 +329,8 @@ class SpecEngine(
         val genres = selectGenres(doc, spec.ficha.generos)
 
         val episodes = parseEpisodes(spec, pageUrl, html)
-        val servers = parseServers(spec, pageUrl, html)
+        // En la ficha no se usa el respaldo "reproductor del sitio": eso es para el capítulo.
+        val servers = parseServers(spec, pageUrl, html).filterNot { it.url == pageUrl }
         val declaredTotal = maxOf(
             episodes.size,
             countFromText(doc) ?: 0,
@@ -514,8 +515,22 @@ class SpecEngine(
         val auto = autoServers(pageUrl, html)
         if (auto.isNotEmpty()) return auto
         // Último recurso: servidores publicados en los datos embebidos de la página.
-        return serversFromHints(pageUrl, jsonHints(Jsoup.parse(html, pageUrl)))
+        val hints = serversFromHints(pageUrl, jsonHints(Jsoup.parse(html, pageUrl)))
+        if (hints.isNotEmpty()) return hints
+        // La página arma su player por JavaScript: se abre ella misma en la WebView interna.
+        return listOf(servidorDeLaPagina(pageUrl))
     }
+
+    /** Reproductor propio del sitio: se abre la página del capítulo dentro de la app. */
+    fun servidorDeLaPagina(pageUrl: String, nombre: String = "Reproductor del sitio"): VideoServer =
+        VideoServer(
+            name = nombre,
+            url = pageUrl,
+            quality = "Auto",
+            streamType = StreamType.EMBED,
+            headers = mapOf("Referer" to pageUrl),
+            embedUrl = pageUrl
+        )
 
     private fun parseServersPlanned(spec: SpecModule, pageUrl: String, html: String): List<VideoServer> {
         return when (spec.servidores.tipoNormalizado) {
@@ -563,8 +578,12 @@ class SpecEngine(
             return buildServer(name.ifBlank { "Servidor ${index + 1}" }, url, pageUrl)
         }
         val obj = element as? JsonObject ?: return null
-        val raw = obj.stringOf("url", "file", "link", "embed", "src", "video") ?: return null
-        val name = obj.stringOf("server", "name", "label", "title", "servidor") ?: "Servidor ${index + 1}"
+        val name = obj.stringOf("server", "name", "label", "title", "servidor", "host") ?: "Servidor ${index + 1}"
+        val raw = obj.stringOf("url", "file", "link", "embed", "src", "video")
+            // Los sitios tipo AnimeFLV publican sólo el código: {server: "filemoon", code: "abc"}
+            ?: obj.stringOf("code", "codigo", "file_id", "fileid", "hash", "slug", "id")
+                ?.let { codigo -> embedDesdeCodigo(name, codigo) }
+            ?: return null
         return buildServer(name, raw, pageUrl)
     }
 
@@ -868,10 +887,40 @@ class SpecEngine(
                     VIDEO_ATTRS.forEach { attr -> add(element.attr(attr), element.text()) }
                 }
         }
+        // Listas que publican el servidor y su código en atributos (data-server / data-code).
+        runCatching {
+            doc.select("[data-server], [data-code], [data-embed-id], [data-file], [data-id]")
+                .forEach { element ->
+                    val nombre = element.attr("data-server").ifBlank { element.attr("data-host") }
+                        .ifBlank { element.attr("data-name") }
+                        .ifBlank { element.text() }
+                    val codigo = element.attr("data-code").ifBlank { element.attr("data-embed-id") }
+                        .ifBlank { element.attr("data-file") }
+                        .ifBlank { element.attr("data-id") }
+                    embedDesdeCodigo(nombre, codigo)?.let { add(it, nombre) }
+                }
+        }
         runCatching {
             RAW_URL_REGEX.findAll(html).take(600).forEach { match -> add(match.value) }
         }
         return found.distinctBy { it.url }
+    }
+
+    /**
+     * Convierte "servidor + código" en la URL del embed, como hacen los sitios que publican
+     * sólo {server: "filemoon", code: "abc"}. Devuelve null si el hosting no está en la tabla.
+     */
+    fun embedDesdeCodigo(servidor: String, codigo: String): String? {
+        val codigoLimpio = codigo.trim().trim('"', '\'', '/')
+        if (codigoLimpio.isBlank() || codigoLimpio.length > 200) return null
+        if (codigoLimpio.startsWith("http://") || codigoLimpio.startsWith("https://")) return codigoLimpio
+        val clave = servidor.lowercase().filter { it.isLetterOrDigit() }
+        if (clave.isBlank()) return null
+        val plantilla = PLANTILLAS_EMBED.entries
+            .firstOrNull { (nombre, _) -> clave.contains(nombre) }
+            ?.value
+            ?: return null
+        return plantilla.replace("{code}", codigoLimpio)
     }
 
     private fun serverFromUrl(url: String, label: String, pageUrl: String): VideoServer {
@@ -1195,6 +1244,39 @@ class SpecEngine(
             "a[href*=/genero/]", "a[href*=/genre/]"
         )
         val VIDEO_ATTRS = listOf("href", "data-video", "data-src", "data-url", "data-player", "data-embed")
+
+        /**
+         * Plantilla de cada hosting para armar la URL del embed a partir del código.
+         * Los nombres se comparan con el texto que publica el sitio ("filemoon", "voe", …).
+         */
+        val PLANTILLAS_EMBED: Map<String, String> = linkedMapOf(
+            "filemoon" to "https://filemoon.sx/e/{code}",
+            "byse" to "https://byse.sx/e/{code}",
+            "lulustream" to "https://lulustream.com/e/{code}",
+            "luluvdo" to "https://luluvdo.com/e/{code}",
+            "streamwish" to "https://streamwish.to/e/{code}",
+            "filelions" to "https://filelions.to/v/{code}",
+            "streamhide" to "https://streamhide.to/e/{code}",
+            "vidhide" to "https://vidhide.com/e/{code}",
+            "doodstream" to "https://dood.li/e/{code}",
+            "dood" to "https://dood.li/e/{code}",
+            "streamtape" to "https://streamtape.com/e/{code}",
+            "mp4upload" to "https://mp4upload.com/embed-{code}.html",
+            "uqload" to "https://uqload.cx/embed-{code}.html",
+            "mixdrop" to "https://mixdrop.ag/e/{code}",
+            "voe" to "https://voe.sx/e/{code}",
+            "yourupload" to "https://yourupload.com/embed/{code}",
+            "sendvid" to "https://sendvid.com/embed/{code}",
+            "hexload" to "https://hexload.com/e/{code}",
+            "vidguard" to "https://vidguard.to/e/{code}",
+            "savefiles" to "https://savefiles.com/e/{code}",
+            "onecloudfile" to "https://1cloudfile.com/{code}",
+            "netu" to "https://hqq.tv/player/embed_player.php?vid={code}",
+            "hqq" to "https://hqq.tv/player/embed_player.php?vid={code}",
+            "waaw" to "https://waaw.to/player/embed_player.php?vid={code}",
+            "okru" to "https://ok.ru/videoembed/{code}",
+            "filemooncdn" to "https://filemoon.sx/e/{code}"
+        )
         val ASSET_EXTENSIONS = listOf(
             ".jpg", ".jpeg", ".png", ".gif", ".webp", ".svg", ".ico", ".css", ".js", ".woff", ".woff2", ".json"
         )
