@@ -252,7 +252,8 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
                 genre = item.genre ?: detailed.genre,
                 type = if (detailed.type == MediaType.SERIES) MediaType.SERIES else item.type,
                 episodes = detailed.episodes.ifEmpty { item.episodes },
-                servers = detailed.servers.ifEmpty { item.servers }
+                servers = detailed.servers.ifEmpty { item.servers },
+                diagnostic = detailed.diagnostic ?: item.diagnostic
             )
             val resolvedServers = applyResolversSafely(item.url, merged.servers)
             val leerAlgo = merged.description != null ||

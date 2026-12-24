@@ -7,6 +7,7 @@ import com.streammodular.app.model.MediaType
 import com.streammodular.app.model.StreamType
 import com.streammodular.app.model.VideoServer
 import com.streammodular.app.network.HttpClient
+import com.streammodular.app.network.HttpResponseData
 import com.streammodular.app.scanner.StreamUrlUtils
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -17,6 +18,7 @@ import kotlinx.serialization.json.contentOrNull
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
+
 
 /**
  * Motor que aplica una planilla [SpecModule] a páginas reales.
@@ -32,7 +34,24 @@ class SpecEngine(
     // ---------------------------------------------------------------- red
 
     suspend fun fetch(url: String, headers: Map<String, String> = emptyMap()): String =
-        runCatching { httpClient.fetchText(url, headers).body }.getOrDefault("")
+        fetchReport(url, headers).body
+
+    /** Igual que [fetch] pero conserva el código HTTP y el tamaño de la respuesta. */
+    suspend fun fetchReport(url: String, headers: Map<String, String> = emptyMap()): HttpResponseData {
+        val first = runCatching { httpClient.fetchText(url, headers) }.getOrNull()
+        if (first != null && first.statusCode in 200..399 && first.body.length > 800) return first
+        // Segundo intento con navegador de escritorio: algunos sitios bloquean el UA móvil.
+        val retryHeaders = headers + mapOf(
+            "User-Agent" to DESKTOP_USER_AGENT,
+            "Accept-Language" to "es-MX,es;q=0.9,en;q=0.8"
+        )
+        val second = runCatching { httpClient.fetchText(url, retryHeaders) }.getOrNull()
+        return when {
+            second != null && second.body.length > (first?.body?.length ?: 0) -> second
+            first != null -> first
+            else -> HttpResponseData(url, 0, "", "")
+        }
+    }
 
     suspend fun loadCatalog(spec: SpecModule): List<CatalogSection> {
         val cache = mutableMapOf<String, String>()
@@ -98,7 +117,8 @@ class SpecEngine(
     }
 
     suspend fun loadDetails(spec: SpecModule, pageUrl: String): MediaItem {
-        val html = fetch(pageUrl, mapOf("Referer" to spec.baseUrl))
+        val report = fetchReport(pageUrl, mapOf("Referer" to spec.baseUrl))
+        val html = report.body
         val fromHtml = parseDetails(spec, pageUrl, html)
         val episodes = when (spec.capitulos.tipoNormalizado) {
             "endpoint" -> loadEpisodesFromEndpoint(spec, pageUrl)
@@ -118,11 +138,36 @@ class SpecEngine(
                 }
             }
         }
-        return fromHtml.copy(
+        val merged = fromHtml.copy(
             episodes = episodes.ifEmpty { fromHtml.episodes },
             servers = servers.ifEmpty { fromHtml.servers },
             totalEpisodes = maxOf(episodes.size, fromHtml.totalEpisodes ?: 0).takeIf { it > 0 }
         )
+        return merged.copy(diagnostic = diagnosticOf(report, merged))
+    }
+
+    /** Resumen técnico de la lectura, para saber por qué una ficha sale vacía. */
+    private fun diagnosticOf(report: HttpResponseData, media: MediaItem): String {
+        val kb = report.body.length / 1024
+        val texto = report.body.lowercase()
+        val partes = mutableListOf(
+            "HTTP ${report.statusCode}",
+            if (report.body.isBlank()) "sin respuesta" else "$kb KB"
+        )
+        if (texto.contains("just a moment") || texto.contains("cf-chl") || report.statusCode == 503) {
+            partes += "bloqueo Cloudflare"
+        } else if (texto.contains("enable javascript") || texto.contains("activa javascript") ||
+            texto.contains("enablejs") || report.body.length in 1..800
+        ) {
+            partes += "pide JavaScript"
+        }
+        val enlaces = runCatching { Jsoup.parse(report.body).select("a[href]").size }.getOrDefault(0)
+        partes += "$enlaces enlaces"
+        partes += "${media.episodes.size} capítulos"
+        partes += "${media.servers.size} servidores"
+        if (media.description == null) partes += "sin sinopsis"
+        partes += report.url.removePrefix("https://").removePrefix("http://").take(60)
+        return partes.joinToString(" · ")
     }
 
     suspend fun loadServers(spec: SpecModule, pageUrl: String): List<VideoServer> {
@@ -241,15 +286,19 @@ class SpecEngine(
             ?: doc.selectFirst("img[src*=poster], img[src*=cover], img[src*=portada], .poster img, .cover img, article img")
                 ?.let { imageUrl(it) }?.let { StreamUrlUtils.resolveUrl(pageUrl, it) }
 
+        val hints = jsonHints(doc)
         val synopsis = selectFirstNonBlank(doc, spec.ficha.sinopsis)?.text()?.trim()
             ?.takeIf { it.length > 10 }
+            ?: hints.descriptions.maxByOrNull { it.length }
             ?: autoSynopsis(doc)
 
         val genres = selectGenres(doc, spec.ficha.generos)
 
         val episodes = parseEpisodes(spec, pageUrl, html)
         val servers = parseServers(spec, pageUrl, html)
-        val declaredTotal = episodes.size.takeIf { it > 0 } ?: countFromText(doc)
+        val declaredTotal = episodes.size.takeIf { it > 0 }
+            ?: countFromText(doc)
+            ?: hints.totals.maxOrNull()
 
         return MediaItem(
             id = pageUrl.hashCode().toString(),
@@ -273,7 +322,10 @@ class SpecEngine(
         val planned = parseEpisodesPlanned(spec, pageUrl, html)
         if (planned.isNotEmpty()) return planned
         // Si la planilla no acertó (selectores vacíos o variables distintas), se deduce de la página.
-        return autoEpisodes(pageUrl, html)
+        val auto = autoEpisodes(pageUrl, html)
+        if (auto.isNotEmpty()) return auto
+        // Último recurso: capítulos publicados en los datos embebidos de la página.
+        return episodesFromHints(pageUrl, jsonHints(Jsoup.parse(html, pageUrl)))
     }
 
     private fun parseEpisodesPlanned(spec: SpecModule, pageUrl: String, html: String): List<Episode> {
@@ -401,7 +453,10 @@ class SpecEngine(
         val planned = parseServersPlanned(spec, pageUrl, html)
         if (planned.isNotEmpty()) return planned
         // Ningún selector/variable funcionó: se buscan iframes, videos y enlaces de servidores.
-        return autoServers(pageUrl, html)
+        val auto = autoServers(pageUrl, html)
+        if (auto.isNotEmpty()) return auto
+        // Último recurso: servidores publicados en los datos embebidos de la página.
+        return serversFromHints(pageUrl, jsonHints(Jsoup.parse(html, pageUrl)))
     }
 
     private fun parseServersPlanned(spec: SpecModule, pageUrl: String, html: String): List<VideoServer> {
@@ -681,6 +736,101 @@ class SpecEngine(
         return EMBED_HINTS.any { lower.contains(it) }
     }
 
+    // ------------------------------------------ datos embebidos en la página
+    // Muchos sitios (Next.js, Nuxt, schema.org) publican la sinopsis, el total de
+    // capítulos y hasta los servidores dentro de <script type="application/ld+json">
+    // o de __NEXT_DATA__. Se recorre ese JSON por si el HTML visible no los trae.
+
+    class JsonHints {
+        val descriptions = mutableListOf<String>()
+        val totals = mutableListOf<Int>()
+        val episodeUrls = mutableListOf<String>()
+        val videoUrls = mutableListOf<String>()
+        val found: Boolean
+            get() = descriptions.isNotEmpty() || totals.isNotEmpty() ||
+                episodeUrls.isNotEmpty() || videoUrls.isNotEmpty()
+    }
+
+    fun jsonHints(doc: Document): JsonHints {
+        val hints = JsonHints()
+        val blocks = mutableListOf<JsonElement>()
+        runCatching {
+            doc.select("script[type=application/ld+json], script#__NEXT_DATA__").forEach { element ->
+                runCatching { json.parseToJsonElement(element.data()) }
+                    .getOrNull()?.let { blocks += it }
+            }
+        }
+        blocks.forEach { collectJsonHints(it, hints, 0) }
+        return hints
+    }
+
+    private fun collectJsonHints(element: JsonElement?, hints: JsonHints, depth: Int) {
+        if (element == null || depth > 14) return
+        when (element) {
+            is JsonObject -> {
+                for ((key, value) in element) {
+                    if (value is JsonPrimitive) {
+                        val text = value.contentOrNull?.trim().orEmpty()
+                        if (text.isEmpty()) continue
+                        when {
+                            key.equals("description", true) || key.equals("sinopsis", true) ||
+                                key.equals("synopsis", true) || key.equals("abstract", true) -> {
+                                val clean = text
+                                    .replace(Regex("<[^>]+>"), " ")
+                                    .replace(Regex("\\s+"), " ")
+                                    .trim()
+                                if (value.isString && clean.length in 30..3000) hints.descriptions += clean
+                            }
+                            key.equals("numberOfEpisodes", true) || key.equals("totalEpisodes", true) ||
+                                key.equals("episodesCount", true) || key.equals("totalChapters", true) -> {
+                                text.toIntOrNull()?.takeIf { it in 1..5000 }?.let { hints.totals += it }
+                            }
+                            key.equals("contentUrl", true) || key.equals("embedUrl", true) ||
+                                key.equals("videoUrl", true) || key.equals("streamUrl", true) ||
+                                key.equals("file", true) -> {
+                                if (looksLikeVideoUrl(text)) hints.videoUrls += text
+                            }
+                            key.equals("url", true) || key.equals("link", true) -> {
+                                if (looksLikeVideoUrl(text)) {
+                                    hints.videoUrls += text
+                                } else if (EPISODE_PATH_REGEX.containsMatchIn(text)) {
+                                    hints.episodeUrls += text
+                                }
+                            }
+                        }
+                    } else {
+                        collectJsonHints(value, hints, depth + 1)
+                    }
+                }
+            }
+            is JsonArray -> element.forEach { collectJsonHints(it, hints, depth + 1) }
+            else -> Unit
+        }
+    }
+
+    private fun episodesFromHints(pageUrl: String, hints: JsonHints): List<Episode> =
+        hints.episodeUrls.distinct().mapIndexedNotNull { index, raw ->
+            val url = StreamUrlUtils.resolveUrl(pageUrl, raw) ?: return@mapIndexedNotNull null
+            if (url == pageUrl) return@mapIndexedNotNull null
+            val number = EPISODE_HREF_NUMBER_REGEX.find(raw)?.groupValues?.get(1)?.toIntOrNull()
+                ?: (index + 1)
+            val season = SEASON_IN_URL_REGEX.find(raw)?.groupValues?.get(1)?.toIntOrNull() ?: 1
+            Episode(
+                id = url.hashCode().toString(),
+                title = "Episodio $number",
+                seasonNumber = season,
+                episodeNumber = number,
+                url = url
+            )
+        }.sortedWith(compareBy({ it.seasonNumber }, { it.episodeNumber }))
+
+    private fun serversFromHints(pageUrl: String, hints: JsonHints): List<VideoServer> =
+        hints.videoUrls.distinct().mapNotNull { raw ->
+            val url = StreamUrlUtils.resolveUrl(pageUrl, raw) ?: return@mapNotNull null
+            if (url == pageUrl) return@mapNotNull null
+            serverFromUrl(url, "", pageUrl)
+        }
+
     private fun selectFirstNonBlank(doc: org.jsoup.nodes.Document, selectors: String): Element? {
         if (selectors.isBlank()) return null
         return runCatching {
@@ -877,6 +1027,9 @@ class SpecEngine(
         val EPISODE_PATH_REGEX = Regex(
             """(?i)(/ver/|/ver-|/episodio|/episodios|/episode|/capitulo|/cap[ií]tulo|/watch/|/emision|/season/\d+/episode|/ep/\d)"""
         )
+        const val DESKTOP_USER_AGENT =
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) " +
+                "Chrome/131.0.0.0 Safari/537.36"
         val WATCH_TEXT_REGEX = Regex("""(?i)\b(ver|reproducir|play|watch)\b""")
         val SEASON_IN_URL_REGEX = Regex("""(?i)(?:temporada|season)[-_/]?(\d{1,2})""")
     }

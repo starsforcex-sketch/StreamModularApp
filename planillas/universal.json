@@ -1,0 +1,17 @@
+{
+  "formato": "streamer-modular/2",
+  "modulo": { "nombre": "Mi sitio", "baseUrl": "https://ejemplo.com", "version": 1 },
+  "inicio": {
+    "peliculas": "/",
+    "series": "/",
+    "tarjeta": "article",
+    "titulo": "h3",
+    "poster": "img"
+  },
+  "buscador": { "ruta": "/buscar?q={q}", "tarjeta": "article" },
+  "ficha": { "sinopsis": "", "generos": "", "portada": "" },
+  "temporadas": { "bloque": "NO_APLICA" },
+  "capitulos": { "tipo": "auto", "variable": "", "urlPatron": "", "endpoint": "", "enlace": "" },
+  "servidores": { "tipo": "auto", "variable": "", "endpoint": "", "selector": "" },
+  "resolvers": []
+}

@@ -288,6 +288,36 @@ class SpecEngineTest {
     }
 
     @Test
+    fun `lee sinopsis total de capitulos y episodios desde json-ld`() {
+        val html = """
+            <html><head>
+              <script type="application/ld+json">
+              {
+                "@context": "https://schema.org",
+                "@type": "TVSeries",
+                "name": "Dandadan",
+                "description": "Un chico y una chica se enfrentan a espiritus y aliens en una comedia sobrenatural.",
+                "numberOfEpisodes": 12,
+                "episode": [
+                  { "@type": "TVEpisode", "url": "https://tioanime.com/ver/dandadan-1" },
+                  { "@type": "TVEpisode", "url": "https://tioanime.com/ver/dandadan-2" }
+                ]
+              }
+              </script>
+            </head><body><h1>Dandadan</h1></body></html>
+        """.trimIndent()
+
+        val media = engine.parseDetails(spec(), "https://tioanime.com/anime/dandadan", html)
+
+        assertNotNull(media.description)
+        assertTrue(media.description!!.contains("espiritus"))
+        assertEquals(12, media.totalEpisodes)
+        assertEquals(2, media.episodes.size)
+        assertEquals("https://tioanime.com/ver/dandadan-2", media.episodes[1].url)
+        assertEquals(2, media.episodes[1].episodeNumber)
+    }
+
+    @Test
     fun `extrae temporadas por bloques cuando la planilla las define`() {
         val conTemporadas = """
             {

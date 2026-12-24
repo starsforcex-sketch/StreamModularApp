@@ -981,7 +981,7 @@ fun AddSpecModuleDialog(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
-                    text = "Pega la planilla del sitio (formato streamer-modular/2): inicio, buscador, ficha, capítulos, servidores y resolvers.",
+                    text = "Pega la planilla del sitio (formato streamer-modular/2). Con «Plantilla» se agrega una base mínima en modo automático: solo cambia modulo.baseUrl y inicio.peliculas por los del sitio.",
                     style = MaterialTheme.typography.labelSmall,
                     color = TextMuted
                 )
@@ -997,7 +997,10 @@ fun AddSpecModuleDialog(
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextButton(onClick = { rawJson = SPEC_EXAMPLE_JSON }) {
-                        Text("Usar ejemplo")
+                        Text("Ejemplo")
+                    }
+                    TextButton(onClick = { rawJson = SPEC_TEMPLATE_JSON }) {
+                        Text("Plantilla")
                     }
                     TextButton(onClick = { rawJson = "" }) {
                         Text("Limpiar")
@@ -1046,6 +1049,7 @@ fun MediaDetailScreen(
     onExtractAllEpisodes: () -> Unit,
     onPlayServer: (VideoServer, String) -> Unit
 ) {
+    val uriHandler = LocalUriHandler.current
     val seasons = remember(media.episodes) {
         media.episodes.map { it.seasonNumber }.distinct().sorted()
     }
@@ -1210,11 +1214,21 @@ fun MediaDetailScreen(
 
             if (media.episodes.isEmpty() && (media.totalEpisodes ?: 0) > 0) {
                 item {
-                    Text(
-                        text = "${media.totalEpisodes} capítulos en el sitio (la lista no se pudo leer).",
-                        color = TextMuted,
-                        style = MaterialTheme.typography.bodySmall
-                    )
+                    Column {
+                        Text(
+                            text = "${media.totalEpisodes} capítulos en el sitio (la lista no se pudo leer).",
+                            color = TextMuted,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        if (!media.diagnostic.isNullOrBlank()) {
+                            Text(
+                                text = media.diagnostic,
+                                color = TextMuted,
+                                fontSize = 10.sp,
+                                fontFamily = FontFamily.Monospace
+                            )
+                        }
+                    }
                 }
             }
 
@@ -1226,8 +1240,21 @@ fun MediaDetailScreen(
                             color = StarGold,
                             style = MaterialTheme.typography.bodySmall
                         )
-                        TextButton(onClick = onReload) {
-                            Text("Reintentar", color = AccentPurple)
+                        if (!media.diagnostic.isNullOrBlank()) {
+                            Text(
+                                text = media.diagnostic,
+                                color = TextMuted,
+                                fontSize = 10.sp,
+                                fontFamily = FontFamily.Monospace
+                            )
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            TextButton(onClick = onReload) {
+                                Text("Reintentar", color = AccentPurple)
+                            }
+                            TextButton(onClick = { uriHandler.openUri(media.url) }) {
+                                Text("Abrir en navegador", color = TextMuted)
+                            }
                         }
                     }
                 }
@@ -1477,6 +1504,27 @@ fun CatalogListRow(
     }
 }
 
+
+/** Plantilla mínima: todo se deduce del HTML (tipo "auto"). Solo hay que poner el sitio. */
+private val SPEC_TEMPLATE_JSON = """
+{
+  "formato": "streamer-modular/2",
+  "modulo": { "nombre": "Mi sitio", "baseUrl": "https://ejemplo.com", "version": 1 },
+  "inicio": {
+    "peliculas": "/",
+    "series": "/",
+    "tarjeta": "article",
+    "titulo": "h3",
+    "poster": "img"
+  },
+  "buscador": { "ruta": "/buscar?q={q}", "tarjeta": "article" },
+  "ficha": { "sinopsis": "", "generos": "", "portada": "" },
+  "temporadas": { "bloque": "NO_APLICA" },
+  "capitulos": { "tipo": "auto", "variable": "", "urlPatron": "", "endpoint": "", "enlace": "" },
+  "servidores": { "tipo": "auto", "variable": "", "endpoint": "", "selector": "" },
+  "resolvers": []
+}
+""".trimIndent()
 
 /** Planilla de ejemplo ("streamer-modular/2") para probar el motor de módulos. */
 private val SPEC_EXAMPLE_JSON = """

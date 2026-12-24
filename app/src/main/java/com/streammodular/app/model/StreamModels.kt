@@ -78,7 +78,9 @@ data class MediaItem(
     val providerId: String = "universal",
     val totalEpisodes: Int? = null,
     val episodes: List<Episode> = emptyList(),
-    val servers: List<VideoServer> = emptyList()
+    val servers: List<VideoServer> = emptyList(),
+    /** Texto técnico de la última lectura de la ficha (HTTP, tamaño, pistas). */
+    val diagnostic: String? = null
 ) {
     val effectiveEpisodeCount: Int
         get() = maxOf(episodes.size, totalEpisodes ?: 0)

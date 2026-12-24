@@ -25,13 +25,28 @@ La app tiene cuatro pestañas: **Inicio · Favoritos · Vistos · Config.**
 Cada ficha muestra póster, sinopsis, géneros, temporadas (selector) y la lista de episodios; dentro de
 un episodio aparecen los servidores extraídos del sitio.
 
+### Plantillas incluidas
+
+- `planillas/universal.json` — base mínima en modo automático: solo cambias `modulo.baseUrl` y las rutas
+  de `inicio`. En la app se inserta con el botón **Plantilla** del diálogo de módulos.
+- La planilla de ejemplo (**Ejemplo**, TioAnime) trae selectores y resolvers listos.
+
+### Diagnóstico de la ficha
+
+Si una ficha sale vacía, debajo del aviso la app muestra una línea técnica como
+`HTTP 200 · 84 KB · 120 enlaces · 0 capítulos · 0 servidores · sin sinopsis · sitio.com/anime/x`.
+Sirve para saber si el sitio bloquea (403/Cloudflare), si la página se arma con JavaScript o si el
+enlace abierto no es la ficha. También hay **Abrir en navegador** para revisar la página real.
+
 ### Extracción tolerante (tipo `auto`)
 
 Si en la planilla pones `"capitulos": { "tipo": "auto" }` y `"servidores": { "tipo": "auto" }`, o si los
 selectores definidos no coinciden con el sitio, la app deduce la información del propio HTML:
 
-- **Sinopsis**: selector de la planilla → selectores habituales (`.sinopsis`, `.Description p`, …) →
-  `og:description` / `meta description` → el párrafo más largo de la página.
+- **Sinopsis**: selector de la planilla → `JSON-LD` (`description`) → selectores habituales
+  (`.sinopsis`, `.Description p`, …) → `og:description` / `meta description` → el párrafo más largo.
+- **Datos embebidos**: si el sitio es Next.js/Nuxt o publica `application/ld+json`, de ahí salen también
+  `numberOfEpisodes`, la lista de episodios y hasta los servidores (`contentUrl`/`embedUrl`).
 - **Capítulos**: enlaces que parecen episodios (`/ver/…`, `/episodio…`, `/watch/…`, texto "Episodio N")
   y, si no hay lista, el total que el sitio escribe ("24 episodios").
 - **Servidores**: `<iframe>`, `<video>`, atributos `data-video`/`data-src`/`data-player` y URLs de hosts
