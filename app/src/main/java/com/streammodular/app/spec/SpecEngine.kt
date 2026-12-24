@@ -38,14 +38,14 @@ class SpecEngine(
      * Renderizador opcional con JavaScript (WebView oculta). La app lo conecta al arrancar;
      * en los tests queda en null y todo sigue funcionando con el HTML plano.
      */
-    var renderizadorJs: (suspend (String) -> String?)? = null
+    var renderizadorJs: (suspend (String, Boolean) -> String?)? = null
 
     /** HTML con el JavaScript de la página ya ejecutado, o "" si no se pudo. */
-    suspend fun fetchRenderizado(url: String): String {
+    suspend fun fetchRenderizado(url: String, interactuar: Boolean = false): String {
         val hook = renderizadorJs ?: return ""
         // Tope propio: aunque la WebView se quede colgada, la ficha sigue.
-        return withTimeoutOrNull(20_000L) {
-            runCatching { hook(url) ?: "" }.getOrDefault("")
+        return withTimeoutOrNull(if (interactuar) 28_000L else 20_000L) {
+            runCatching { hook(url, interactuar) ?: "" }.getOrDefault("")
         } ?: ""
     }
 
@@ -180,7 +180,7 @@ class SpecEngine(
         }
         // Página dibujada con JavaScript (AnimeFLV y clones): se renderiza y se vuelve a leer.
         if (servers.isEmpty() && episodes.isEmpty()) {
-            val renderizado = fetchRenderizado(pageUrl)
+            val renderizado = fetchRenderizado(pageUrl, interactuar = true)
             if (renderizado.isNotBlank() && renderizado.length > html.length / 2) {
                 html = renderizado
                 fromHtml = runCatching { parseDetails(spec, pageUrl, renderizado) }
@@ -312,7 +312,7 @@ class SpecEngine(
         // Si sólo quedó el respaldo "reproductor del sitio", la lista real viene por JavaScript.
         val soloRespaldo = raw.isEmpty() || (raw.size == 1 && raw.first().url == pageUrl)
         if (soloRespaldo) {
-            val renderizado = fetchRenderizado(pageUrl)
+            val renderizado = fetchRenderizado(pageUrl, interactuar = true)
             if (renderizado.isNotBlank()) {
                 val otro = parseServers(spec, pageUrl, renderizado)
                 if (otro.isNotEmpty() && !(otro.size == 1 && otro.first().url == pageUrl)) {

@@ -38,7 +38,7 @@ class ProviderManager(
     /** Motor de planillas JSON (con renderizado por WebView para sitios que usan JavaScript). */
     val specEngine: SpecEngine by lazy {
         SpecEngine().also { motor ->
-            motor.renderizadorJs = { url -> WebViewFetcher(appContext).html(url) }
+            motor.renderizadorJs = { url, interactuar -> WebViewFetcher(appContext).html(url, interactuar = interactuar) }
         }
     }
 
