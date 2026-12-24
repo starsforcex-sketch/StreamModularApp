@@ -1,17 +1,17 @@
 ### Errores de compilación
-e: file:///home/runner/work/StreamModularApp/StreamModularApp/app/src/main/java/com/streammodular/app/ui/PlayerScreen.kt:531:45 Unresolved reference 'setInitialScale'.
-e: file:///home/runner/work/StreamModularApp/StreamModularApp/app/src/main/java/com/streammodular/app/ui/PlayerScreen.kt:532:45 Unresolved reference 'setInitialScale'.
-e: file:///home/runner/work/StreamModularApp/StreamModularApp/app/src/main/java/com/streammodular/app/ui/PlayerScreen.kt:533:46 Unresolved reference 'setInitialScale'.
-e: file:///home/runner/work/StreamModularApp/StreamModularApp/app/src/main/java/com/streammodular/app/ui/PlayerScreen.kt:531:45 Unresolved reference 'setInitialScale'.
-e: file:///home/runner/work/StreamModularApp/StreamModularApp/app/src/main/java/com/streammodular/app/ui/PlayerScreen.kt:532:45 Unresolved reference 'setInitialScale'.
-e: file:///home/runner/work/StreamModularApp/StreamModularApp/app/src/main/java/com/streammodular/app/ui/PlayerScreen.kt:533:46 Unresolved reference 'setInitialScale'.
+e: file:///home/runner/work/StreamModularApp/StreamModularApp/app/src/main/java/com/streammodular/app/provider/ProviderManager.kt:191:35 Unresolved reference 'KEY_RESOLVERS'.
+e: file:///home/runner/work/StreamModularApp/StreamModularApp/app/src/main/java/com/streammodular/app/provider/ProviderManager.kt:201:24 Unresolved reference 'KEY_RESOLVERS'.
+e: file:///home/runner/work/StreamModularApp/StreamModularApp/app/src/main/java/com/streammodular/app/provider/ProviderManager.kt:375:5 Only one companion object is allowed per class.
+e: file:///home/runner/work/StreamModularApp/StreamModularApp/app/src/main/java/com/streammodular/app/provider/ProviderManager.kt:191:35 Unresolved reference 'KEY_RESOLVERS'.
+e: file:///home/runner/work/StreamModularApp/StreamModularApp/app/src/main/java/com/streammodular/app/provider/ProviderManager.kt:201:24 Unresolved reference 'KEY_RESOLVERS'.
+e: file:///home/runner/work/StreamModularApp/StreamModularApp/app/src/main/java/com/streammodular/app/provider/ProviderManager.kt:375:5 Only one companion object is allowed per class.
 
 ### Resumen de Gradle
 > Task :app:compileDebugKotlin FAILED
-e: file:///home/runner/work/StreamModularApp/StreamModularApp/app/src/main/java/com/streammodular/app/ui/PlayerScreen.kt:531:45 Unresolved reference 'setInitialScale'.
-e: file:///home/runner/work/StreamModularApp/StreamModularApp/app/src/main/java/com/streammodular/app/ui/PlayerScreen.kt:532:45 Unresolved reference 'setInitialScale'.
-e: file:///home/runner/work/StreamModularApp/StreamModularApp/app/src/main/java/com/streammodular/app/ui/PlayerScreen.kt:533:46 Unresolved reference 'setInitialScale'.
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1798085306488.json
+e: file:///home/runner/work/StreamModularApp/StreamModularApp/app/src/main/java/com/streammodular/app/provider/ProviderManager.kt:191:35 Unresolved reference 'KEY_RESOLVERS'.
+e: file:///home/runner/work/StreamModularApp/StreamModularApp/app/src/main/java/com/streammodular/app/provider/ProviderManager.kt:201:24 Unresolved reference 'KEY_RESOLVERS'.
+e: file:///home/runner/work/StreamModularApp/StreamModularApp/app/src/main/java/com/streammodular/app/provider/ProviderManager.kt:375:5 Only one companion object is allowed per class.
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1798085611871.json
 
 FAILURE: Build failed with an exception.
 
@@ -27,7 +27,7 @@ Execution failed for task ':app:compileDebugKotlin'.
 
 * Exception is:
 --
-BUILD FAILED in 1m 35s
+BUILD FAILED in 1m 13s
 16 actionable tasks: 16 executed
 ### LAS PRUEBAS UNITARIAS FALLARON
 > Task :app:preBuild UP-TO-DATE
@@ -40,12 +40,12 @@ BUILD FAILED in 1m 35s
 > Task :app:generateDebugResources UP-TO-DATE
 --
 > Task :app:compileDebugKotlin FAILED
-e: file:///home/runner/work/StreamModularApp/StreamModularApp/app/src/main/java/com/streammodular/app/ui/PlayerScreen.kt:531:45 Unresolved reference 'setInitialScale'.
-e: file:///home/runner/work/StreamModularApp/StreamModularApp/app/src/main/java/com/streammodular/app/ui/PlayerScreen.kt:532:45 Unresolved reference 'setInitialScale'.
-e: file:///home/runner/work/StreamModularApp/StreamModularApp/app/src/main/java/com/streammodular/app/ui/PlayerScreen.kt:533:46 Unresolved reference 'setInitialScale'.
+e: file:///home/runner/work/StreamModularApp/StreamModularApp/app/src/main/java/com/streammodular/app/provider/ProviderManager.kt:191:35 Unresolved reference 'KEY_RESOLVERS'.
+e: file:///home/runner/work/StreamModularApp/StreamModularApp/app/src/main/java/com/streammodular/app/provider/ProviderManager.kt:201:24 Unresolved reference 'KEY_RESOLVERS'.
+e: file:///home/runner/work/StreamModularApp/StreamModularApp/app/src/main/java/com/streammodular/app/provider/ProviderManager.kt:375:5 Only one companion object is allowed per class.
 
 > Task :app:mergeExtDexDebug
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1798085396748.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1798085682246.json
 
 FAILURE: Build failed with an exception.
 
@@ -61,7 +61,7 @@ Execution failed for task ':app:compileDebugKotlin'.
 
 * Exception is:
 --
-BUILD FAILED in 1m 42s
+BUILD FAILED in 1m 24s
 23 actionable tasks: 9 executed, 14 up-to-date
 
 ### Pruebas fallidas
@@ -145,5 +145,5 @@ Caused by: org.jetbrains.kotlin.gradle.tasks.CompilationErrorException: Compilat
 	... 2 more
 
 
-BUILD FAILED in 1m 42s
+BUILD FAILED in 1m 24s
 23 actionable tasks: 9 executed, 14 up-to-date
