@@ -40,21 +40,29 @@ jobs:
         run: |
           set -o pipefail
           gradle :app:testDebugUnitTest --console=plain --stacktrace 2>&1 | tee "$BUILD_LOG" || echo "### LAS PRUEBAS UNITARIAS FALLARON" >> "$BUILD_LOG"
-          gradle :app:assembleDebug --console=plain --stacktrace 2>&1 | tee -a "$BUILD_LOG"
+          # Se intenta el APK final (R8, recursos recortados); si falla, queda el de debug.
+          gradle :app:assembleRelease --console=plain --stacktrace 2>&1 | tee -a "$BUILD_LOG" \
+            || gradle :app:assembleDebug --console=plain --stacktrace 2>&1 | tee -a "$BUILD_LOG"
 
       - name: Subir el APK como artefacto
         if: success()
         uses: actions/upload-artifact@v4
         with:
           name: streammodular-apk
-          path: app/build/outputs/apk/debug/*.apk
+          path: app/build/outputs/apk/*/*.apk
           if-no-files-found: error
 
       - name: Publicar el APK en la carpeta apk del repositorio
         if: success()
         run: |
           mkdir -p apk
-          cp app/build/outputs/apk/debug/*.apk apk/streammodular-prueba.apk
+          if ls app/build/outputs/apk/release/*.apk >/dev/null 2>&1; then
+            cp app/build/outputs/apk/release/*.apk apk/streammodular-prueba.apk
+            echo "APK final (release, R8)" >> "$BUILD_LOG"
+          else
+            cp app/build/outputs/apk/debug/*.apk apk/streammodular-prueba.apk
+            echo "APK de debug (fallback)" >> "$BUILD_LOG"
+          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add apk/streammodular-prueba.apk

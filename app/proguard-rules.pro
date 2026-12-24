@@ -33,3 +33,13 @@
 # --- Media3 / ExoPlayer ---
 -dontwarn androidx.media3.**
 -keep class androidx.media3.exoplayer.** { *; }
+
+# --- Planillas JSON del usuario (SpecModule y compañía) ---
+-keep class com.streammodular.app.spec.** { *; }
+-keep class com.streammodular.app.model.** { *; }
+
+# --- OkHttp / Jsoup: reflexión interna ---
+-dontwarn okhttp3.**
+-dontwarn okio.**
+-dontwarn org.jsoup.**
+-keepclassmembers class * implements java.io.Serializable { *; }

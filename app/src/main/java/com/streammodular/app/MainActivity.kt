@@ -1,6 +1,10 @@
 package com.streammodular.app
 
 import android.os.Bundle
+import coil.Coil
+import coil.ImageLoader
+import coil.disk.DiskCache
+import coil.memory.MemoryCache
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -59,8 +63,31 @@ import com.streammodular.app.ui.StreamViewModel
 import com.streammodular.app.ui.TextMuted
 
 class MainActivity : ComponentActivity() {
+
+    /**
+     * Coil con caché de memoria y de disco: los pósters se reutilizan al volver a Inicio
+     * y no se vuelven a descargar en cada desplazamiento.
+     */
+    private fun configurarImagenes() {
+        val cargador = ImageLoader.Builder(this)
+            .memoryCache {
+                MemoryCache.Builder(this)
+                    .maxSizePercent(0.2)
+                    .build()
+            }
+            .diskCache {
+                DiskCache.Builder()
+                    .directory(cacheDir.resolve("posters"))
+                    .maxSizeBytes(64L * 1024 * 1024)
+                    .build()
+            }
+            .crossfade(true)
+            .build()
+        Coil.setImageLoader(cargador)
+    }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        configurarImagenes()
         setContent {
             MaterialTheme(
                 colorScheme = darkColorScheme(
@@ -208,8 +235,7 @@ fun StreamModularAppRoot(
                 0 -> CatalogScreen(
                     uiState = uiState,
                     onSearchChange = viewModel::updateSearchQuery,
-                    onRefresh = viewModel::loadCatalogs,
-                    onSearchRemote = { viewModel.searchRemote() },
+                    onRefresh = { viewModel.loadCatalogs(force = true) },
                     onItemClick = { item ->
                         viewModel.openMediaDetails(item)
                         showDetailScreen = 1

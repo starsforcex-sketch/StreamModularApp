@@ -20,6 +20,8 @@ import com.streammodular.app.spec.SpecModule
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.encodeToString
@@ -33,8 +35,6 @@ data class StreamUiState(
     val modules: List<UrlModuleConfig> = emptyList(),
     val resolvers: List<ResolverConfig> = emptyList(),
     val resolvingServerUrl: String? = null,
-    val scanUrlInput: String = "",
-    val isScanning: Boolean = false,
     val scanResult: UrlScanResult? = null,
     val selectedMedia: MediaItem? = null,
     val isLoadingDetails: Boolean = false,
@@ -51,6 +51,9 @@ data class StreamUiState(
 
 class StreamViewModel(application: Application) : AndroidViewModel(application) {
     private val providerManager = ProviderManager(application.applicationContext)
+
+    /** Trabajo de búsqueda en curso: se cancela cuando el usuario sigue escribiendo. */
+    private var busquedaAutomatica: Job? = null
     private val prefs = application.applicationContext
         .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
@@ -87,10 +90,11 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
         prefs.edit().putString(KEY_WATCHED, json.encodeToString(entries)).apply()
     }
 
-    fun loadCatalogs() {
+    fun loadCatalogs(force: Boolean = false) {
         viewModelScope.launch {
+            if (force) providerManager.invalidarCatalogo()
             _uiState.update { it.copy(isLoadingCatalogs = true) }
-            val sections = providerManager.loadAllCatalogs()
+            val sections = providerManager.loadAllCatalogs(force)
             _uiState.update {
                 it.copy(
                     catalogSections = sections,
@@ -100,34 +104,33 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    /**
+     * El buscador trabaja mientras se escribe: cada pausa de 400 ms dispara la búsqueda
+     * en el sitio, así no hace falta tocar "Buscar" para cada letra.
+     */
     fun updateSearchQuery(query: String) {
         _uiState.update { it.copy(searchQuery = query) }
-    }
-
-    fun updateScanUrlInput(url: String) {
-        _uiState.update { it.copy(scanUrlInput = url) }
-    }
-
-    fun scanUrl(url: String = _uiState.value.scanUrlInput) {
-        if (url.isBlank()) return
-        viewModelScope.launch {
-            _uiState.update { it.copy(isScanning = true, scanResult = null, scanUrlInput = url) }
-            val result = providerManager.scanner.scanUrl(url)
-            val servers = applyResolversSafely(result.scannedUrl, result.videoServers)
-            val enriched = result.copy(
-                videoServers = servers,
-                mediaDetails = result.mediaDetails?.copy(servers = servers)
-            )
-            _uiState.update {
-                it.copy(
-                    isScanning = false,
-                    scanResult = enriched
-                )
+        busquedaAutomatica?.cancel()
+        val consulta = query.trim()
+        if (consulta.length < 2) {
+            if (consulta.isBlank()) {
+                _uiState.update { state ->
+                    state.copy(
+                        isSearchingRemote = false,
+                        catalogSections = state.catalogSections
+                            .filterNot { it.providerId == REMOTE_SECTION_ID }
+                    )
+                }
             }
+            return
+        }
+        busquedaAutomatica = viewModelScope.launch {
+            delay(DEBOUNCE_BUSQUEDA_MS)
+            buscarEnElSitio(consulta)
         }
     }
 
-    fun addModule(
+            fun addModule(
         name: String,
         baseUrl: String,
         catalogPath: String = "",
@@ -196,7 +199,6 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
                     modules = providerManager.getAllModules(),
                     catalogSections = sections,
                     scanResult = scanRes,
-                    scanUrlInput = created.fullCatalogUrl(),
                     isLoadingCatalogs = false,
                     statusMessage = "Inicio actualizado con '${created.name}' (${scanRes.discoveredSubdomains.size} subdominios, ${scanRes.discoveredRoutes.size} rutas)"
                 )
@@ -204,14 +206,9 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun activateModuleForHome(id: String) {
-        providerManager.activateOnlyModule(id)
-        _uiState.update { it.copy(modules = providerManager.getAllModules()) }
-        loadCatalogs()
-    }
-
     fun toggleModule(id: String) {
         providerManager.toggleModule(id)
+        providerManager.invalidarCatalogo()
         _uiState.update { it.copy(modules = providerManager.getAllModules()) }
         loadCatalogs()
     }
@@ -486,30 +483,28 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
         loadCatalogs()
     }
 
-    /** Busca en el sitio usando el buscador de la planilla. */
-    fun searchRemote(query: String = _uiState.value.searchQuery) {
-        val clean = query.trim()
-        if (clean.isBlank() || _uiState.value.isSearchingRemote) return
-        viewModelScope.launch {
-            _uiState.update { it.copy(isSearchingRemote = true) }
-            val results = runCatching { providerManager.searchSpecModules(clean) }
-                .getOrDefault(emptyList())
-            _uiState.update { state ->
-                val others = state.catalogSections.filterNot { it.providerId == REMOTE_SECTION_ID }
-                state.copy(
-                    isSearchingRemote = false,
-                    catalogSections = if (results.isEmpty()) {
-                        others
-                    } else {
-                        listOf(CatalogSection("Búsqueda: $clean", REMOTE_SECTION_ID, results)) + others
-                    },
-                    statusMessage = if (results.isEmpty()) {
-                        "Sin resultados en el sitio para '$clean'"
-                    } else {
-                        "${results.size} resultados de '$clean'"
-                    }
-                )
-            }
+        /** Una sola búsqueda en vuelo; si el texto cambió, la respuesta vieja se descarta. */
+    private suspend fun buscarEnElSitio(consulta: String) {
+        if (consulta.isBlank() || _uiState.value.isSearchingRemote) return
+        _uiState.update { it.copy(isSearchingRemote = true) }
+        val resultados = runCatching { providerManager.searchSpecModules(consulta) }
+            .getOrDefault(emptyList())
+            .distinctBy { it.url }
+        if (_uiState.value.searchQuery.trim() != consulta) {
+            _uiState.update { it.copy(isSearchingRemote = false) }
+            return
+        }
+        _uiState.update { state ->
+            val otros = state.catalogSections.filterNot { it.providerId == REMOTE_SECTION_ID }
+            state.copy(
+                isSearchingRemote = false,
+                catalogSections = if (resultados.isEmpty()) {
+                    otros
+                } else {
+                    listOf(CatalogSection("Resultados", REMOTE_SECTION_ID, resultados)) + otros
+                },
+                statusMessage = if (resultados.isEmpty()) "Sin resultados para '$consulta'" else null
+            )
         }
     }
 
@@ -598,27 +593,7 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    /** Aplica los resolvers a los servidores del último escaneo (botón manual). */
-    fun resolveScanServers() {
-        val result = _uiState.value.scanResult ?: return
-        if (_uiState.value.isScanning) return
-        viewModelScope.launch {
-            _uiState.update { it.copy(isScanning = true) }
-            val servers = applyResolversSafely(result.scannedUrl, result.videoServers)
-            _uiState.update {
-                it.copy(
-                    isScanning = false,
-                    scanResult = result.copy(
-                        videoServers = servers,
-                        mediaDetails = result.mediaDetails?.copy(servers = servers)
-                    ),
-                    statusMessage = "Servidores actualizados con resolvers"
-                )
-            }
-        }
-    }
-
-    private suspend fun applyResolversSafely(
+        private suspend fun applyResolversSafely(
         pageUrl: String,
         servers: List<VideoServer>
     ): List<VideoServer> = runCatching {
@@ -638,6 +613,9 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
 
     companion object {
         private const val PREFS_NAME = "stream_modular_prefs"
+
+        /** Pausa antes de buscar en el sitio mientras se escribe. */
+        private const val DEBOUNCE_BUSQUEDA_MS = 400L
         private const val KEY_FAVORITES = "favorite_ids"
         private const val KEY_WATCHED = "watched_history_json"
         const val REMOTE_SECTION_ID = "remote_search"

@@ -83,6 +83,7 @@ class ProviderManager(
         scriptCode: String = "",
         specJson: String = ""
     ): UrlModuleConfig {
+        invalidarCatalogo()
         val normalizedBase = if (baseUrl.startsWith("http://") || baseUrl.startsWith("https://")) {
             baseUrl.trim()
         } else {
@@ -135,12 +136,14 @@ class ProviderManager(
     fun toggleModule(id: String) {
         val index = modules.indexOfFirst { it.id == id }
         if (index != -1) {
+            invalidarCatalogo()
             modules[index] = modules[index].copy(enabled = !modules[index].enabled)
             saveModules()
         }
     }
 
     fun removeModule(id: String) {
+        invalidarCatalogo()
         modules.removeAll { it.id == id && !it.isBuiltIn }
         if (modules.none { it.enabled }) {
             val demoIdx = modules.indexOfFirst { it.id == demoProvider.config.id }
@@ -350,7 +353,28 @@ class ProviderManager(
         return results.distinctBy { it.url }
     }
 
-    suspend fun loadAllCatalogs(): List<CatalogSection> = coroutineScope {
+    /** Catálogo en memoria: cambiar de pestaña no vuelve a pedir todo al sitio. */
+    private var cacheCatalogo: List<CatalogSection> = emptyList()
+    private var cacheCatalogoMomento: Long = 0L
+
+    suspend fun loadAllCatalogs(force: Boolean = false): List<CatalogSection> {
+        val ahora = System.currentTimeMillis()
+        if (!force && cacheCatalogo.isNotEmpty() && ahora - cacheCatalogoMomento < TTL_CATALOGO_MS) {
+            return cacheCatalogo
+        }
+        val secciones = cargarTodosLosCatalogos()
+        cacheCatalogo = secciones
+        cacheCatalogoMomento = System.currentTimeMillis()
+        return secciones
+    }
+
+    /** Descarta el catálogo cacheado (al agregar o quitar módulos). */
+    fun invalidarCatalogo() {
+        cacheCatalogo = emptyList()
+        cacheCatalogoMomento = 0L
+    }
+
+    private suspend fun cargarTodosLosCatalogos(): List<CatalogSection> = coroutineScope {
         // Si hay planillas JSON activas, Inicio se llena solo con ellas (sin la demo).
         val enabled = modules.filter { it.enabled }
         val active = if (enabled.any { it.moduleType == ModuleType.SPEC }) {
@@ -372,5 +396,8 @@ class ProviderManager(
 
         /** Tope de extracciones por hosting en una misma página, para no demorar la ficha. */
         private const val MAX_EXTRACTORES = 4
+
+        /** Cuánto vale el catálogo en memoria (5 minutos). */
+        private const val TTL_CATALOGO_MS = 5 * 60 * 1000L
     }
 }

@@ -115,7 +115,6 @@ fun CatalogScreen(
     uiState: StreamUiState,
     onSearchChange: (String) -> Unit,
     onRefresh: () -> Unit,
-    onSearchRemote: () -> Unit,
     onItemClick: (MediaItem) -> Unit
 ) {
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { 2 })
@@ -123,9 +122,13 @@ fun CatalogScreen(
     val tabs = listOf("Películas", "Series")
 
     val allItems = remember(uiState.catalogSections, uiState.searchQuery) {
-        uiState.catalogSections.flatMap { it.items }.filter { item ->
-            uiState.searchQuery.isBlank() || item.title.contains(uiState.searchQuery, ignoreCase = true)
-        }
+        uiState.catalogSections
+            .flatMap { it.items }
+            .distinctBy { it.url }
+            .filter { item ->
+                uiState.searchQuery.isBlank() ||
+                    item.title.contains(uiState.searchQuery, ignoreCase = true)
+            }
     }
 
     val haySeparacion = remember(allItems) {
@@ -199,47 +202,17 @@ fun CatalogScreen(
             }
         }
 
-        val activeModuleNames = uiState.modules.filter { it.enabled }.joinToString(", ") { it.name }
-        if (activeModuleNames.isNotBlank()) {
-            Text(
-                text = "Módulo en Inicio: $activeModuleNames",
-                color = AccentPurple,
-                fontSize = 11.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp)
-            )
-        } else {
-            Spacer(modifier = Modifier.height(10.dp))
-        }
+        Spacer(modifier = Modifier.height(8.dp))
 
-        if (uiState.searchQuery.isNotBlank()) {
-            Row(
+        // Indicador discreto: la búsqueda se dispara sola al escribir.
+        if (uiState.isSearchingRemote) {
+            LinearProgressIndicator(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 18.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Buscar « ${uiState.searchQuery} » en el sitio",
-                    color = TextMuted,
-                    fontSize = 11.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                if (uiState.isSearchingRemote) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(16.dp),
-                        strokeWidth = 2.dp,
-                        color = AccentPurple
-                    )
-                } else {
-                    TextButton(onClick = onSearchRemote) {
-                        Text("Buscar", color = AccentPurple, fontSize = 12.sp)
-                    }
-                }
-            }
+                    .padding(horizontal = 18.dp, vertical = 4.dp),
+                color = AccentPurple,
+                trackColor = SurfacePill
+            )
         }
 
         // Pestañas Películas | Series con indicador morado brillante (soporta tap y swipe)
@@ -300,7 +273,7 @@ fun CatalogScreen(
         ) { page ->
             val pageItems = if (page == 0) movies else series
             val emptyMsg = if (page == 0) {
-                "No hay películas cargadas. Agrega un módulo URL o escanea una página."
+                "No hay películas cargadas. Agrega un módulo desde Módulos."
             } else {
                 "No hay series cargadas. Revisa el módulo JSON en Configuración."
             }
@@ -529,223 +502,6 @@ fun FavoritesScreen(
                 }
             }
         }
-    }
-}
-
-@Composable
-fun ScannerScreen(
-    uiState: StreamUiState,
-    onUrlChange: (String) -> Unit,
-    onScan: () -> Unit,
-    onSaveAsModule: (String, String) -> Unit,
-    onOpenMedia: (MediaItem) -> Unit,
-    onScanEpisodeUrl: (String) -> Unit,
-    onPlayServer: (VideoServer, String) -> Unit,
-    onResolveServers: () -> Unit = {}
-) {
-    var showSaveDialog by remember { mutableStateOf(false) }
-    var moduleName by remember { mutableStateOf("") }
-    val result = uiState.scanResult
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(BgDark)
-            .padding(16.dp)
-    ) {
-        Text(
-            text = "Escáner Modular de URL",
-            color = Color.White,
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold
-        )
-        Text(
-            text = "Pega cualquier URL de página, catálogo JSON o stream (.m3u8 / .mp4) para extraer catálogos, series y servidores de video.",
-            style = MaterialTheme.typography.bodySmall,
-            color = TextMuted,
-            modifier = Modifier.padding(top = 4.dp, bottom = 12.dp)
-        )
-
-        OutlinedTextField(
-            value = uiState.scanUrlInput,
-            onValueChange = onUrlChange,
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("https://ejemplo.com/pelicula-o-catalogo") },
-            leadingIcon = { Icon(Icons.Default.Link, contentDescription = null, tint = AccentPurple) },
-            singleLine = true,
-            shape = RoundedCornerShape(14.dp)
-        )
-
-        Spacer(modifier = Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(
-                onClick = onScan,
-                enabled = !uiState.isScanning && uiState.scanUrlInput.isNotBlank(),
-                colors = ButtonDefaults.buttonColors(containerColor = AccentPurpleDeep),
-                modifier = Modifier.weight(1f)
-            ) {
-                if (uiState.isScanning) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        strokeWidth = 2.dp,
-                        color = Color.White
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Escaneando...")
-                } else {
-                    Text("Escanear URL")
-                }
-            }
-
-            if (result != null && result.error == null) {
-                OutlinedButton(onClick = {
-                    moduleName = result.pageTitle.take(30)
-                    showSaveDialog = true
-                }) {
-                    Icon(Icons.Default.BookmarkAdd, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Guardar")
-                }
-            }
-        }
-
-        val unresolved = result?.videoServers?.any { !it.isDirectPlayable } == true
-        if (unresolved && uiState.resolvers.isNotEmpty()) {
-            Spacer(modifier = Modifier.height(8.dp))
-            OutlinedButton(
-                onClick = onResolveServers,
-                enabled = !uiState.isScanning,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Icon(Icons.Default.Build, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Resolver servidores con scripts (${uiState.resolvers.count { it.enabled }})")
-            }
-        }
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        if (result != null) {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                if (result.error != null) {
-                    item {
-                        Card(
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.errorContainer
-                            )
-                        ) {
-                            Text(
-                                text = result.error,
-                                color = MaterialTheme.colorScheme.onErrorContainer,
-                                modifier = Modifier.padding(12.dp)
-                            )
-                        }
-                    }
-                } else {
-                    item {
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(containerColor = CardDark),
-                            border = BorderStroke(1.dp, BorderDark)
-                        ) {
-                            Column(modifier = Modifier.padding(12.dp)) {
-                                Text(
-                                    text = result.pageTitle,
-                                    color = Color.White,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = "Tipo: ${result.detectedType.name} • Servidores: ${result.videoServers.size} • Episodios: ${result.episodes.size} • Catálogo: ${result.catalogItems.size}",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = AccentPurple,
-                                    modifier = Modifier.padding(top = 4.dp)
-                                )
-                            }
-                        }
-                    }
-
-                    if (result.videoServers.isNotEmpty()) {
-                        item {
-                            Text(
-                                text = "Servidores de Video Extraídos",
-                                color = Color.White,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                        items(result.videoServers) { server ->
-                            ServerCard(
-                                server = server,
-                                onPlay = { onPlayServer(server, result.pageTitle) }
-                            )
-                        }
-                    }
-
-                    if (result.episodes.isNotEmpty()) {
-                        item {
-                            Text(
-                                text = "Episodios / Capítulos Detectados",
-                                color = Color.White,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                        items(result.episodes) { ep ->
-                            EpisodeRow(
-                                episode = ep,
-                                onClick = { onScanEpisodeUrl(ep.url) }
-                            )
-                        }
-                    }
-
-                    if (result.catalogItems.isNotEmpty()) {
-                        item {
-                            Text(
-                                text = "Catálogo Extraído (${result.catalogItems.size})",
-                                color = Color.White,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                        items(result.catalogItems) { item ->
-                            CatalogListRow(item = item, onClick = { onOpenMedia(item) })
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    if (showSaveDialog && result != null) {
-        AlertDialog(
-            onDismissRequest = { showSaveDialog = false },
-            title = { Text("Guardar como Módulo URL") },
-            text = {
-                OutlinedTextField(
-                    value = moduleName,
-                    onValueChange = { moduleName = it },
-                    label = { Text("Nombre del módulo") },
-                    singleLine = true
-                )
-            },
-            confirmButton = {
-                Button(onClick = {
-                    onSaveAsModule(moduleName, result.scannedUrl)
-                    showSaveDialog = false
-                }) {
-                    Text("Guardar")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showSaveDialog = false }) {
-                    Text("Cancelar")
-                }
-            }
-        )
     }
 }
 
