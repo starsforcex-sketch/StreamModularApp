@@ -128,11 +128,14 @@ fun CatalogScreen(
         }
     }
 
-    val movies = remember(allItems) {
-        allItems.filter { it.type != MediaType.SERIES }
+    val haySeparacion = remember(allItems) {
+        allItems.any { it.type != MediaType.SERIES } && allItems.any { it.type == MediaType.SERIES }
     }
-    val series = remember(allItems) {
-        allItems.filter { it.type == MediaType.SERIES }
+    val movies = remember(allItems, haySeparacion) {
+        if (haySeparacion) allItems.filter { it.type != MediaType.SERIES } else allItems
+    }
+    val series = remember(allItems, haySeparacion) {
+        if (haySeparacion) allItems.filter { it.type == MediaType.SERIES } else allItems
     }
 
     Column(
@@ -299,7 +302,7 @@ fun CatalogScreen(
             val emptyMsg = if (page == 0) {
                 "No hay películas cargadas. Agrega un módulo URL o escanea una página."
             } else {
-                "No hay series cargadas. Desliza o agrega una URL de series."
+                "No hay series cargadas. Revisa el módulo JSON en Configuración."
             }
 
             if (pageItems.isEmpty() && !uiState.isLoadingCatalogs) {
@@ -1533,37 +1536,37 @@ private val SPEC_EXAMPLE_JSON = """
   "modulo": {
     "nombre": "TioAnime",
     "baseUrl": "https://tioanime.com",
-    "version": 1
+    "version": 2
   },
   "inicio": {
     "peliculas": "/directorio",
     "series": "/directorio",
-    "tarjeta": "article",
-    "titulo": "h3",
+    "tarjeta": "article.anime",
+    "titulo": "h3.title",
     "poster": "img"
   },
   "buscador": {
     "ruta": "/directorio?q={q}",
-    "tarjeta": "article"
+    "tarjeta": "article.anime"
   },
   "ficha": {
-    "sinopsis": ".anime__synopsis, .Description p, .sinopsis",
-    "generos": ".anime__genres a, .generos a, .genres a",
-    "portada": ".anime__poster img, .poster img, .AnimeCover img"
+    "sinopsis": "p.sinopsis",
+    "generos": "p.genres a",
+    "portada": ".thumb img"
   },
   "temporadas": {
     "bloque": "NO_APLICA"
   },
   "capitulos": {
-    "tipo": "auto",
-    "variable": "",
+    "tipo": "javascript",
+    "variable": "var episodes =",
     "urlPatron": "/ver/{slug}-{n}",
     "endpoint": "",
     "enlace": ""
   },
   "servidores": {
-    "tipo": "auto",
-    "variable": "",
+    "tipo": "javascript",
+    "variable": "var videos =",
     "endpoint": "",
     "selector": ""
   },
@@ -1572,35 +1575,35 @@ private val SPEC_EXAMPLE_JSON = """
       "nombre": "YourUpload",
       "coincide": "yourupload.com",
       "selector": "video source, video",
-      "patron": "file\\s*:\\s*[\\"']([^\\"']+)[\\"']",
+      "patron": "file\\s*:\\s*[\"']([^\"']+)[\"']",
       "atributo": "src"
     },
     {
       "nombre": "Okru",
       "coincide": "ok.ru",
       "selector": "",
-      "patron": "videoSrc\\s*=\\s*[\\"']([^\\"']+)[\\"']",
-      "atributo": ""
-    },
-    {
-      "nombre": "Streamtape",
-      "coincide": "streamtape.com",
-      "selector": "",
-      "patron": "ideoooolink['\\"]\\)\\.innerHTML\\s*=\\s*['\\"]([^'\\"]+)['\\"]",
-      "atributo": ""
-    },
-    {
-      "nombre": "Mega",
-      "coincide": "mega.nz",
-      "selector": "",
-      "patron": "file\\s*:\\s*[\\"']([^\\"']+\\.(?:mp4|m3u8)[^\\"']*)[\\"']",
+      "patron": "videoSrc\\s*=\\s*[\"']([^\"']+)[\"']",
       "atributo": ""
     },
     {
       "nombre": "Voe",
       "coincide": "voe.sx",
       "selector": "",
-      "patron": "json\\">\\[\\"([^\\"]+)\\"\\]</script>",
+      "patron": "\"hls\"\\s*:\\s*\"([^\"]+\\.m3u8[^\"]*)\"",
+      "atributo": ""
+    },
+    {
+      "nombre": "Streamtape",
+      "coincide": "streamtape.com",
+      "selector": "",
+      "patron": "ideoooolink['\"]\\)\\.innerHTML\\s*=\\s*['\"]([^'\"]+)['\"]",
+      "atributo": ""
+    },
+    {
+      "nombre": "Filemoon",
+      "coincide": "filemoon",
+      "selector": "",
+      "patron": "file\\s*:\\s*[\"']([^\"']+\\.m3u8[^\"']*)[\"']",
       "atributo": ""
     }
   ]

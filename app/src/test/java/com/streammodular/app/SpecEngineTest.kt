@@ -376,4 +376,104 @@ class SpecEngineTest {
         assertEquals(MediaType.SERIES, media.type)
         assertEquals(1, media.episodes.size)
     }
+
+    // ---------------------------------------------------------- TioAnime real
+
+    private val planillaTioAnime = """
+        {
+          "formato": "streamer-modular/2",
+          "modulo": { "nombre": "TioAnime", "baseUrl": "https://tioanime.com", "version": 2 },
+          "inicio": {
+            "peliculas": "/directorio",
+            "series": "/directorio",
+            "tarjeta": "article.anime",
+            "titulo": "h3.title",
+            "poster": "img"
+          },
+          "buscador": { "ruta": "/directorio?q={q}", "tarjeta": "article.anime" },
+          "ficha": { "sinopsis": "p.sinopsis", "generos": "p.genres a", "portada": ".thumb img" },
+          "capitulos": { "tipo": "javascript", "variable": "var episodes =", "urlPatron": "/ver/{slug}-{n}" },
+          "servidores": { "tipo": "javascript", "variable": "var videos =" }
+        }
+    """.trimIndent()
+
+    private fun planillaTio(): SpecModule = requireNotNull(SpecModule.parse(planillaTioAnime))
+
+    @Test
+    fun `tioanime - catalogo con article anime`() {
+        val html = """
+            <html><body>
+              <article class="anime">
+                <a href="/anime/demons-crest">
+                  <div class="thumb"><figure><img src="/uploads/portadas/4552.jpg" alt="img"></figure></div>
+                  <h3 class="title">Demons' Crest</h3>
+                </a>
+              </article>
+              <article class="episode">
+                <a href="/ver/otro-anime-3"><h3 class="title">Otro episodio</h3></a>
+              </article>
+            </body></html>
+        """.trimIndent()
+
+        val items = engine.parseCatalog(planillaTio(), "https://tioanime.com/directorio", html, MediaType.SERIES)
+
+        assertEquals(1, items.size)
+        assertEquals("Demons' Crest", items[0].title)
+        assertEquals("https://tioanime.com/anime/demons-crest", items[0].url)
+        assertEquals("https://tioanime.com/uploads/portadas/4552.jpg", items[0].posterUrl)
+    }
+
+    @Test
+    fun `tioanime - ficha con sinopsis generos y episodios numericos`() {
+        val html = """
+            <html><body>
+              <article class="anime-single">
+                <div class="thumb"><figure><img src="/uploads/portadas/4552.jpg" alt="img"></figure></div>
+                <h1 class="title">Demons' Crest</h1>
+                <p class="genres"><a href="/directorio?genero=accion">Acci&oacute;n</a></p>
+                <p class="sinopsis">
+                  Yuuma Ashihara, un alumno de sexto de primaria, y su hermana gemela, Sawa, comienzan a jugar Actual Magic.
+                </p>
+                <ul class="episodes-list list-unstyled"><!-- Results --></ul>
+              </article>
+              <script>
+                var anime_info = ["4552","demons-crest","Demons' Crest","2026-12-25"];
+                var episodes = [8,7,6,5,4,3,2,1];
+              </script>
+            </body></html>
+        """.trimIndent()
+
+        val media = engine.parseDetails(planillaTio(), "https://tioanime.com/anime/demons-crest", html)
+
+        assertEquals("Demons' Crest", media.title)
+        assertTrue(media.description?.contains("Yuuma Ashihara") == true)
+        assertEquals("Acción", media.genre)
+        assertEquals(8, media.episodes.size)
+        assertEquals(1, media.episodes[0].episodeNumber)
+        assertEquals("https://tioanime.com/ver/demons-crest-1", media.episodes[0].url)
+        assertEquals("https://tioanime.com/ver/demons-crest-8", media.episodes[7].url)
+        assertEquals(8, media.totalEpisodes)
+        assertEquals(MediaType.SERIES, media.type)
+    }
+
+    @Test
+    fun `tioanime - servidores en pares nombre url`() {
+        val html = """
+            <html><body>
+              <div class="play"><ul><li><a href="#">OPCION1</a></li></ul></div>
+              <script>
+                var videos = [["Mega","https:\/\/mega.nz\/embed\/!abc",0,0],["Voe","https:\/\/voe.sx\/e\/9w2whxjykabd",0,0],["YourUpload","https:\/\/www.yourupload.com\/embed\/GBD5QD1wBpDi",0,0]];
+              </script>
+            </body></html>
+        """.trimIndent()
+
+        val servers = engine.parseServers(planillaTio(), "https://tioanime.com/ver/demons-crest-1", html)
+
+        assertEquals(3, servers.size)
+        assertEquals("Mega", servers[0].name)
+        assertEquals("https://mega.nz/embed/!abc", servers[0].url)
+        assertEquals("Voe", servers[1].name)
+        assertEquals("YourUpload", servers[2].name)
+        assertTrue(servers.all { it.url.startsWith("https://") })
+    }
 }

@@ -1,0 +1,77 @@
+{
+  "formato": "streamer-modular/2",
+  "modulo": {
+    "nombre": "TioAnime",
+    "baseUrl": "https://tioanime.com",
+    "version": 2
+  },
+  "inicio": {
+    "peliculas": "/directorio",
+    "series": "/directorio",
+    "tarjeta": "article.anime",
+    "titulo": "h3.title",
+    "poster": "img"
+  },
+  "buscador": {
+    "ruta": "/directorio?q={q}",
+    "tarjeta": "article.anime"
+  },
+  "ficha": {
+    "sinopsis": "p.sinopsis",
+    "generos": "p.genres a",
+    "portada": ".thumb img"
+  },
+  "temporadas": {
+    "bloque": "NO_APLICA"
+  },
+  "capitulos": {
+    "tipo": "javascript",
+    "variable": "var episodes =",
+    "urlPatron": "/ver/{slug}-{n}",
+    "endpoint": "",
+    "enlace": ""
+  },
+  "servidores": {
+    "tipo": "javascript",
+    "variable": "var videos =",
+    "endpoint": "",
+    "selector": ""
+  },
+  "resolvers": [
+    {
+      "nombre": "YourUpload",
+      "coincide": "yourupload.com",
+      "selector": "video source, video",
+      "patron": "file\\s*:\\s*[\"']([^\"']+)[\"']",
+      "atributo": "src"
+    },
+    {
+      "nombre": "Okru",
+      "coincide": "ok.ru",
+      "selector": "",
+      "patron": "videoSrc\\s*=\\s*[\"']([^\"']+)[\"']",
+      "atributo": ""
+    },
+    {
+      "nombre": "Voe",
+      "coincide": "voe.sx",
+      "selector": "",
+      "patron": "\"hls\"\\s*:\\s*\"([^\"]+\\.m3u8[^\"]*)\"",
+      "atributo": ""
+    },
+    {
+      "nombre": "Streamtape",
+      "coincide": "streamtape.com",
+      "selector": "",
+      "patron": "ideoooolink['\"]\\)\\.innerHTML\\s*=\\s*['\"]([^'\"]+)['\"]",
+      "atributo": ""
+    },
+    {
+      "nombre": "Filemoon",
+      "coincide": "filemoon",
+      "selector": "",
+      "patron": "file\\s*:\\s*[\"']([^\"']+\\.m3u8[^\"']*)[\"']",
+      "atributo": ""
+    }
+  ]
+}

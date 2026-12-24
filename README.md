@@ -25,6 +25,22 @@ La app tiene cuatro pestañas: **Inicio · Favoritos · Vistos · Config.**
 Cada ficha muestra póster, sinopsis, géneros, temporadas (selector) y la lista de episodios; dentro de
 un episodio aparecen los servidores extraídos del sitio.
 
+### TioAnime: planilla verificada
+
+`planillas/tioanime.json` (y el botón **Ejemplo** en Configuración) está hecha sobre el HTML real del
+sitio:
+
+| Parte | Valor |
+| --- | --- |
+| Inicio | `/directorio`, tarjeta `article.anime`, título `h3.title`, póster `img` |
+| Buscador | `/directorio?q={q}` |
+| Ficha | sinopsis `p.sinopsis`, géneros `p.genres a`, portada `.thumb img` |
+| Capítulos | `var episodes = [8,7,6…]` → URLs con `urlPatron: "/ver/{slug}-{n}"` (slug desde `var anime_info`) |
+| Servidores | `var videos = [["Mega","https://…"],["Voe","…"],["YourUpload","…"]]` |
+
+El motor entiende los episodios como números (no solo como objetos con URL) y los servidores en pares
+`[nombre, url]`, que es justo lo que publica TioAnime.
+
 ### Plantillas incluidas
 
 - `planillas/universal.json` — base mínima en modo automático: solo cambias `modulo.baseUrl` y las rutas

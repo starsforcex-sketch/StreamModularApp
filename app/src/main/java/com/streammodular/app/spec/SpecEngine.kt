@@ -334,9 +334,11 @@ class SpecEngine(
         return when (spec.capitulos.tipoNormalizado) {
             "javascript" -> {
                 val array = extractJsArray(html, spec.capitulos.variable) ?: return emptyList()
+                val slug = slugFromAnimeInfo(html) ?: slugOf(pageUrl)
                 array.mapIndexedNotNull { index, item ->
-                    episodeFrom(item, index, slugOf(pageUrl), spec.capitulos.urlPatron, pageUrl)
-                }.sortedWith(compareBy({ it.seasonNumber }, { it.episodeNumber }))
+                    episodeFrom(item, index, slug, spec.capitulos.urlPatron, pageUrl)
+                }.distinctBy { it.url }
+                    .sortedWith(compareBy({ it.seasonNumber }, { it.episodeNumber }))
             }
             "dom" -> {
                 if (spec.capitulos.enlace.isBlank()) return emptyList()
@@ -381,6 +383,13 @@ class SpecEngine(
         }
     }
 
+    /** En TioAnime el slug real está en `var anime_info = ["id","slug","titulo","fecha"]`. */
+    private fun slugFromAnimeInfo(html: String): String? {
+        val array = extractJsArray(html, "var anime_info") ?: return null
+        val slug = (array.getOrNull(1) as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
+        return slug.takeIf { it.isNotBlank() && it.length < 200 }
+    }
+
     private fun seasonOf(block: Element, fallback: Int): Int {
         block.attr("data-season").toIntOrNull()?.let { return it }
         val heading = block
@@ -406,12 +415,22 @@ class SpecEngine(
         if (element is JsonPrimitive) {
             val raw = element.contentOrNull?.trim().orEmpty()
             if (raw.isBlank()) return null
-            val url = StreamUrlUtils.resolveUrl(pageUrl, raw) ?: raw
+            // TioAnime y similares listan solo el número: [8,7,6,5...] y la URL se arma con urlPatron.
+            val number = raw.toIntOrNull()
+            val url = if (number != null && urlTemplate.isNotBlank()) {
+                val path = urlTemplate
+                    .replace("{slug}", slug)
+                    .replace("{n}", number.toString())
+                    .replace("{episode}", number.toString())
+                absoluteFrom(pageUrl, path)
+            } else {
+                StreamUrlUtils.resolveUrl(pageUrl, raw) ?: raw
+            }
             return Episode(
                 id = url.hashCode().toString(),
-                title = "Episodio ${index + 1}",
+                title = "Episodio ${number ?: (index + 1)}",
                 seasonNumber = 1,
-                episodeNumber = index + 1,
+                episodeNumber = number ?: (index + 1),
                 url = url
             )
         }
@@ -498,6 +517,13 @@ class SpecEngine(
             val raw = element.contentOrNull?.trim().orEmpty()
             if (raw.isBlank()) return null
             return buildServer("Servidor ${index + 1}", raw, pageUrl)
+        }
+        if (element is JsonArray) {
+            // var videos = [["Mega","https://..."],["Voe","https://..."], ...]
+            val name = (element.getOrNull(0) as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
+            val url = (element.getOrNull(1) as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
+            if (url.isBlank() || !looksLikeVideoUrl(url)) return null
+            return buildServer(name.ifBlank { "Servidor ${index + 1}" }, url, pageUrl)
         }
         val obj = element as? JsonObject ?: return null
         val raw = obj.stringOf("url", "file", "link", "embed", "src", "video") ?: return null

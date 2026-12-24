@@ -253,7 +253,11 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
                 type = if (detailed.type == MediaType.SERIES) MediaType.SERIES else item.type,
                 episodes = detailed.episodes.ifEmpty { item.episodes },
                 servers = detailed.servers.ifEmpty { item.servers },
-                diagnostic = detailed.diagnostic ?: item.diagnostic
+                diagnostic = when {
+                    !detailed.diagnostic.isNullOrBlank() -> detailed.diagnostic
+                    !item.diagnostic.isNullOrBlank() -> item.diagnostic
+                    else -> "sin lectura · módulo ${item.providerId}"
+                }
             )
             val resolvedServers = applyResolversSafely(item.url, merged.servers)
             val leerAlgo = merged.description != null ||
