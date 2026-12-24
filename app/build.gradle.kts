@@ -64,6 +64,13 @@ android {
     }
 }
 
+configurations.configureEach {
+    // Alguna dependencia de MoonGetter arrastra OkHttp 5, que exige compileSdk 37.
+    // La app y Coil usan OkHttp 4.12, así que se fija esa versión.
+    exclude(group = "com.squareup.okhttp3", module = "okhttp-android")
+    resolutionStrategy.force("com.squareup.okhttp3:okhttp:4.12.0")
+}
+
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2024.12.01")
     implementation(composeBom)
