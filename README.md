@@ -10,12 +10,20 @@ encuentre con ExoPlayer o en una WebView interna.
 
 ## Funcionalidad
 
-- **Inicio**: catálogo agregado de los módulos activos (demo incluido con películas y series libres).
-- **Escáner**: pega una URL y obtiene título, póster, sinopsis, episodios y servidores detectados.
+La app tiene cuatro pestañas: **Inicio · Favoritos · Vistos · Config.**
+
+- **Inicio**: catálogo que arma la planilla JSON (sección `inicio`) de cada módulo activo, con las
+  pestañas Películas/Series. El buscador de arriba filtra en local y el botón **Buscar** consulta el
+  sitio real usando el `buscador.ruta` de la planilla.
 - **Favoritos**: persistente entre reinicios de la app.
-- **Resolvers**: scripts JS por host que convierten embeds en streams reproducibles.
-- **Config. / Módulos**: agrega módulos por URL (escaneo automático HTML, reglas CSS, API JSON o
-  **script JS propio**), activa uno para Inicio, explora subdominios y rutas descubiertas.
+- **Vistos**: historial de lo reproducido (título, temporada, episodio y servidor, con fecha relativa);
+  se guarda en el dispositivo y se puede vaciar.
+- **Config.**: solo dos bloques.
+  - **Módulos JSON**: agregar (pegando la planilla), activar/desactivar y borrar.
+  - **Resolvers**: agregar, activar/desactivar y borrar los scripts que convierten embeds en video directo.
+
+Cada ficha muestra póster, sinopsis, géneros, temporadas (selector) y la lista de episodios; dentro de
+un episodio aparecen los servidores extraídos del sitio.
 
 ### Detección de servidores
 
@@ -189,7 +197,8 @@ Genera `mipmap-*` (heredado, redondo y foreground para el adaptive icon) y la vi
   llamar `fetchText` a cualquier URL). No hay firma ni validación de scripts.
 - Un favorito solo se lista en **Favoritos** si el ítem sigue apareciendo en el catálogo de un módulo
   activo (se guarda el `id`, no el ítem completo).
-- Los módulos usan solo `SharedPreferences`; no hay importación/exportación de configuración.
+- Los módulos y el historial usan solo `SharedPreferences`; no hay importación/exportación de configuración.
+- El historial guarda como máximo los últimos 100 registros.
 - No hay descargas offline ni Chromecast.
 
 ## Aviso legal

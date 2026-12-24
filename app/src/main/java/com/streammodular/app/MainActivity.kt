@@ -17,11 +17,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.TravelExplore
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -46,18 +45,16 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.streammodular.app.model.ModuleType
 import com.streammodular.app.ui.AccentPurple
 import com.streammodular.app.ui.AccentPurpleDeep
 import com.streammodular.app.ui.BgDark
 import com.streammodular.app.ui.BorderDark
 import com.streammodular.app.ui.CatalogScreen
 import com.streammodular.app.ui.FavoritesScreen
+import com.streammodular.app.ui.HistoryScreen
 import com.streammodular.app.ui.MediaDetailScreen
 import com.streammodular.app.ui.ModulesScreen
 import com.streammodular.app.ui.PlayerScreen
-import com.streammodular.app.ui.ResolversScreen
-import com.streammodular.app.ui.ScannerScreen
 import com.streammodular.app.ui.StreamViewModel
 import com.streammodular.app.ui.TextMuted
 
@@ -95,9 +92,8 @@ fun StreamModularAppRoot(
     val navTabs = remember {
         listOf(
             BottomNavTab("Inicio", Icons.Default.Home),
-            BottomNavTab("Escáner", Icons.Default.TravelExplore),
             BottomNavTab("Favoritos", Icons.Default.FavoriteBorder),
-            BottomNavTab("Resolvers", Icons.Default.Build),
+            BottomNavTab("Vistos", Icons.Default.History),
             BottomNavTab("Config.", Icons.Default.Settings)
         )
     }
@@ -212,75 +208,40 @@ fun StreamModularAppRoot(
                     uiState = uiState,
                     onSearchChange = viewModel::updateSearchQuery,
                     onRefresh = viewModel::loadCatalogs,
+                    onSearchRemote = { viewModel.searchRemote() },
                     onItemClick = { item ->
                         viewModel.openMediaDetails(item)
                         showDetailScreen = 1
                     }
                 )
-                1 -> ScannerScreen(
-                    uiState = uiState,
-                    onUrlChange = viewModel::updateScanUrlInput,
-                    onScan = { viewModel.scanUrl() },
-                    onSaveAsModule = { name, url ->
-                        viewModel.addModule(
-                            name = name,
-                            baseUrl = url,
-                            moduleType = ModuleType.HTML_AUTO
-                        )
-                    },
-                    onOpenMedia = { item ->
-                        viewModel.openMediaDetails(item)
-                        showDetailScreen = 1
-                    },
-                    onScanEpisodeUrl = { epUrl ->
-                        viewModel.scanUrl(epUrl)
-                    },
-                    onPlayServer = { server, title ->
-                        viewModel.playServer(server, title)
-                    },
-                    onResolveServers = { viewModel.resolveScanServers() }
-                )
-                2 -> FavoritesScreen(
+                1 -> FavoritesScreen(
                     uiState = uiState,
                     onItemClick = { item ->
                         viewModel.openMediaDetails(item)
                         showDetailScreen = 1
                     }
                 )
-                3 -> ResolversScreen(
+                2 -> HistoryScreen(
                     uiState = uiState,
+                    onOpen = { entry ->
+                        viewModel.openWatched(entry)
+                        showDetailScreen = 1
+                    },
+                    onRemove = { entry ->
+                        viewModel.removeWatched(entry.mediaId, entry.episodeId)
+                    },
+                    onClear = viewModel::clearWatched
+                )
+                3 -> ModulesScreen(
+                    uiState = uiState,
+                    onToggleModule = viewModel::toggleModule,
+                    onRemoveModule = viewModel::removeModule,
+                    onAddSpecModule = { rawJson -> viewModel.addSpecModule(rawJson) },
                     onAddResolver = { name, hosts, script ->
                         viewModel.addResolver(name, hosts, script)
                     },
                     onToggleResolver = viewModel::toggleResolver,
                     onRemoveResolver = viewModel::removeResolver
-                )
-                4 -> ModulesScreen(
-                    uiState = uiState,
-                    onToggleModule = viewModel::toggleModule,
-                    onActivateModuleForHome = { id ->
-                        viewModel.activateModuleForHome(id)
-                        selectedTab = 0
-                    },
-                    onScanSubdomainOrRoute = { targetUrl ->
-                        viewModel.scanUrl(targetUrl)
-                        selectedTab = 1
-                    },
-                    onRemoveModule = viewModel::removeModule,
-                    onRefresh = viewModel::loadCatalogs,
-                    onAddModule = { name, url, type, itemSel, titleSel, linkSel, imgSel, script, spec ->
-                        viewModel.addModule(
-                            name = name,
-                            baseUrl = url,
-                            moduleType = type,
-                            itemSelector = itemSel,
-                            titleSelector = titleSel,
-                            linkSelector = linkSel,
-                            imageSelector = imgSel,
-                            scriptCode = script,
-                            specJson = spec
-                        )
-                    }
                 )
             }
         }

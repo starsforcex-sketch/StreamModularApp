@@ -173,3 +173,19 @@ data class UrlScanResult(
     val discoveredRoutes: List<String> = emptyList(),
     val error: String? = null
 )
+
+/** Entrada del historial "Vistos". */
+@Serializable
+data class WatchedEntry(
+    val mediaId: String,
+    val title: String,
+    val mediaUrl: String,
+    val providerId: String = "universal",
+    val posterUrl: String? = null,
+    val episodeId: String? = null,
+    val episodeTitle: String? = null,
+    val seasonNumber: Int = 1,
+    val episodeNumber: Int = 0,
+    val serverName: String = "",
+    val timestamp: Long = 0L
+)

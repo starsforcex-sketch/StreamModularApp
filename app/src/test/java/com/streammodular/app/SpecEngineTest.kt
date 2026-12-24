@@ -215,6 +215,44 @@ class SpecEngineTest {
     }
 
     @Test
+    fun `extrae temporadas por bloques cuando la planilla las define`() {
+        val conTemporadas = """
+            {
+              "modulo": { "nombre": "Temporadas", "baseUrl": "https://ejemplo.com" },
+              "inicio": { "peliculas": "/directorio" },
+              "temporadas": { "bloque": ".temporada" },
+              "capitulos": { "tipo": "dom", "enlace": "a.ep" }
+            }
+        """.trimIndent()
+        val spec = requireNotNull(SpecModule.parse(conTemporadas))
+
+        val html = """
+            <html><body>
+              <div class="temporada">
+                <h2>Temporada 1</h2>
+                <a class="ep" href="/ver/1">Capítulo 1</a>
+                <a class="ep" href="/ver/2">Capítulo 2</a>
+              </div>
+              <div class="temporada">
+                <h2>Temporada 2</h2>
+                <a class="ep" href="/ver/3">Capítulo 1</a>
+              </div>
+            </body></html>
+        """.trimIndent()
+
+        val episodes = engine.parseEpisodes(spec, "https://ejemplo.com/serie/x", html)
+
+        assertEquals(3, episodes.size)
+        assertEquals(1, episodes[0].seasonNumber)
+        assertEquals(1, episodes[0].episodeNumber)
+        assertEquals(1, episodes[1].seasonNumber)
+        assertEquals(2, episodes[1].episodeNumber)
+        assertEquals(2, episodes[2].seasonNumber)
+        assertEquals(1, episodes[2].episodeNumber)
+        assertEquals("https://ejemplo.com/ver/3", episodes[2].url)
+    }
+
+    @Test
     fun `parsea la ficha con sinopsis generos y portada`() {
         val html = """
             <html><head><title>One Piece</title></head><body>

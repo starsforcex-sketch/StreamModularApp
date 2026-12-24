@@ -7,11 +7,13 @@ import androidx.lifecycle.viewModelScope
 import com.streammodular.app.model.CatalogSection
 import com.streammodular.app.model.Episode
 import com.streammodular.app.model.MediaItem
+import com.streammodular.app.model.MediaType
 import com.streammodular.app.model.ModuleType
 import com.streammodular.app.model.ResolverConfig
 import com.streammodular.app.model.UrlModuleConfig
 import com.streammodular.app.model.UrlScanResult
 import com.streammodular.app.model.VideoServer
+import com.streammodular.app.model.WatchedEntry
 import com.streammodular.app.provider.ProviderManager
 import com.streammodular.app.spec.SpecModule
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,6 +21,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+
 
 data class StreamUiState(
     val catalogSections: List<CatalogSection> = emptyList(),
@@ -38,6 +43,8 @@ data class StreamUiState(
     val playingServer: VideoServer? = null,
     val playingTitle: String = "",
     val favoriteIds: Set<String> = emptySet(),
+    val watched: List<WatchedEntry> = emptyList(),
+    val isSearchingRemote: Boolean = false,
     val statusMessage: String? = null
 )
 
@@ -50,7 +57,8 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
         StreamUiState(
             modules = providerManager.getAllModules(),
             resolvers = providerManager.getAllResolvers(),
-            favoriteIds = loadFavorites()
+            favoriteIds = loadFavorites(),
+            watched = loadWatched()
         )
     )
     val uiState: StateFlow<StreamUiState> = _uiState.asStateFlow()
@@ -64,6 +72,18 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun persistFavorites(ids: Set<String>) {
         prefs.edit().putStringSet(KEY_FAVORITES, ids.toSet()).apply()
+    }
+
+    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+
+    private fun loadWatched(): List<WatchedEntry> {
+        val raw = prefs.getString(KEY_WATCHED, null) ?: return emptyList()
+        return runCatching { json.decodeFromString<List<WatchedEntry>>(raw) }
+            .getOrDefault(emptyList())
+    }
+
+    private fun persistWatched(entries: List<WatchedEntry>) {
+        prefs.edit().putString(KEY_WATCHED, json.encodeToString(entries)).apply()
     }
 
     fun loadCatalogs() {
@@ -305,11 +325,115 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun playServer(server: VideoServer, title: String) {
+        val state = _uiState.value
+        val media = state.selectedMedia
+        val episode = media?.episodes?.firstOrNull { it.id == state.expandedEpisodeId }
+        recordWatched(
+            WatchedEntry(
+                mediaId = media?.id ?: server.url,
+                title = media?.title ?: title,
+                mediaUrl = media?.url ?: server.url,
+                providerId = media?.providerId ?: "universal",
+                posterUrl = media?.posterUrl ?: episode?.thumbnailUrl,
+                episodeId = episode?.id,
+                episodeTitle = episode?.title,
+                seasonNumber = episode?.seasonNumber ?: 1,
+                episodeNumber = episode?.episodeNumber ?: 0,
+                serverName = server.name,
+                timestamp = System.currentTimeMillis()
+            )
+        )
         _uiState.update {
             it.copy(
                 playingServer = server,
                 playingTitle = title
             )
+        }
+    }
+
+    private fun recordWatched(entry: WatchedEntry) {
+        val current = _uiState.value.watched
+        val updated = (listOf(entry) + current.filterNot {
+            it.mediaId == entry.mediaId && it.episodeId == entry.episodeId
+        }).take(100)
+        _uiState.update { it.copy(watched = updated) }
+        persistWatched(updated)
+    }
+
+    fun removeWatched(mediaId: String, episodeId: String?) {
+        val updated = _uiState.value.watched.filterNot {
+            it.mediaId == mediaId && it.episodeId == episodeId
+        }
+        _uiState.update { it.copy(watched = updated) }
+        persistWatched(updated)
+    }
+
+    fun clearWatched() {
+        _uiState.update { it.copy(watched = emptyList()) }
+        persistWatched(emptyList())
+    }
+
+    fun openWatched(entry: WatchedEntry) {
+        openMediaDetails(
+            MediaItem(
+                id = entry.mediaId,
+                title = entry.title,
+                url = entry.mediaUrl,
+                posterUrl = entry.posterUrl,
+                type = if (entry.episodeId != null) MediaType.SERIES else MediaType.MOVIE,
+                providerId = entry.providerId
+            )
+        )
+    }
+
+    /** Agrega un módulo desde la planilla JSON (Configuración). */
+    fun addSpecModule(rawJson: String) {
+        val error = SpecModule.validate(rawJson)
+        if (error != null) {
+            _uiState.update { it.copy(statusMessage = error) }
+            return
+        }
+        val spec = SpecModule.parse(rawJson) ?: return
+        providerManager.addModule(
+            name = spec.nombre,
+            baseUrl = spec.baseUrl,
+            moduleType = ModuleType.SPEC,
+            specJson = rawJson
+        )
+        _uiState.update {
+            it.copy(
+                modules = providerManager.getAllModules(),
+                isLoadingCatalogs = true,
+                statusMessage = "Módulo '${spec.nombre}' agregado"
+            )
+        }
+        loadCatalogs()
+    }
+
+    /** Busca en el sitio usando el buscador de la planilla. */
+    fun searchRemote(query: String = _uiState.value.searchQuery) {
+        val clean = query.trim()
+        if (clean.isBlank() || _uiState.value.isSearchingRemote) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isSearchingRemote = true) }
+            val results = runCatching { providerManager.searchSpecModules(clean) }
+                .getOrDefault(emptyList())
+            _uiState.update { state ->
+                val others = state.catalogSections.filterNot { it.providerId == REMOTE_SECTION_ID }
+                state.copy(
+                    isSearchingRemote = false,
+                    catalogSections = if (results.isEmpty()) {
+                        others
+                    } else {
+                        listOf(CatalogSection("Búsqueda: $clean", REMOTE_SECTION_ID, results)) + others
+                    },
+                    statusMessage = if (results.isEmpty()) {
+                        "Sin resultados en el sitio para '$clean'"
+                    } else {
+                        "${results.size} resultados de '$clean'"
+                    }
+                )
+            }
         }
     }
 
@@ -425,5 +549,7 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
     companion object {
         private const val PREFS_NAME = "stream_modular_prefs"
         private const val KEY_FAVORITES = "favorite_ids"
+        private const val KEY_WATCHED = "watched_history_json"
+        const val REMOTE_SECTION_ID = "remote_search"
     }
 }

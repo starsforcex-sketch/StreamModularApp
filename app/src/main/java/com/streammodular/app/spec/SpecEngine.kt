@@ -271,6 +271,26 @@ class SpecEngine(
             "dom" -> {
                 if (spec.capitulos.enlace.isBlank()) return emptyList()
                 val doc = Jsoup.parse(html, pageUrl)
+                if (spec.temporadas.activa) {
+                    val collected = mutableListOf<Episode>()
+                    doc.select(spec.temporadas.bloque).forEachIndexed { blockIndex, block ->
+                        val season = seasonOf(block, blockIndex + 1)
+                        block.select(spec.capitulos.enlace).forEachIndexed { index, element ->
+                            val url = StreamUrlUtils.resolveUrl(pageUrl, element.attr("href"))
+                                ?: return@forEachIndexed
+                            collected += Episode(
+                                id = url.hashCode().toString(),
+                                title = element.text().trim().ifBlank { "Episodio ${index + 1}" },
+                                seasonNumber = season,
+                                episodeNumber = index + 1,
+                                url = url
+                            )
+                        }
+                    }
+                    return collected.sortedWith(
+                        compareBy({ it.seasonNumber }, { it.episodeNumber })
+                    )
+                }
                 doc.select(spec.capitulos.enlace).mapIndexedNotNull { index, element ->
                     val href = element.attr("href")
                     val url = StreamUrlUtils.resolveUrl(pageUrl, href) ?: return@mapIndexedNotNull null
@@ -285,6 +305,21 @@ class SpecEngine(
             }
             else -> emptyList()
         }
+    }
+
+    private fun seasonOf(block: Element, fallback: Int): Int {
+        block.attr("data-season").toIntOrNull()?.let { return it }
+        val heading = block
+            .selectFirst("h1, h2, h3, h4, .title, .temporada, .season")
+            ?.text()
+            .orEmpty()
+        val named = Regex("""(?:temporada|season)\s*(\d{1,2})""", RegexOption.IGNORE_CASE)
+            .find(heading)
+        if (named != null) {
+            named.groupValues[1].toIntOrNull()?.let { return it }
+        }
+        val bare = Regex("""(\d{1,2})""").find(heading)
+        return bare?.groupValues?.get(1)?.toIntOrNull() ?: fallback
     }
 
     private fun episodeFrom(

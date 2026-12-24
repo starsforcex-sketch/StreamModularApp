@@ -95,6 +95,8 @@ import com.streammodular.app.model.MediaItem
 import com.streammodular.app.model.MediaType
 import com.streammodular.app.model.ModuleType
 import com.streammodular.app.model.ResolverConfig
+import com.streammodular.app.model.UrlModuleConfig
+import com.streammodular.app.model.WatchedEntry
 import com.streammodular.app.spec.SpecModule
 import com.streammodular.app.model.VideoServer
 import kotlinx.coroutines.launch
@@ -113,6 +115,7 @@ fun CatalogScreen(
     uiState: StreamUiState,
     onSearchChange: (String) -> Unit,
     onRefresh: () -> Unit,
+    onSearchRemote: () -> Unit,
     onItemClick: (MediaItem) -> Unit
 ) {
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { 2 })
@@ -205,6 +208,35 @@ fun CatalogScreen(
             )
         } else {
             Spacer(modifier = Modifier.height(10.dp))
+        }
+
+        if (uiState.searchQuery.isNotBlank()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Buscar « ${uiState.searchQuery} » en el sitio",
+                    color = TextMuted,
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                if (uiState.isSearchingRemote) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = AccentPurple
+                    )
+                } else {
+                    TextButton(onClick = onSearchRemote) {
+                        Text("Buscar", color = AccentPurple, fontSize = 12.sp)
+                    }
+                }
+            }
         }
 
         // Pestañas Películas | Series con indicador morado brillante (soporta tap y swipe)
@@ -718,467 +750,274 @@ fun ScannerScreen(
 fun ModulesScreen(
     uiState: StreamUiState,
     onToggleModule: (String) -> Unit,
-    onActivateModuleForHome: (String) -> Unit,
-    onScanSubdomainOrRoute: (String) -> Unit,
     onRemoveModule: (String) -> Unit,
-    onRefresh: () -> Unit,
-    onAddModule: (String, String, ModuleType, String, String, String, String, String, String) -> Unit
+    onAddSpecModule: (String) -> Unit,
+    onAddResolver: (String, String, String) -> Unit,
+    onToggleResolver: (String) -> Unit,
+    onRemoveResolver: (String) -> Unit
 ) {
-    var showAddDialog by remember { mutableStateOf(false) }
-    var showSpecDialog by remember { mutableStateOf(false) }
-    var quickUrl by remember { mutableStateOf("") }
-    var quickName by remember { mutableStateOf("") }
+    var showModuleDialog by remember { mutableStateOf(false) }
+    var showResolverDialog by remember { mutableStateOf(false) }
 
-    Scaffold(
-        containerColor = BgDark,
-        floatingActionButton = {
-            FloatingActionButton(
-                onClick = { showAddDialog = true },
-                containerColor = AccentPurpleDeep,
-                contentColor = Color.White
-            ) {
-                Icon(Icons.Default.Add, contentDescription = "Opciones avanzadas")
-            }
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(BgDark)
+            .padding(horizontal = 16.dp),
+        contentPadding = PaddingValues(vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Text(
+                text = "Configuración",
+                color = Color.White,
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = "Agrega módulos JSON para leer cada sitio, y resolvers para convertir sus servidores en video directo.",
+                style = MaterialTheme.typography.bodySmall,
+                color = TextMuted,
+                modifier = Modifier.padding(top = 4.dp)
+            )
         }
-    ) { padding ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            item {
-                Text(
-                    text = "Configuración",
-                    color = Color.White,
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = "Las planillas JSON dicen cómo leer cada sitio: catálogo, búsqueda, ficha, capítulos, servidores y sus resolvers. La página se toma de la planilla activa, así que no hace falta pegar URLs.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = TextMuted,
-                    modifier = Modifier.padding(top = 4.dp, bottom = 10.dp)
-                )
 
-                val specCount = uiState.modules.count { it.moduleType == ModuleType.SPEC }
-                val specActive = uiState.modules.count { it.moduleType == ModuleType.SPEC && it.enabled }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Scripts · planillas JSON",
-                            color = AccentPurple,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "$specCount agregadas · $specActive activas",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TextMuted
-                        )
-                    }
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Módulos JSON",
+                        color = AccentPurple,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "${uiState.modules.size} agregados · ${uiState.modules.count { it.enabled }} activos",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextMuted
+                    )
                 }
-
-                Spacer(modifier = Modifier.height(8.dp))
-
                 Button(
-                    onClick = { showSpecDialog = true },
-                    colors = ButtonDefaults.buttonColors(containerColor = AccentPurpleDeep),
-                    modifier = Modifier.fillMaxWidth()
+                    onClick = { showModuleDialog = true },
+                    colors = ButtonDefaults.buttonColors(containerColor = AccentPurpleDeep)
                 ) {
                     Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Agregar planilla JSON")
-                }
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                OutlinedButton(
-                    onClick = onRefresh,
-                    enabled = !uiState.isLoadingCatalogs,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(if (uiState.isLoadingCatalogs) "Conectando..." else "Conectar y extraer todo")
-                }
-
-                Spacer(modifier = Modifier.height(14.dp))
-                Text(
-                    text = "¿Sitio sin planilla? Escaneo automático por URL",
-                    color = Color.White,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold
-                )
-
-                // Tarjeta directa para ingresar el URL del módulo
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = CardDark),
-                    border = BorderStroke(1.dp, BorderDark)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        OutlinedTextField(
-                            value = quickName,
-                            onValueChange = { quickName = it },
-                            modifier = Modifier.fillMaxWidth(),
-                            label = { Text("Nombre del módulo (opcional)") },
-                            singleLine = true
-                        )
-                        OutlinedTextField(
-                            value = quickUrl,
-                            onValueChange = { quickUrl = it },
-                            modifier = Modifier.fillMaxWidth(),
-                            label = { Text("URL de la página") },
-                            placeholder = { Text("https://tupagina.com") },
-                            leadingIcon = { Icon(Icons.Default.Link, contentDescription = null, tint = AccentPurple) },
-                            singleLine = true
-                        )
-                        Button(
-                            onClick = {
-                                if (quickUrl.isNotBlank()) {
-                                    onAddModule(
-                                        quickName.ifBlank { quickUrl },
-                                        quickUrl,
-                                        ModuleType.HTML_AUTO,
-                                        "",
-                                        "",
-                                        "",
-                                        "",
-                                        "",
-                                        ""
-                                    )
-                                    quickUrl = ""
-                                    quickName = ""
-                                }
-                            },
-                            enabled = quickUrl.isNotBlank(),
-                            colors = ButtonDefaults.buttonColors(containerColor = AccentPurpleDeep),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("Agregar, Escanear Subdominios y Actualizar Inicio")
-                        }
-                    }
-                }
-            }
-
-            items(uiState.modules, key = { it.id }) { mod ->
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = CardDark),
-                    border = BorderStroke(1.dp, if (mod.enabled) AccentPurple else BorderDark)
-                ) {
-                    Column(modifier = Modifier.padding(12.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = mod.name,
-                                    color = Color.White,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                Text(
-                                    text = mod.fullCatalogUrl(),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = TextMuted,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            Switch(
-                                checked = mod.enabled,
-                                onCheckedChange = { onToggleModule(mod.id) }
-                            )
-                            if (!mod.isBuiltIn) {
-                                IconButton(onClick = { onRemoveModule(mod.id) }) {
-                                    Icon(Icons.Default.Delete, contentDescription = "Eliminar", tint = TextMuted)
-                                }
-                            }
-                        }
-
-                        Row(
-                            modifier = Modifier.padding(top = 6.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            AssistChip(
-                                onClick = {},
-                                label = { Text(mod.moduleType.name) }
-                            )
-                            if (mod.moduleType == ModuleType.SPEC) {
-                                val specResolvers = remember(mod.specJson) {
-                                    SpecModule.parse(mod.specJson)?.resolvers?.size ?: 0
-                                }
-                                AssistChip(
-                                    onClick = {},
-                                    label = { Text("$specResolvers resolvers") }
-                                )
-                            }
-                            OutlinedButton(onClick = { onActivateModuleForHome(mod.id) }) {
-                                Text("Usar solo este en Inicio", fontSize = 12.sp)
-                            }
-                        }
-
-                        if (mod.discoveredSubdomains.isNotEmpty()) {
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(
-                                text = "Subdominios encontrados (${mod.discoveredSubdomains.size}) — toca para escanear:",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = AccentPurple
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                mod.discoveredSubdomains.take(4).forEach { sub ->
-                                    AssistChip(
-                                        onClick = { onScanSubdomainOrRoute(sub) },
-                                        label = {
-                                            Text(
-                                                sub.removePrefix("https://").removePrefix("http://"),
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                    )
-                                }
-                            }
-                        }
-
-                        if (mod.discoveredRoutes.isNotEmpty()) {
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = "Rutas de inicio/películas/series (${mod.discoveredRoutes.size}):",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = StarGold
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                mod.discoveredRoutes.take(5).forEach { route ->
-                                    Text(
-                                        text = "• $route",
-                                        color = TextMuted,
-                                        fontSize = 12.sp,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable { onScanSubdomainOrRoute(route) }
-                                            .padding(vertical = 2.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Agregar")
                 }
             }
         }
+
+        if (uiState.modules.isEmpty()) {
+            item {
+                Text(
+                    text = "Todavía no hay módulos. Toca Agregar y pega la planilla JSON del sitio.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TextMuted
+                )
+            }
+        }
+
+        items(uiState.modules, key = { it.id }) { mod ->
+            ModuleConfigCard(
+                module = mod,
+                onToggle = { onToggleModule(mod.id) },
+                onRemove = { onRemoveModule(mod.id) }
+            )
+        }
+
+        item {
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Resolvers",
+                        color = AccentPurple,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "${uiState.resolvers.size} agregados · ${uiState.resolvers.count { it.enabled }} activos",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextMuted
+                    )
+                }
+                Button(
+                    onClick = { showResolverDialog = true },
+                    colors = ButtonDefaults.buttonColors(containerColor = AccentPurpleDeep)
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Agregar")
+                }
+            }
+            Text(
+                text = "Un resolver saca el video directo de un servidor concreto (se activa por host).",
+                style = MaterialTheme.typography.bodySmall,
+                color = TextMuted,
+                modifier = Modifier.padding(top = 4.dp)
+            )
+        }
+
+        if (uiState.resolvers.isEmpty()) {
+            item {
+                Text(
+                    text = "Todavía no hay resolvers.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TextMuted
+                )
+            }
+        }
+
+        items(uiState.resolvers, key = { it.id }) { resolver ->
+            ResolverCard(
+                resolver = resolver,
+                onToggle = { onToggleResolver(resolver.id) },
+                onRemove = { onRemoveResolver(resolver.id) }
+            )
+        }
+
+        item { Spacer(modifier = Modifier.height(24.dp)) }
     }
 
-    if (showSpecDialog) {
-        AddModuleDialog(
-            initialType = ModuleType.SPEC,
-            onDismiss = { showSpecDialog = false },
-            onConfirm = { name, url, type, itemSel, titleSel, linkSel, imgSel, script, spec ->
-                onAddModule(name, url, type, itemSel, titleSel, linkSel, imgSel, script, spec)
-                showSpecDialog = false
+    if (showModuleDialog) {
+        AddSpecModuleDialog(
+            onDismiss = { showModuleDialog = false },
+            onConfirm = { rawJson ->
+                onAddSpecModule(rawJson)
+                showModuleDialog = false
             }
         )
     }
 
-    if (showAddDialog) {
-        AddModuleDialog(
-            onDismiss = { showAddDialog = false },
-            onConfirm = { name, url, type, itemSel, titleSel, linkSel, imgSel, script, spec ->
-                onAddModule(name, url, type, itemSel, titleSel, linkSel, imgSel, script, spec)
-                showAddDialog = false
+    if (showResolverDialog) {
+        AddResolverDialog(
+            onDismiss = { showResolverDialog = false },
+            onConfirm = { name, hosts, script ->
+                onAddResolver(name, hosts, script)
+                showResolverDialog = false
             }
         )
     }
 }
 
 @Composable
-fun AddModuleDialog(
-    initialType: ModuleType = ModuleType.HTML_AUTO,
-    onDismiss: () -> Unit,
-    onConfirm: (String, String, ModuleType, String, String, String, String, String, String) -> Unit
+private fun ModuleConfigCard(
+    module: UrlModuleConfig,
+    onToggle: () -> Unit,
+    onRemove: () -> Unit
 ) {
-    var name by remember { mutableStateOf("") }
-    var url by remember { mutableStateOf("") }
-    var type by remember { mutableStateOf(initialType) }
-    var itemSelector by remember { mutableStateOf("") }
-    var titleSelector by remember { mutableStateOf("") }
-    var linkSelector by remember { mutableStateOf("") }
-    var imageSelector by remember { mutableStateOf("") }
-    var scriptCode by remember { mutableStateOf("") }
-    var specJson by remember { mutableStateOf("") }
+    val isSpec = module.moduleType == ModuleType.SPEC
+    val resolverCount = remember(module.specJson) {
+        if (isSpec) SpecModule.parse(module.specJson)?.resolvers?.size ?: 0 else 0
+    }
 
-    val specError = if (type == ModuleType.SPEC) SpecModule.validate(specJson) else null
-    val parsedSpec = if (type == ModuleType.SPEC) SpecModule.parse(specJson) else null
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = CardDark),
+        border = BorderStroke(1.dp, if (module.enabled) AccentPurple else BorderDark)
+    ) {
+        Row(
+            modifier = Modifier.padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = module.name,
+                    color = Color.White,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = module.baseUrl.ifBlank { module.fullCatalogUrl() },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = if (isSpec) {
+                        "Módulo JSON" + if (resolverCount > 0) " · $resolverCount resolvers" else ""
+                    } else {
+                        module.moduleType.name
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = AccentPurple
+                )
+            }
+            Switch(checked = module.enabled, onCheckedChange = { onToggle() })
+            if (!module.isBuiltIn) {
+                IconButton(onClick = onRemove) {
+                    Icon(Icons.Default.Delete, contentDescription = "Borrar", tint = TextMuted)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun AddSpecModuleDialog(
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit
+) {
+    var rawJson by remember { mutableStateOf("") }
+    val error = SpecModule.validate(rawJson)
+    val parsed = SpecModule.parse(rawJson)
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Nuevo Módulo URL") },
+        title = { Text("Agregar módulo JSON") },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text("Nombre") },
-                    singleLine = true
+                Text(
+                    text = "Pega la planilla del sitio (formato streamer-modular/2): inicio, buscador, ficha, capítulos, servidores y resolvers.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextMuted
                 )
                 OutlinedTextField(
-                    value = url,
-                    onValueChange = { url = it },
-                    label = { Text("URL Base / Catálogo") },
-                    placeholder = { Text("https://...") },
-                    singleLine = true
+                    value = rawJson,
+                    onValueChange = { rawJson = it },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(220.dp),
+                    label = { Text("Planilla JSON") },
+                    textStyle = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 11.sp),
+                    placeholder = { Text("{ \"formato\": \"streamer-modular/2\", ... }") }
                 )
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    ModuleType.entries.forEach { t ->
-                        FilterChip(
-                            selected = type == t,
-                            onClick = { type = t },
-                            label = { Text(t.name.replace("_", " "), style = MaterialTheme.typography.labelSmall) }
-                        )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = { rawJson = SPEC_EXAMPLE_JSON }) {
+                        Text("Usar ejemplo")
+                    }
+                    TextButton(onClick = { rawJson = "" }) {
+                        Text("Limpiar")
                     }
                 }
-                if (type == ModuleType.CSS_RULES) {
-                    OutlinedTextField(
-                        value = itemSelector,
-                        onValueChange = { itemSelector = it },
-                        label = { Text("Selector CSS de tarjeta (ej. article.card)") },
-                        singleLine = true
-                    )
-                    OutlinedTextField(
-                        value = titleSelector,
-                        onValueChange = { titleSelector = it },
-                        label = { Text("Selector título (opcional)") },
-                        singleLine = true
-                    )
-                    OutlinedTextField(
-                        value = linkSelector,
-                        onValueChange = { linkSelector = it },
-                        label = { Text("Selector enlace (opcional)") },
-                        singleLine = true
-                    )
-                    OutlinedTextField(
-                        value = imageSelector,
-                        onValueChange = { imageSelector = it },
-                        label = { Text("Selector imagen (opcional)") },
-                        singleLine = true
-                    )
-                }
-                if (type == ModuleType.SCRIPT) {
-                    Text(
-                        text = "Script de página: recibe input.url, input.html, input.mode y debe devolver { items, episodes, servers, title, poster }. Usa fetchText(url, headers) para pedir más páginas.",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = TextMuted
-                    )
-                    OutlinedTextField(
-                        value = scriptCode,
-                        onValueChange = { scriptCode = it },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(150.dp),
-                        label = { Text("Código JS") },
-                        textStyle = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 12.sp),
-                        placeholder = { Text("return { items: [] };") }
-                    )
-                }
-                if (type == ModuleType.SPEC) {
-                    Text(
-                        text = "Planilla JSON: define inicio, buscador, ficha, capítulos y servidores (DOM, variable JS o endpoint) y sus resolvers con regex. El nombre y la URL se toman de la propia planilla.",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = TextMuted
-                    )
-                    OutlinedTextField(
-                        value = specJson,
-                        onValueChange = { specJson = it },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(190.dp),
-                        label = { Text("Planilla JSON") },
-                        textStyle = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 11.sp),
-                        placeholder = { Text("{ \"formato\": \"streamer-modular/2\", ... }") }
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        TextButton(onClick = { specJson = SPEC_EXAMPLE_JSON }) {
-                            Text("Usar ejemplo")
-                        }
-                        TextButton(onClick = { specJson = "" }) {
-                            Text("Limpiar")
-                        }
-                    }
-                    val statusText = when {
-                        specJson.isBlank() -> "Pega la planilla o toca \"Usar ejemplo\"."
-                        specError != null -> "⚠ $specError"
-                        else -> "✓ ${parsedSpec?.nombre.orEmpty()} · ${parsedSpec?.baseUrl.orEmpty()}"
-                    }
-                    Text(
-                        text = statusText,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (specJson.isNotBlank() && specError == null) AccentPurple else StarGold
-                    )
-                }
+                Text(
+                    text = when {
+                        rawJson.isBlank() -> "Pega la planilla o toca «Usar ejemplo»."
+                        error != null -> "⚠ $error"
+                        else -> "✓ ${parsed?.nombre.orEmpty()} · ${parsed?.baseUrl.orEmpty()}"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (rawJson.isNotBlank() && error == null) AccentPurple else StarGold
+                )
             }
         },
         confirmButton = {
             Button(
-                onClick = {
-                    if (type == ModuleType.SPEC) {
-                        onConfirm(
-                            parsedSpec?.nombre ?: name,
-                            parsedSpec?.baseUrl ?: url,
-                            type,
-                            "",
-                            "",
-                            "",
-                            "",
-                            "",
-                            specJson
-                        )
-                    } else {
-                        onConfirm(
-                            name,
-                            url,
-                            type,
-                            itemSelector,
-                            titleSelector,
-                            linkSelector,
-                            imageSelector,
-                            scriptCode,
-                            ""
-                        )
-                    }
-                },
-                enabled = if (type == ModuleType.SPEC) {
-                    specJson.isNotBlank() && specError == null
-                } else {
-                    url.isNotBlank()
-                }
+                onClick = { onConfirm(rawJson) },
+                enabled = rawJson.isNotBlank() && error == null
             ) {
                 Text("Agregar")
             }
@@ -1687,118 +1526,163 @@ return [{ name: "Principal", url: match[1], type: "hls", headers: { Referer: inp
 """.trimIndent()
 
 @Composable
-fun ResolversScreen(
+fun HistoryScreen(
     uiState: StreamUiState,
-    onAddResolver: (String, String, String) -> Unit,
-    onToggleResolver: (String) -> Unit,
-    onRemoveResolver: (String) -> Unit
+    onOpen: (WatchedEntry) -> Unit,
+    onRemove: (WatchedEntry) -> Unit,
+    onClear: () -> Unit
 ) {
-    var showAddDialog by remember { mutableStateOf(false) }
-
-    Scaffold(
-        containerColor = BgDark,
-        floatingActionButton = {
-            FloatingActionButton(
-                onClick = { showAddDialog = true },
-                containerColor = AccentPurpleDeep,
-                contentColor = Color.White
-            ) {
-                Icon(Icons.Default.Add, contentDescription = "Nuevo resolver")
-            }
-        }
-    ) { padding ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            item {
-                Text(
-                    text = "Resolvers de Video",
-                    color = Color.White,
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = "Un resolver es un script JS que convierte la página de un servidor (embed) en streams reproducibles. Se aplica solo cuando el host del servidor coincide con los hosts del resolver.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = TextMuted,
-                    modifier = Modifier.padding(top = 4.dp, bottom = 8.dp)
-                )
-            }
-
-            item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = CardDark),
-                    border = BorderStroke(1.dp, BorderDark)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = "Contrato del script",
-                            color = AccentPurple,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            text = "Disponibles: input.url, input.html, input.referer, input.pageUrl, fetchText(url, headers) y fetchJson(url, headers). Devuelve un array de streams o { servers: [...] }.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TextMuted
-                        )
-                        Surface(
-                            color = SurfacePill,
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                text = RESOLVER_EXAMPLE_SCRIPT,
-                                style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 11.sp),
-                                color = Color.White,
-                                modifier = Modifier.padding(10.dp)
-                            )
-                        }
-                        Text(
-                            text = "Los scripts usan la conexión de la app: instala solo scripts de fuentes que conozcas.",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = StarGold
-                        )
-                    }
-                }
-            }
-
-            if (uiState.resolvers.isEmpty()) {
-                item {
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(BgDark),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Todavía no hay resolvers. Toca + para agregar el primero.",
-                        style = MaterialTheme.typography.bodyMedium,
+                        text = "Vistos",
+                        color = Color.White,
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "${uiState.watched.size} títulos en el historial",
+                        style = MaterialTheme.typography.bodySmall,
                         color = TextMuted
                     )
                 }
+                if (uiState.watched.isNotEmpty()) {
+                    TextButton(onClick = onClear) {
+                        Text("Vaciar", color = TextMuted, fontSize = 12.sp)
+                    }
+                }
             }
+        }
 
-            items(uiState.resolvers, key = { it.id }) { resolver ->
-                ResolverCard(
-                    resolver = resolver,
-                    onToggle = { onToggleResolver(resolver.id) },
-                    onRemove = { onRemoveResolver(resolver.id) }
+        if (uiState.watched.isEmpty()) {
+            item {
+                Text(
+                    text = "Aquí aparecerá lo que vayas reproduciendo, con temporada, episodio y servidor.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TextMuted,
+                    modifier = Modifier.padding(top = 12.dp)
+                )
+            }
+        }
+
+        items(uiState.watched, key = { "${it.mediaId}-${it.episodeId}" }) { entry ->
+            HistoryCard(
+                entry = entry,
+                onOpen = { onOpen(entry) },
+                onRemove = { onRemove(entry) }
+            )
+        }
+    }
+}
+
+@Composable
+private fun HistoryCard(
+    entry: WatchedEntry,
+    onOpen: () -> Unit,
+    onRemove: () -> Unit
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onOpen),
+        colors = CardDefaults.cardColors(containerColor = CardDark),
+        border = BorderStroke(1.dp, BorderDark)
+    ) {
+        Row(
+            modifier = Modifier.padding(10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (!entry.posterUrl.isNullOrBlank()) {
+                AsyncImage(
+                    model = entry.posterUrl,
+                    contentDescription = entry.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .width(54.dp)
+                        .height(78.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .width(54.dp)
+                        .height(78.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(SurfacePill),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.PlayArrow,
+                        contentDescription = null,
+                        tint = AccentPurple
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = entry.title,
+                    color = Color.White,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                val detail = buildString {
+                    if (entry.episodeNumber > 0) {
+                        append("T${entry.seasonNumber} · E${entry.episodeNumber}")
+                        val episodeTitle = entry.episodeTitle
+                        if (!episodeTitle.isNullOrBlank()) append(" · $episodeTitle")
+                    } else {
+                        append("Película")
+                    }
+                }
+                Text(
+                    text = detail,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = AccentPurple,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "${entry.serverName} · ${relativeTime(entry.timestamp)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            IconButton(onClick = onRemove) {
+                Icon(
+                    imageVector = Icons.Default.Delete,
+                    contentDescription = "Quitar del historial",
+                    tint = TextMuted
                 )
             }
         }
     }
+}
 
-    if (showAddDialog) {
-        AddResolverDialog(
-            onDismiss = { showAddDialog = false },
-            onConfirm = { name, hosts, script ->
-                onAddResolver(name, hosts, script)
-                showAddDialog = false
-            }
-        )
+private fun relativeTime(timestamp: Long): String {
+    if (timestamp <= 0L) return ""
+    val diff = System.currentTimeMillis() - timestamp
+    val minutes = diff / 60_000
+    val hours = diff / 3_600_000
+    val days = diff / 86_400_000
+    return when {
+        minutes < 1 -> "ahora"
+        minutes < 60 -> "hace $minutes min"
+        hours < 24 -> "hace $hours h"
+        days < 30 -> "hace $days d"
+        else -> "hace ${days / 30} meses"
     }
 }
 

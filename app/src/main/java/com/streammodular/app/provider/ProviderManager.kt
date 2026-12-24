@@ -2,6 +2,7 @@ package com.streammodular.app.provider
 
 import android.content.Context
 import com.streammodular.app.model.CatalogSection
+import com.streammodular.app.model.MediaItem
 import com.streammodular.app.model.ModuleType
 import com.streammodular.app.model.ResolverConfig
 import com.streammodular.app.model.UrlModuleConfig
@@ -306,8 +307,27 @@ class ProviderManager(
         return output.distinctBy { it.url }
     }
 
+    /** Busca en todos los módulos de planilla activos. */
+    suspend fun searchSpecModules(query: String): List<MediaItem> {
+        if (query.isBlank()) return emptyList()
+        val active = modules.filter { it.enabled && it.moduleType == ModuleType.SPEC }
+        if (active.isEmpty()) return emptyList()
+        val results = mutableListOf<MediaItem>()
+        for (config in active) {
+            val provider = providerFor(config) as? SpecProvider ?: continue
+            runCatching { provider.search(query) }.getOrDefault(emptyList()).forEach { results += it }
+        }
+        return results.distinctBy { it.url }
+    }
+
     suspend fun loadAllCatalogs(): List<CatalogSection> = coroutineScope {
-        val active = modules.filter { it.enabled }
+        // Si hay planillas JSON activas, Inicio se llena solo con ellas (sin la demo).
+        val enabled = modules.filter { it.enabled }
+        val active = if (enabled.any { it.moduleType == ModuleType.SPEC }) {
+            enabled.filterNot { it.isBuiltIn }
+        } else {
+            enabled
+        }
         active.map { config ->
             async {
                 runCatching {
