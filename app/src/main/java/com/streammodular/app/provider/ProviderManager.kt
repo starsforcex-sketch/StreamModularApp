@@ -40,11 +40,6 @@ class ProviderManager(
     /** Extractores propios por hosting (Voe, Streamtape, Filemoon, Streamwish…). */
     private val hostExtractors = HostExtractors()
 
-    private companion object {
-        /** Tope de extracciones por página para no demorar la ficha. */
-        const val MAX_EXTRACTORES = 4
-    }
-
     private val modules = mutableListOf<UrlModuleConfig>()
     private val resolvers = mutableListOf<ResolverConfig>()
 
@@ -374,5 +369,8 @@ class ProviderManager(
 
     companion object {
         private const val KEY_RESOLVERS = "video_resolvers_json"
+
+        /** Tope de extracciones por hosting en una misma página, para no demorar la ficha. */
+        private const val MAX_EXTRACTORES = 4
     }
 }
