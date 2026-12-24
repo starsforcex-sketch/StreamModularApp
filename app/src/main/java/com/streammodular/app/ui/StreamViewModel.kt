@@ -113,14 +113,13 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
         busquedaAutomatica?.cancel()
         val consulta = query.trim()
         if (consulta.length < 2) {
-            if (consulta.isBlank()) {
-                _uiState.update { state ->
-                    state.copy(
-                        isSearchingRemote = false,
-                        catalogSections = state.catalogSections
-                            .filterNot { it.providerId == REMOTE_SECTION_ID }
-                    )
-                }
+            // Menos de dos letras: se apaga el indicador y se limpian los resultados remotos.
+            _uiState.update { state ->
+                state.copy(
+                    isSearchingRemote = false,
+                    catalogSections = state.catalogSections
+                        .filterNot { it.providerId == REMOTE_SECTION_ID }
+                )
             }
             return
         }
@@ -483,17 +482,23 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
         loadCatalogs()
     }
 
-        /** Una sola búsqueda en vuelo; si el texto cambió, la respuesta vieja se descarta. */
+    /** Una sola búsqueda en vuelo; si el texto cambió, la respuesta vieja se descarta. */
     private suspend fun buscarEnElSitio(consulta: String) {
-        if (consulta.isBlank() || _uiState.value.isSearchingRemote) return
+        if (consulta.isBlank()) return
         _uiState.update { it.copy(isSearchingRemote = true) }
-        val resultados = runCatching { providerManager.searchSpecModules(consulta) }
-            .getOrDefault(emptyList())
-            .distinctBy { it.url }
-        if (_uiState.value.searchQuery.trim() != consulta) {
-            _uiState.update { it.copy(isSearchingRemote = false) }
+        val resultados = try {
+            providerManager.searchSpecModules(consulta).distinctBy { it.url }
+        } catch (e: kotlin.coroutines.cancellation.CancellationException) {
             return
+        } catch (e: Exception) {
+            emptyList()
+        } finally {
+            // Si el texto ya cambió, otra búsqueda toma el control del indicador.
+            if (_uiState.value.searchQuery.trim() == consulta) {
+                _uiState.update { it.copy(isSearchingRemote = false) }
+            }
         }
+        if (_uiState.value.searchQuery.trim() != consulta) return
         _uiState.update { state ->
             val otros = state.catalogSections.filterNot { it.providerId == REMOTE_SECTION_ID }
             state.copy(
