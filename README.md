@@ -35,6 +35,45 @@ encuentre con ExoPlayer o en una WebView interna.
 Si un stream falla, el reproductor muestra el código de error de Media3 y ofrece **Reintentar**
 sin salir de la pantalla.
 
+## Sistema modular: planilla JSON, script de página y resolver
+
+### 0) Planilla JSON de sitio (`ModuleType.SPEC`) — recomendado
+
+Un único JSON describe **cómo leer el sitio completo**: catálogo, buscador, ficha, capítulos,
+servidores y sus resolvers. Se agrega desde **Config. → + → tipo `SPEC`** (hay un botón
+**Usar ejemplo** con una planilla real). Puedes tener varias planillas y activar/desactivar cada una.
+
+```json
+{
+  "formato": "streamer-modular/2",
+  "modulo": { "nombre": "TioAnime", "baseUrl": "https://tioanime.com", "version": 1 },
+  "inicio":   { "peliculas": "/directorio", "series": "/directorio", "tarjeta": "article", "titulo": "h3", "poster": "img" },
+  "buscador": { "ruta": "/directorio?q={q}", "tarjeta": "article" },
+  "ficha":    { "sinopsis": ".sinopsis, .Description p", "generos": ".generos a", "portada": ".poster img" },
+  "temporadas": { "bloque": "NO_APLICA" },
+  "capitulos":  { "tipo": "javascript", "variable": "var episodes =", "urlPatron": "/ver/{slug}-{n}", "endpoint": "", "enlace": "" },
+  "servidores": { "tipo": "javascript", "variable": "var videos =", "endpoint": "", "selector": "" },
+  "resolvers": [
+    { "nombre": "YourUpload", "coincide": "yourupload.com", "selector": "video source, video",
+      "patron": "file\\s*:\\s*[\"']([^\"']+)[\"']", "atributo": "src" }
+  ]
+}
+```
+
+| Campo | Qué hace |
+| --- | --- |
+| `inicio.peliculas` / `inicio.series` | rutas del catálogo; `tarjeta`, `titulo`, `poster` son selectores CSS |
+| `buscador.ruta` | ruta de búsqueda; `{q}` se sustituye por el texto buscado |
+| `ficha.*` | selectores de sinopsis, géneros y portada en la página de detalle |
+| `capitulos.tipo` | `javascript` (lee `variable`, p. ej. `var episodes =`), `dom` (`enlace` CSS) o `endpoint` (API JSON) |
+| `capitulos.urlPatron` | plantilla de URL del capítulo con `{slug}` y `{n}` |
+| `servidores.tipo` | `javascript` (lee `variable`, p. ej. `var videos =`), `dom` (`selector`) o `endpoint` |
+| `resolvers[]` | por host (`coincide`): saca el stream directo con `selector`+`atributo` o con la regex `patron` (grupo 1) |
+
+Los arrays de las variables JS se leen tolerando comillas simples, comas finales y claves sin
+comillas. Si un resolver no encuentra nada, el servidor se conserva como EMBED (se puede abrir en la
+WebView interna).
+
 ## Sistema modular: script de página + resolver
 
 La app se compone de dos tipos de módulo que se complementan:

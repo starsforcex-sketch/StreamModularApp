@@ -267,7 +267,7 @@ fun StreamModularAppRoot(
                         selectedTab = 1
                     },
                     onRemoveModule = viewModel::removeModule,
-                    onAddModule = { name, url, type, itemSel, titleSel, linkSel, imgSel, script ->
+                    onAddModule = { name, url, type, itemSel, titleSel, linkSel, imgSel, script, spec ->
                         viewModel.addModule(
                             name = name,
                             baseUrl = url,
@@ -276,7 +276,8 @@ fun StreamModularAppRoot(
                             titleSelector = titleSel,
                             linkSelector = linkSel,
                             imageSelector = imgSel,
-                            scriptCode = script
+                            scriptCode = script,
+                            specJson = spec
                         )
                     }
                 )

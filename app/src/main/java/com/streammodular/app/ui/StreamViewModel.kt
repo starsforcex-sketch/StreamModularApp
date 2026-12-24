@@ -13,6 +13,7 @@ import com.streammodular.app.model.UrlModuleConfig
 import com.streammodular.app.model.UrlScanResult
 import com.streammodular.app.model.VideoServer
 import com.streammodular.app.provider.ProviderManager
+import com.streammodular.app.spec.SpecModule
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -114,8 +115,17 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
         titleSelector: String = "",
         linkSelector: String = "",
         imageSelector: String = "",
-        scriptCode: String = ""
+        scriptCode: String = "",
+        specJson: String = ""
     ) {
+        if (moduleType == ModuleType.SPEC) {
+            val error = SpecModule.validate(specJson)
+            if (error != null) {
+                _uiState.update { it.copy(statusMessage = error) }
+                return
+            }
+        }
+
         val created = providerManager.addModule(
             name = name,
             baseUrl = baseUrl,
@@ -125,8 +135,24 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
             titleSelector = titleSelector,
             linkSelector = linkSelector,
             imageSelector = imageSelector,
-            scriptCode = scriptCode
+            scriptCode = scriptCode,
+            specJson = specJson
         )
+
+        if (created.moduleType == ModuleType.SPEC) {
+            val parsed = SpecModule.parse(specJson)
+            val resolvers = parsed?.resolvers?.size ?: 0
+            _uiState.update {
+                it.copy(
+                    modules = providerManager.getAllModules(),
+                    isLoadingCatalogs = true,
+                    statusMessage = "Planilla '${created.name}' activada ($resolvers resolvers)"
+                )
+            }
+            loadCatalogs()
+            return
+        }
+
         _uiState.update {
             it.copy(
                 modules = providerManager.getAllModules(),

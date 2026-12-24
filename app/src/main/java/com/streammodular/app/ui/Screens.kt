@@ -95,6 +95,7 @@ import com.streammodular.app.model.MediaItem
 import com.streammodular.app.model.MediaType
 import com.streammodular.app.model.ModuleType
 import com.streammodular.app.model.ResolverConfig
+import com.streammodular.app.spec.SpecModule
 import com.streammodular.app.model.VideoServer
 import kotlinx.coroutines.launch
 
@@ -720,7 +721,7 @@ fun ModulesScreen(
     onActivateModuleForHome: (String) -> Unit,
     onScanSubdomainOrRoute: (String) -> Unit,
     onRemoveModule: (String) -> Unit,
-    onAddModule: (String, String, ModuleType, String, String, String, String, String) -> Unit
+    onAddModule: (String, String, ModuleType, String, String, String, String, String, String) -> Unit
 ) {
     var showAddDialog by remember { mutableStateOf(false) }
     var quickUrl by remember { mutableStateOf("") }
@@ -796,6 +797,7 @@ fun ModulesScreen(
                                         "",
                                         "",
                                         "",
+                                        "",
                                         ""
                                     )
                                     quickUrl = ""
@@ -858,6 +860,15 @@ fun ModulesScreen(
                                 onClick = {},
                                 label = { Text(mod.moduleType.name) }
                             )
+                            if (mod.moduleType == ModuleType.SPEC) {
+                                val specResolvers = remember(mod.specJson) {
+                                    SpecModule.parse(mod.specJson)?.resolvers?.size ?: 0
+                                }
+                                AssistChip(
+                                    onClick = {},
+                                    label = { Text("$specResolvers resolvers") }
+                                )
+                            }
                             OutlinedButton(onClick = { onActivateModuleForHome(mod.id) }) {
                                 Text("Usar solo este en Inicio", fontSize = 12.sp)
                             }
@@ -923,8 +934,8 @@ fun ModulesScreen(
     if (showAddDialog) {
         AddModuleDialog(
             onDismiss = { showAddDialog = false },
-            onConfirm = { name, url, type, itemSel, titleSel, linkSel, imgSel, script ->
-                onAddModule(name, url, type, itemSel, titleSel, linkSel, imgSel, script)
+            onConfirm = { name, url, type, itemSel, titleSel, linkSel, imgSel, script, spec ->
+                onAddModule(name, url, type, itemSel, titleSel, linkSel, imgSel, script, spec)
                 showAddDialog = false
             }
         )
@@ -934,7 +945,7 @@ fun ModulesScreen(
 @Composable
 fun AddModuleDialog(
     onDismiss: () -> Unit,
-    onConfirm: (String, String, ModuleType, String, String, String, String, String) -> Unit
+    onConfirm: (String, String, ModuleType, String, String, String, String, String, String) -> Unit
 ) {
     var name by remember { mutableStateOf("") }
     var url by remember { mutableStateOf("") }
@@ -944,12 +955,19 @@ fun AddModuleDialog(
     var linkSelector by remember { mutableStateOf("") }
     var imageSelector by remember { mutableStateOf("") }
     var scriptCode by remember { mutableStateOf("") }
+    var specJson by remember { mutableStateOf("") }
+
+    val specError = if (type == ModuleType.SPEC) SpecModule.validate(specJson) else null
+    val parsedSpec = if (type == ModuleType.SPEC) SpecModule.parse(specJson) else null
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Nuevo Módulo URL") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
@@ -1018,23 +1036,81 @@ fun AddModuleDialog(
                         placeholder = { Text("return { items: [] };") }
                     )
                 }
+                if (type == ModuleType.SPEC) {
+                    Text(
+                        text = "Planilla JSON: define inicio, buscador, ficha, capítulos y servidores (DOM, variable JS o endpoint) y sus resolvers con regex. El nombre y la URL se toman de la propia planilla.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextMuted
+                    )
+                    OutlinedTextField(
+                        value = specJson,
+                        onValueChange = { specJson = it },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(190.dp),
+                        label = { Text("Planilla JSON") },
+                        textStyle = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 11.sp),
+                        placeholder = { Text("{ \"formato\": \"streamer-modular/2\", ... }") }
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TextButton(onClick = { specJson = SPEC_EXAMPLE_JSON }) {
+                            Text("Usar ejemplo")
+                        }
+                        TextButton(onClick = { specJson = "" }) {
+                            Text("Limpiar")
+                        }
+                    }
+                    val statusText = when {
+                        specJson.isBlank() -> "Pega la planilla o toca \"Usar ejemplo\"."
+                        specError != null -> "⚠ $specError"
+                        else -> "✓ ${parsedSpec?.nombre.orEmpty()} · ${parsedSpec?.baseUrl.orEmpty()}"
+                    }
+                    Text(
+                        text = statusText,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (specJson.isNotBlank() && specError == null) AccentPurple else StarGold
+                    )
+                }
             }
         },
         confirmButton = {
             Button(
                 onClick = {
-                    onConfirm(
-                        name,
-                        url,
-                        type,
-                        itemSelector,
-                        titleSelector,
-                        linkSelector,
-                        imageSelector,
-                        scriptCode
-                    )
+                    if (type == ModuleType.SPEC) {
+                        onConfirm(
+                            parsedSpec?.nombre ?: name,
+                            parsedSpec?.baseUrl ?: url,
+                            type,
+                            "",
+                            "",
+                            "",
+                            "",
+                            "",
+                            specJson
+                        )
+                    } else {
+                        onConfirm(
+                            name,
+                            url,
+                            type,
+                            itemSelector,
+                            titleSelector,
+                            linkSelector,
+                            imageSelector,
+                            scriptCode,
+                            ""
+                        )
+                    }
                 },
-                enabled = url.isNotBlank()
+                enabled = if (type == ModuleType.SPEC) {
+                    specJson.isNotBlank() && specError == null
+                } else {
+                    url.isNotBlank()
+                }
             ) {
                 Text("Agregar")
             }
@@ -1451,6 +1527,87 @@ fun CatalogListRow(
     }
 }
 
+
+/** Planilla de ejemplo ("streamer-modular/2") para probar el motor de módulos. */
+private val SPEC_EXAMPLE_JSON = """
+{
+  "formato": "streamer-modular/2",
+  "modulo": {
+    "nombre": "TioAnime",
+    "baseUrl": "https://tioanime.com",
+    "version": 1
+  },
+  "inicio": {
+    "peliculas": "/directorio",
+    "series": "/directorio",
+    "tarjeta": "article",
+    "titulo": "h3",
+    "poster": "img"
+  },
+  "buscador": {
+    "ruta": "/directorio?q={q}",
+    "tarjeta": "article"
+  },
+  "ficha": {
+    "sinopsis": ".sinopsis, .Description p",
+    "generos": ".generos a, .genres a",
+    "portada": ".poster img, .AnimeCover img"
+  },
+  "temporadas": {
+    "bloque": "NO_APLICA"
+  },
+  "capitulos": {
+    "tipo": "javascript",
+    "variable": "var episodes =",
+    "urlPatron": "/ver/{slug}-{n}",
+    "endpoint": "",
+    "enlace": ""
+  },
+  "servidores": {
+    "tipo": "javascript",
+    "variable": "var videos =",
+    "endpoint": "",
+    "selector": ""
+  },
+  "resolvers": [
+    {
+      "nombre": "YourUpload",
+      "coincide": "yourupload.com",
+      "selector": "video source, video",
+      "patron": "file\\s*:\\s*[\\"']([^\\"']+)[\\"']",
+      "atributo": "src"
+    },
+    {
+      "nombre": "Okru",
+      "coincide": "ok.ru",
+      "selector": "",
+      "patron": "videoSrc\\s*=\\s*[\\"']([^\\"']+)[\\"']",
+      "atributo": ""
+    },
+    {
+      "nombre": "Streamtape",
+      "coincide": "streamtape.com",
+      "selector": "",
+      "patron": "ideoooolink['\\"]\\)\\.innerHTML\\s*=\\s*['\\"]([^'\\"]+)['\\"]",
+      "atributo": ""
+    },
+    {
+      "nombre": "Mega",
+      "coincide": "mega.nz",
+      "selector": "",
+      "patron": "file\\s*:\\s*[\\"']([^\\"']+\\.(?:mp4|m3u8)[^\\"']*)[\\"']",
+      "atributo": ""
+    },
+    {
+      "nombre": "Voe",
+      "coincide": "voe.sx",
+      "selector": "",
+      "patron": "json\\">\\[\\"([^\\"]+)\\"\\]</script>",
+      "atributo": ""
+    }
+  ]
+}
+""".trimIndent()
 
 // ---------------- Resolvers de video (scripts) ----------------
 

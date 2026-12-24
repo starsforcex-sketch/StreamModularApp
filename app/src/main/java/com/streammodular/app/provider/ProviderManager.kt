@@ -9,6 +9,7 @@ import com.streammodular.app.model.VideoServer
 import com.streammodular.app.scanner.UrlScanner
 import com.streammodular.app.script.ScriptMapping
 import com.streammodular.app.script.ScriptSandbox
+import com.streammodular.app.spec.SpecEngine
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -29,6 +30,9 @@ class ProviderManager(
 
     /** Motor que ejecuta los scripts del usuario (script de página y resolvers). */
     val scriptSandbox: ScriptSandbox by lazy { ScriptSandbox(appContext) }
+
+    /** Motor de planillas JSON. */
+    val specEngine: SpecEngine by lazy { SpecEngine() }
 
     private val modules = mutableListOf<UrlModuleConfig>()
     private val resolvers = mutableListOf<ResolverConfig>()
@@ -70,7 +74,8 @@ class ProviderManager(
         titleSelector: String = "",
         linkSelector: String = "",
         imageSelector: String = "",
-        scriptCode: String = ""
+        scriptCode: String = "",
+        specJson: String = ""
     ): UrlModuleConfig {
         val normalizedBase = if (baseUrl.startsWith("http://") || baseUrl.startsWith("https://")) {
             baseUrl.trim()
@@ -88,6 +93,7 @@ class ProviderManager(
             linkSelector = linkSelector.trim(),
             imageSelector = imageSelector.trim(),
             scriptCode = scriptCode.trim(),
+            specJson = specJson.trim(),
             enabled = true,
             isBuiltIn = false
         )
@@ -156,16 +162,16 @@ class ProviderManager(
         }
     }
 
-    private fun providerFor(config: UrlModuleConfig): StreamProvider =
-        if (config.moduleType == ModuleType.SCRIPT) {
+    private fun providerFor(config: UrlModuleConfig): StreamProvider = when (config.moduleType) {
+        ModuleType.SPEC -> SpecProvider(config, specEngine)
+        ModuleType.SCRIPT ->
             ScriptedUrlProvider(
                 config = config,
                 sandbox = scriptSandbox,
                 fallback = DynamicUrlProvider(config, scanner)
             )
-        } else {
-            DynamicUrlProvider(config, scanner)
-        }
+        else -> DynamicUrlProvider(config, scanner)
+    }
 
     // ---------------- Resolvers de video ----------------
 

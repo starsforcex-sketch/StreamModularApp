@@ -96,7 +96,8 @@ enum class ModuleType {
     HTML_AUTO,   // Escaneo automático inteligente de cualquier página web
     CSS_RULES,   // Escaneo usando selectores CSS personalizados
     JSON_API,    // Endpoint JSON (catálogos / streams)
-    SCRIPT       // Script JS propio: extrae catálogo, detalles, episodios y servidores
+    SCRIPT,      // Script JS propio: extrae catálogo, detalles, episodios y servidores
+    SPEC         // Planilla JSON (streamer-modular/2): selectores, JS, endpoints y resolvers
 }
 
 @Serializable
@@ -111,6 +112,7 @@ data class UrlModuleConfig(
     val linkSelector: String = "",
     val imageSelector: String = "",
     val scriptCode: String = "",
+    val specJson: String = "",
     val enabled: Boolean = true,
     val isBuiltIn: Boolean = false,
     val discoveredSubdomains: List<String> = emptyList(),
