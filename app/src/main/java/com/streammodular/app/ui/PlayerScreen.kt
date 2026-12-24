@@ -365,7 +365,9 @@ private fun EmbedWebView(
         errorMessage?.let { message ->
             PlaybackErrorOverlay(
                 message = message,
-                onRetry = { reloadKey++ }
+                isResolving = isResolving,
+                onRetry = { reloadKey++ },
+                onResolve = onResolve
             )
         }
     }
@@ -418,7 +420,9 @@ private fun createEmbedWebView(
 @Composable
 private fun PlaybackErrorOverlay(
     message: String,
-    onRetry: () -> Unit
+    isResolving: Boolean,
+    onRetry: () -> Unit,
+    onResolve: () -> Unit
 ) {
     Column(
         modifier = Modifier
