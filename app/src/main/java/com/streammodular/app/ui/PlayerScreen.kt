@@ -19,6 +19,7 @@ import android.widget.FrameLayout
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
@@ -68,6 +69,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.style.TextAlign
@@ -142,11 +144,24 @@ fun PlayerScreen(
     var formato by remember { mutableStateOf<Float?>(null) }
     // Panel de tamaño dentro de pantalla completa.
     var panelTamano by remember { mutableStateOf(false) }
+    // Botones de pantalla completa: se ocultan solos mientras se ve el video.
+    var controlesVisibles by remember { mutableStateOf(true) }
 
     // Al entrar en pantalla completa el panel se muestra solo un momento, así se ve
     // que ahí se cambia el tamaño y el formato.
     LaunchedEffect(pantallaCompleta) {
-        if (pantallaCompleta) panelTamano = true
+        if (pantallaCompleta) {
+            panelTamano = true
+            controlesVisibles = true
+        }
+    }
+
+    // Sin tocar nada, los botones desaparecen para no ensuciar el video.
+    LaunchedEffect(controlesVisibles, panelTamano, pantallaCompleta) {
+        if (pantallaCompleta && controlesVisibles && !panelTamano) {
+            delay(3500)
+            controlesVisibles = false
+        }
     }
 
     // El panel se cierra solo para no tapar el video.
@@ -277,7 +292,18 @@ fun PlayerScreen(
                     }
                 }
 
-                if (pantallaCompleta) {
+                if (pantallaCompleta && !controlesVisibles) {
+                    // Un toque sobre el video vuelve a mostrar los botones.
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .pointerInput(Unit) {
+                                detectTapGestures { controlesVisibles = true }
+                            }
+                    )
+                }
+
+                if (pantallaCompleta && controlesVisibles) {
                     IconButton(
                         onClick = { pantallaCompleta = false },
                         modifier = Modifier

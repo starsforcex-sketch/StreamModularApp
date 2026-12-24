@@ -5,7 +5,11 @@ import coil.Coil
 import coil.ImageLoader
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -43,6 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -102,6 +107,16 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+/** Actividad contenedora, para cerrar la app cuando el "atrás" ya no tiene a dónde volver. */
+private fun Context.actividadContenedora(): Activity? {
+    var contexto = this
+    while (contexto is ContextWrapper) {
+        if (contexto is Activity) return contexto
+        contexto = contexto.baseContext
+    }
+    return null
+}
+
 private data class BottomNavTab(
     val label: String,
     val icon: ImageVector
@@ -129,6 +144,17 @@ fun StreamModularAppRoot(
         uiState.statusMessage?.let {
             snackbarHostState.showSnackbar(it)
             viewModel.clearStatusMessage()
+        }
+    }
+
+    // "Atrás" primero deshace lo que está abierto; sólo sale de la app desde Inicio y sin búsqueda.
+    val contexto = LocalContext.current
+    BackHandler {
+        when {
+            showDetailScreen == 1 -> showDetailScreen = 0
+            uiState.searchQuery.isNotBlank() -> viewModel.updateSearchQuery("")
+            selectedTab != 0 -> selectedTab = 0
+            else -> contexto.actividadContenedora()?.finish()
         }
     }
 
