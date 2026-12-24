@@ -3,6 +3,7 @@ package com.streammodular.app.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,6 +23,8 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -30,6 +33,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.BookmarkAdd
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
@@ -80,6 +84,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -89,6 +94,7 @@ import com.streammodular.app.model.Episode
 import com.streammodular.app.model.MediaItem
 import com.streammodular.app.model.MediaType
 import com.streammodular.app.model.ModuleType
+import com.streammodular.app.model.ResolverConfig
 import com.streammodular.app.model.VideoServer
 import kotlinx.coroutines.launch
 
@@ -498,7 +504,8 @@ fun ScannerScreen(
     onSaveAsModule: (String, String) -> Unit,
     onOpenMedia: (MediaItem) -> Unit,
     onScanEpisodeUrl: (String) -> Unit,
-    onPlayServer: (VideoServer, String) -> Unit
+    onPlayServer: (VideoServer, String) -> Unit,
+    onResolveServers: () -> Unit = {}
 ) {
     var showSaveDialog by remember { mutableStateOf(false) }
     var moduleName by remember { mutableStateOf("") }
@@ -563,6 +570,20 @@ fun ScannerScreen(
                     Spacer(modifier = Modifier.width(4.dp))
                     Text("Guardar")
                 }
+            }
+        }
+
+        val unresolved = result?.videoServers?.any { !it.isDirectPlayable } == true
+        if (unresolved && uiState.resolvers.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(8.dp))
+            OutlinedButton(
+                onClick = onResolveServers,
+                enabled = !uiState.isScanning,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Default.Build, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Resolver servidores con scripts (${uiState.resolvers.count { it.enabled }})")
             }
         }
 
@@ -699,7 +720,7 @@ fun ModulesScreen(
     onActivateModuleForHome: (String) -> Unit,
     onScanSubdomainOrRoute: (String) -> Unit,
     onRemoveModule: (String) -> Unit,
-    onAddModule: (String, String, ModuleType, String, String, String, String) -> Unit
+    onAddModule: (String, String, ModuleType, String, String, String, String, String) -> Unit
 ) {
     var showAddDialog by remember { mutableStateOf(false) }
     var quickUrl by remember { mutableStateOf("") }
@@ -771,6 +792,7 @@ fun ModulesScreen(
                                         quickName.ifBlank { quickUrl },
                                         quickUrl,
                                         ModuleType.HTML_AUTO,
+                                        "",
                                         "",
                                         "",
                                         "",
@@ -901,8 +923,8 @@ fun ModulesScreen(
     if (showAddDialog) {
         AddModuleDialog(
             onDismiss = { showAddDialog = false },
-            onConfirm = { name, url, type, itemSel, titleSel, linkSel, imgSel ->
-                onAddModule(name, url, type, itemSel, titleSel, linkSel, imgSel)
+            onConfirm = { name, url, type, itemSel, titleSel, linkSel, imgSel, script ->
+                onAddModule(name, url, type, itemSel, titleSel, linkSel, imgSel, script)
                 showAddDialog = false
             }
         )
@@ -912,7 +934,7 @@ fun ModulesScreen(
 @Composable
 fun AddModuleDialog(
     onDismiss: () -> Unit,
-    onConfirm: (String, String, ModuleType, String, String, String, String) -> Unit
+    onConfirm: (String, String, ModuleType, String, String, String, String, String) -> Unit
 ) {
     var name by remember { mutableStateOf("") }
     var url by remember { mutableStateOf("") }
@@ -921,6 +943,7 @@ fun AddModuleDialog(
     var titleSelector by remember { mutableStateOf("") }
     var linkSelector by remember { mutableStateOf("") }
     var imageSelector by remember { mutableStateOf("") }
+    var scriptCode by remember { mutableStateOf("") }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -940,7 +963,10 @@ fun AddModuleDialog(
                     placeholder = { Text("https://...") },
                     singleLine = true
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
                     ModuleType.entries.forEach { t ->
                         FilterChip(
                             selected = type == t,
@@ -975,12 +1001,38 @@ fun AddModuleDialog(
                         singleLine = true
                     )
                 }
+                if (type == ModuleType.SCRIPT) {
+                    Text(
+                        text = "Script de página: recibe input.url, input.html, input.mode y debe devolver { items, episodes, servers, title, poster }. Usa fetchText(url, headers) para pedir más páginas.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextMuted
+                    )
+                    OutlinedTextField(
+                        value = scriptCode,
+                        onValueChange = { scriptCode = it },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(150.dp),
+                        label = { Text("Código JS") },
+                        textStyle = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 12.sp),
+                        placeholder = { Text("return { items: [] };") }
+                    )
+                }
             }
         },
         confirmButton = {
             Button(
                 onClick = {
-                    onConfirm(name, url, type, itemSelector, titleSelector, linkSelector, imageSelector)
+                    onConfirm(
+                        name,
+                        url,
+                        type,
+                        itemSelector,
+                        titleSelector,
+                        linkSelector,
+                        imageSelector,
+                        scriptCode
+                    )
                 },
                 enabled = url.isNotBlank()
             ) {
@@ -1397,4 +1449,256 @@ fun CatalogListRow(
             }
         }
     }
+}
+
+
+// ---------------- Resolvers de video (scripts) ----------------
+
+private val RESOLVER_EXAMPLE_SCRIPT = """
+const html = input.html || await fetchText(input.url, { Referer: input.referer });
+const match = html.match(/(https?:\/\/[^"'\s]+?\.m3u8[^"'\s]*)/i);
+if (!match) return [];
+return [{ name: "Principal", url: match[1], type: "hls", headers: { Referer: input.referer } }];
+""".trimIndent()
+
+@Composable
+fun ResolversScreen(
+    uiState: StreamUiState,
+    onAddResolver: (String, String, String) -> Unit,
+    onToggleResolver: (String) -> Unit,
+    onRemoveResolver: (String) -> Unit
+) {
+    var showAddDialog by remember { mutableStateOf(false) }
+
+    Scaffold(
+        containerColor = BgDark,
+        floatingActionButton = {
+            FloatingActionButton(
+                onClick = { showAddDialog = true },
+                containerColor = AccentPurpleDeep,
+                contentColor = Color.White
+            ) {
+                Icon(Icons.Default.Add, contentDescription = "Nuevo resolver")
+            }
+        }
+    ) { padding ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            item {
+                Text(
+                    text = "Resolvers de Video",
+                    color = Color.White,
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "Un resolver es un script JS que convierte la página de un servidor (embed) en streams reproducibles. Se aplica solo cuando el host del servidor coincide con los hosts del resolver.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextMuted,
+                    modifier = Modifier.padding(top = 4.dp, bottom = 8.dp)
+                )
+            }
+
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = CardDark),
+                    border = BorderStroke(1.dp, BorderDark)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "Contrato del script",
+                            color = AccentPurple,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = "Disponibles: input.url, input.html, input.referer, input.pageUrl, fetchText(url, headers) y fetchJson(url, headers). Devuelve un array de streams o { servers: [...] }.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextMuted
+                        )
+                        Surface(
+                            color = SurfacePill,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = RESOLVER_EXAMPLE_SCRIPT,
+                                style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 11.sp),
+                                color = Color.White,
+                                modifier = Modifier.padding(10.dp)
+                            )
+                        }
+                        Text(
+                            text = "Los scripts usan la conexión de la app: instala solo scripts de fuentes que conozcas.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = StarGold
+                        )
+                    }
+                }
+            }
+
+            if (uiState.resolvers.isEmpty()) {
+                item {
+                    Text(
+                        text = "Todavía no hay resolvers. Toca + para agregar el primero.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = TextMuted
+                    )
+                }
+            }
+
+            items(uiState.resolvers, key = { it.id }) { resolver ->
+                ResolverCard(
+                    resolver = resolver,
+                    onToggle = { onToggleResolver(resolver.id) },
+                    onRemove = { onRemoveResolver(resolver.id) }
+                )
+            }
+        }
+    }
+
+    if (showAddDialog) {
+        AddResolverDialog(
+            onDismiss = { showAddDialog = false },
+            onConfirm = { name, hosts, script ->
+                onAddResolver(name, hosts, script)
+                showAddDialog = false
+            }
+        )
+    }
+}
+
+@Composable
+private fun ResolverCard(
+    resolver: ResolverConfig,
+    onToggle: () -> Unit,
+    onRemove: () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = CardDark),
+        border = BorderStroke(1.dp, if (resolver.enabled) AccentPurple else BorderDark)
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = resolver.name,
+                        color = Color.White,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = if (resolver.hosts.isEmpty()) {
+                            "Sin hosts: no se aplica a ningún servidor"
+                        } else {
+                            resolver.hostLabel
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextMuted,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Switch(checked = resolver.enabled, onCheckedChange = { onToggle() })
+                IconButton(onClick = onRemove) {
+                    Icon(Icons.Default.Delete, contentDescription = "Eliminar", tint = TextMuted)
+                }
+            }
+
+            if (resolver.script.isNotBlank()) {
+                Surface(
+                    color = SurfacePill,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = resolver.script.lines().take(4).joinToString("\n"),
+                        style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 11.sp),
+                        color = TextMuted,
+                        maxLines = 4,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(10.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AddResolverDialog(
+    onDismiss: () -> Unit,
+    onConfirm: (String, String, String) -> Unit
+) {
+    var name by remember { mutableStateOf("") }
+    var hosts by remember { mutableStateOf("") }
+    var script by remember { mutableStateOf("") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Nuevo Resolver") },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Nombre") },
+                    singleLine = true
+                )
+                OutlinedTextField(
+                    value = hosts,
+                    onValueChange = { hosts = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Hosts del servidor (separados por coma)") },
+                    placeholder = { Text("waaw.to, netu.tv, filemoon.sx") },
+                    singleLine = true
+                )
+                OutlinedTextField(
+                    value = script,
+                    onValueChange = { script = it },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(160.dp),
+                    label = { Text("Script JS") },
+                    textStyle = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 12.sp),
+                    placeholder = { Text("return [{ url: 'https://...m3u8' }];") }
+                )
+                Text(
+                    text = "Se usa también el botón \"Resolver\" del reproductor cuando un servidor falla.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextMuted
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onConfirm(name, hosts, script) },
+                enabled = hosts.isNotBlank() && script.isNotBlank()
+            ) {
+                Text("Agregar")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancelar")
+            }
+        }
+    )
 }

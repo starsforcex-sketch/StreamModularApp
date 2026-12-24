@@ -8,6 +8,7 @@ import com.streammodular.app.model.CatalogSection
 import com.streammodular.app.model.Episode
 import com.streammodular.app.model.MediaItem
 import com.streammodular.app.model.ModuleType
+import com.streammodular.app.model.ResolverConfig
 import com.streammodular.app.model.UrlModuleConfig
 import com.streammodular.app.model.UrlScanResult
 import com.streammodular.app.model.VideoServer
@@ -23,6 +24,8 @@ data class StreamUiState(
     val isLoadingCatalogs: Boolean = false,
     val searchQuery: String = "",
     val modules: List<UrlModuleConfig> = emptyList(),
+    val resolvers: List<ResolverConfig> = emptyList(),
+    val resolvingServerUrl: String? = null,
     val scanUrlInput: String = "",
     val isScanning: Boolean = false,
     val scanResult: UrlScanResult? = null,
@@ -45,6 +48,7 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
     private val _uiState = MutableStateFlow(
         StreamUiState(
             modules = providerManager.getAllModules(),
+            resolvers = providerManager.getAllResolvers(),
             favoriteIds = loadFavorites()
         )
     )
@@ -87,10 +91,15 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             _uiState.update { it.copy(isScanning = true, scanResult = null, scanUrlInput = url) }
             val result = providerManager.scanner.scanUrl(url)
+            val servers = applyResolversSafely(result.scannedUrl, result.videoServers)
+            val enriched = result.copy(
+                videoServers = servers,
+                mediaDetails = result.mediaDetails?.copy(servers = servers)
+            )
             _uiState.update {
                 it.copy(
                     isScanning = false,
-                    scanResult = result
+                    scanResult = enriched
                 )
             }
         }
@@ -104,7 +113,8 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
         itemSelector: String = "",
         titleSelector: String = "",
         linkSelector: String = "",
-        imageSelector: String = ""
+        imageSelector: String = "",
+        scriptCode: String = ""
     ) {
         val created = providerManager.addModule(
             name = name,
@@ -114,7 +124,8 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
             itemSelector = itemSelector,
             titleSelector = titleSelector,
             linkSelector = linkSelector,
-            imageSelector = imageSelector
+            imageSelector = imageSelector,
+            scriptCode = scriptCode
         )
         _uiState.update {
             it.copy(
@@ -185,10 +196,11 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
                     episodes = detailed.episodes.ifEmpty { item.episodes },
                     servers = detailed.servers.ifEmpty { item.servers }
                 )
+                val resolvedServers = applyResolversSafely(item.url, merged.servers)
                 _uiState.update {
                     it.copy(
-                        selectedMedia = merged,
-                        activeServers = merged.servers,
+                        selectedMedia = merged.copy(servers = resolvedServers),
+                        activeServers = resolvedServers,
                         isLoadingDetails = false
                     )
                 }
@@ -217,7 +229,8 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
                 )
             }
             val provider = providerManager.getProvider(providerId)
-            val servers = runCatching { provider.extractServers(episode.url) }.getOrDefault(emptyList())
+            val found = runCatching { provider.extractServers(episode.url) }.getOrDefault(emptyList())
+            val servers = applyResolversSafely(episode.url, found)
             _uiState.update { state ->
                 val updatedMedia = state.selectedMedia?.let { media ->
                     media.copy(
@@ -246,7 +259,8 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
             val provider = providerManager.getProvider(providerId)
             pending.forEach { ep ->
                 _uiState.update { it.copy(extractingEpisodeIds = it.extractingEpisodeIds + ep.id) }
-                val servers = runCatching { provider.extractServers(ep.url) }.getOrDefault(emptyList())
+                val found = runCatching { provider.extractServers(ep.url) }.getOrDefault(emptyList())
+                val servers = applyResolversSafely(ep.url, found)
                 _uiState.update { state ->
                     val updatedMedia = state.selectedMedia?.let { media ->
                         media.copy(
@@ -276,6 +290,100 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
     fun closePlayer() {
         _uiState.update { it.copy(playingServer = null) }
     }
+
+    // ---------------- Resolvers de video ----------------
+
+    fun addResolver(name: String, hosts: String, script: String) {
+        val created = providerManager.addResolver(name, hosts, script)
+        _uiState.update {
+            it.copy(
+                resolvers = providerManager.getAllResolvers(),
+                statusMessage = "Resolver '${created.name}' agregado"
+            )
+        }
+    }
+
+    fun toggleResolver(id: String) {
+        providerManager.toggleResolver(id)
+        _uiState.update { it.copy(resolvers = providerManager.getAllResolvers()) }
+    }
+
+    fun removeResolver(id: String) {
+        providerManager.removeResolver(id)
+        _uiState.update { it.copy(resolvers = providerManager.getAllResolvers()) }
+    }
+
+    fun updateResolverScript(id: String, script: String) {
+        providerManager.updateResolverScript(id, script)
+        _uiState.update { it.copy(resolvers = providerManager.getAllResolvers()) }
+    }
+
+    /**
+     * Intenta resolver el servidor que está sonando (útil cuando el reproductor muestra un error).
+     */
+    fun resolvePlayingServer() {
+        val state = _uiState.value
+        val server = state.playingServer ?: return
+        if (state.resolvingServerUrl != null) return
+        val pageUrl = state.selectedMedia?.url ?: state.scanResult?.scannedUrl ?: ""
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(resolvingServerUrl = server.url) }
+            val resolver = providerManager.resolverFor(server.url)
+            val resolved = if (resolver == null) {
+                emptyList()
+            } else {
+                runCatching { providerManager.runResolver(resolver, server, pageUrl) }
+                    .getOrDefault(emptyList())
+            }
+
+            _uiState.update { current ->
+                when {
+                    resolved.isEmpty() && resolver == null -> current.copy(
+                        resolvingServerUrl = null,
+                        statusMessage = "No hay un resolver configurado para este servidor"
+                    )
+                    resolved.isEmpty() -> current.copy(
+                        resolvingServerUrl = null,
+                        statusMessage = "'${resolver?.name}' no encontró streams para este servidor"
+                    )
+                    else -> current.copy(
+                        resolvingServerUrl = null,
+                        activeServers = (resolved + current.activeServers).distinctBy { it.url },
+                        playingServer = resolved.first(),
+                        statusMessage = "Resolver aplicado: ${resolved.size} stream(s)"
+                    )
+                }
+            }
+        }
+    }
+
+    /** Aplica los resolvers a los servidores del último escaneo (botón manual). */
+    fun resolveScanServers() {
+        val result = _uiState.value.scanResult ?: return
+        if (_uiState.value.isScanning) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isScanning = true) }
+            val servers = applyResolversSafely(result.scannedUrl, result.videoServers)
+            _uiState.update {
+                it.copy(
+                    isScanning = false,
+                    scanResult = result.copy(
+                        videoServers = servers,
+                        mediaDetails = result.mediaDetails?.copy(servers = servers)
+                    ),
+                    statusMessage = "Servidores actualizados con resolvers"
+                )
+            }
+        }
+    }
+
+    private suspend fun applyResolversSafely(
+        pageUrl: String,
+        servers: List<VideoServer>
+    ): List<VideoServer> = runCatching {
+        providerManager.applyResolvers(pageUrl, servers)
+    }.getOrDefault(servers)
 
     fun clearStatusMessage() {
         _uiState.update { it.copy(statusMessage = null) }

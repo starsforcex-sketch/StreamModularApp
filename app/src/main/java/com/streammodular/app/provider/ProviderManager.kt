@@ -3,13 +3,19 @@ package com.streammodular.app.provider
 import android.content.Context
 import com.streammodular.app.model.CatalogSection
 import com.streammodular.app.model.ModuleType
+import com.streammodular.app.model.ResolverConfig
 import com.streammodular.app.model.UrlModuleConfig
+import com.streammodular.app.model.VideoServer
 import com.streammodular.app.scanner.UrlScanner
+import com.streammodular.app.script.ScriptMapping
+import com.streammodular.app.script.ScriptSandbox
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import java.util.UUID
 
 class ProviderManager(
@@ -19,11 +25,17 @@ class ProviderManager(
     private val prefs = context.getSharedPreferences("stream_modular_prefs", Context.MODE_PRIVATE)
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val demoProvider = DemoPublicCatalogProvider()
+    private val appContext = context.applicationContext
+
+    /** Motor que ejecuta los scripts del usuario (script de página y resolvers). */
+    val scriptSandbox: ScriptSandbox by lazy { ScriptSandbox(appContext) }
 
     private val modules = mutableListOf<UrlModuleConfig>()
+    private val resolvers = mutableListOf<ResolverConfig>()
 
     init {
         loadModules()
+        loadResolvers()
     }
 
     private fun loadModules() {
@@ -57,7 +69,8 @@ class ProviderManager(
         itemSelector: String = "",
         titleSelector: String = "",
         linkSelector: String = "",
-        imageSelector: String = ""
+        imageSelector: String = "",
+        scriptCode: String = ""
     ): UrlModuleConfig {
         val normalizedBase = if (baseUrl.startsWith("http://") || baseUrl.startsWith("https://")) {
             baseUrl.trim()
@@ -74,6 +87,7 @@ class ProviderManager(
             titleSelector = titleSelector.trim(),
             linkSelector = linkSelector.trim(),
             imageSelector = imageSelector.trim(),
+            scriptCode = scriptCode.trim(),
             enabled = true,
             isBuiltIn = false
         )
@@ -129,7 +143,7 @@ class ProviderManager(
         if (providerId == demoProvider.config.id) return demoProvider
         val config = modules.firstOrNull { it.id == providerId }
         return if (config != null) {
-            DynamicUrlProvider(config, scanner)
+            providerFor(config)
         } else {
             DynamicUrlProvider(
                 UrlModuleConfig(
@@ -142,6 +156,150 @@ class ProviderManager(
         }
     }
 
+    private fun providerFor(config: UrlModuleConfig): StreamProvider =
+        if (config.moduleType == ModuleType.SCRIPT) {
+            ScriptedUrlProvider(
+                config = config,
+                sandbox = scriptSandbox,
+                fallback = DynamicUrlProvider(config, scanner)
+            )
+        } else {
+            DynamicUrlProvider(config, scanner)
+        }
+
+    // ---------------- Resolvers de video ----------------
+
+    private fun loadResolvers() {
+        resolvers.clear()
+        val raw = prefs.getString(KEY_RESOLVERS, null)
+        if (!raw.isNullOrBlank()) {
+            runCatching {
+                resolvers.addAll(json.decodeFromString<List<ResolverConfig>>(raw))
+            }
+        }
+    }
+
+    private fun saveResolvers() {
+        prefs.edit()
+            .putString(KEY_RESOLVERS, json.encodeToString(resolvers))
+            .apply()
+    }
+
+    fun getAllResolvers(): List<ResolverConfig> = resolvers.toList()
+
+    fun addResolver(name: String, hosts: String, script: String): ResolverConfig {
+        val hostList = hosts.split(',', '\n', ' ')
+            .map { it.trim().lowercase() }
+            .filter { it.isNotBlank() }
+            .distinct()
+        val resolver = ResolverConfig(
+            id = "res_${UUID.randomUUID().toString().take(8)}",
+            name = name.trim().ifBlank { hostList.firstOrNull() ?: "Resolver" },
+            hosts = hostList,
+            script = script.trim(),
+            enabled = true,
+            isBuiltIn = false
+        )
+        resolvers.add(resolver)
+        saveResolvers()
+        return resolver
+    }
+
+    fun updateResolverScript(id: String, script: String) {
+        val index = resolvers.indexOfFirst { it.id == id }
+        if (index != -1) {
+            resolvers[index] = resolvers[index].copy(script = script.trim())
+            saveResolvers()
+        }
+    }
+
+    fun toggleResolver(id: String) {
+        val index = resolvers.indexOfFirst { it.id == id }
+        if (index != -1) {
+            resolvers[index] = resolvers[index].copy(enabled = !resolvers[index].enabled)
+            saveResolvers()
+        }
+    }
+
+    fun removeResolver(id: String) {
+        resolvers.removeAll { it.id == id }
+        saveResolvers()
+    }
+
+    fun resolverFor(url: String): ResolverConfig? =
+        resolvers.firstOrNull { it.enabled && it.matches(url) }
+
+    /** Ejecuta un resolver concreto contra un servidor y devuelve los streams encontrados. */
+    suspend fun runResolver(
+        resolver: ResolverConfig,
+        server: VideoServer,
+        pageUrl: String
+    ): List<VideoServer> {
+        val referer = server.headers["Referer"] ?: pageUrl
+        val requestHeaders = buildMap {
+            if (referer.isNotBlank()) put("Referer", referer)
+            putAll(server.headers)
+        }
+        val html = scriptSandbox.prefetchHtml(server.url, requestHeaders)
+        val input = buildJsonObject {
+            put("mode", "resolve")
+            put("url", server.url)
+            put("serverUrl", server.url)
+            put("pageUrl", pageUrl)
+            put("referer", referer)
+            put("html", html)
+            put("serverName", server.name)
+            put("serverType", server.streamType.name)
+            put("resolverId", resolver.id)
+        }
+        val result = scriptSandbox.run(resolver.script, input)
+        if (!result.ok) return emptyList()
+        return ScriptMapping.servers(result.payload, referer)
+            .filter { it.isDirectPlayable }
+    }
+
+    /**
+     * Aplica los resolvers a una lista de servidores: los que ya son reproducibles se dejan
+     * igual y los EMBED/desconocidos se intentan resolver según el host.
+     */
+    suspend fun applyResolvers(
+        pageUrl: String,
+        servers: List<VideoServer>,
+        maxAttempts: Int = 3
+    ): List<VideoServer> {
+        if (servers.isEmpty()) return servers
+        val active = resolvers.filter { it.enabled }
+        if (active.isEmpty()) return servers
+
+        var attempts = 0
+        val output = mutableListOf<VideoServer>()
+
+        for (server in servers) {
+            if (server.isDirectPlayable) {
+                output.add(server)
+                continue
+            }
+            if (attempts >= maxAttempts) {
+                output.add(server)
+                continue
+            }
+            val resolver = resolverFor(server.url)
+            if (resolver == null) {
+                output.add(server)
+                continue
+            }
+            attempts++
+            val resolved = runCatching { runResolver(resolver, server, pageUrl) }
+                .getOrDefault(emptyList())
+            if (resolved.isEmpty()) {
+                output.add(server)
+            } else {
+                output.addAll(resolved)
+            }
+        }
+        return output.distinctBy { it.url }
+    }
+
     suspend fun loadAllCatalogs(): List<CatalogSection> = coroutineScope {
         val active = modules.filter { it.enabled }
         active.map { config ->
@@ -151,5 +309,9 @@ class ProviderManager(
                 }.getOrDefault(emptyList())
             }
         }.awaitAll().flatten()
+    }
+
+    companion object {
+        private const val KEY_RESOLVERS = "video_resolvers_json"
     }
 }

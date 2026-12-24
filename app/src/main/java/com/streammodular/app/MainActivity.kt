@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
@@ -55,6 +56,7 @@ import com.streammodular.app.ui.FavoritesScreen
 import com.streammodular.app.ui.MediaDetailScreen
 import com.streammodular.app.ui.ModulesScreen
 import com.streammodular.app.ui.PlayerScreen
+import com.streammodular.app.ui.ResolversScreen
 import com.streammodular.app.ui.ScannerScreen
 import com.streammodular.app.ui.StreamViewModel
 import com.streammodular.app.ui.TextMuted
@@ -95,6 +97,7 @@ fun StreamModularAppRoot(
             BottomNavTab("Inicio", Icons.Default.Home),
             BottomNavTab("Escáner", Icons.Default.TravelExplore),
             BottomNavTab("Favoritos", Icons.Default.FavoriteBorder),
+            BottomNavTab("Resolvers", Icons.Default.Build),
             BottomNavTab("Config.", Icons.Default.Settings)
         )
     }
@@ -112,7 +115,9 @@ fun StreamModularAppRoot(
             title = uiState.playingTitle,
             currentServer = playingServer,
             availableServers = uiState.activeServers,
+            isResolving = uiState.resolvingServerUrl != null,
             onSelectServer = { viewModel.playServer(it, uiState.playingTitle) },
+            onResolve = { viewModel.resolvePlayingServer() },
             onBack = { viewModel.closePlayer() }
         )
         return
@@ -232,7 +237,8 @@ fun StreamModularAppRoot(
                     },
                     onPlayServer = { server, title ->
                         viewModel.playServer(server, title)
-                    }
+                    },
+                    onResolveServers = { viewModel.resolveScanServers() }
                 )
                 2 -> FavoritesScreen(
                     uiState = uiState,
@@ -241,7 +247,15 @@ fun StreamModularAppRoot(
                         showDetailScreen = 1
                     }
                 )
-                3 -> ModulesScreen(
+                3 -> ResolversScreen(
+                    uiState = uiState,
+                    onAddResolver = { name, hosts, script ->
+                        viewModel.addResolver(name, hosts, script)
+                    },
+                    onToggleResolver = viewModel::toggleResolver,
+                    onRemoveResolver = viewModel::removeResolver
+                )
+                4 -> ModulesScreen(
                     uiState = uiState,
                     onToggleModule = viewModel::toggleModule,
                     onActivateModuleForHome = { id ->
@@ -253,7 +267,7 @@ fun StreamModularAppRoot(
                         selectedTab = 1
                     },
                     onRemoveModule = viewModel::removeModule,
-                    onAddModule = { name, url, type, itemSel, titleSel, linkSel, imgSel ->
+                    onAddModule = { name, url, type, itemSel, titleSel, linkSel, imgSel, script ->
                         viewModel.addModule(
                             name = name,
                             baseUrl = url,
@@ -261,7 +275,8 @@ fun StreamModularAppRoot(
                             itemSelector = itemSel,
                             titleSelector = titleSel,
                             linkSelector = linkSel,
-                            imageSelector = imgSel
+                            imageSelector = imgSel,
+                            scriptCode = script
                         )
                     }
                 )

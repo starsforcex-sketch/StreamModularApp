@@ -13,8 +13,9 @@ encuentre con ExoPlayer o en una WebView interna.
 - **Inicio**: catálogo agregado de los módulos activos (demo incluido con películas y series libres).
 - **Escáner**: pega una URL y obtiene título, póster, sinopsis, episodios y servidores detectados.
 - **Favoritos**: persistente entre reinicios de la app.
-- **Config. / Módulos**: agrega módulos por URL (escaneo automático HTML, reglas CSS o API JSON),
-  activa uno para Inicio, explora subdominios y rutas descubiertas automáticamente.
+- **Resolvers**: scripts JS por host que convierten embeds en streams reproducibles.
+- **Config. / Módulos**: agrega módulos por URL (escaneo automático HTML, reglas CSS, API JSON o
+  **script JS propio**), activa uno para Inicio, explora subdominios y rutas descubiertas.
 
 ### Detección de servidores
 
@@ -34,6 +35,47 @@ encuentre con ExoPlayer o en una WebView interna.
 Si un stream falla, el reproductor muestra el código de error de Media3 y ofrece **Reintentar**
 sin salir de la pantalla.
 
+## Sistema modular: script de página + resolver
+
+La app se compone de dos tipos de módulo que se complementan:
+
+### 1) Módulo "script de página" (`ModuleType.SCRIPT`)
+
+Extrae catálogo, detalle, episodios y servidores de un sitio. El HTML de `input.url` ya viene
+descargado, así el script no tiene que pedirlo otra vez.
+
+```js
+// input = { mode, url, pageUrl, html, moduleId, moduleName }
+// helpers: fetchText(url, headers), fetchJson(url, headers), pageUrl, log
+const items = [...input.html.matchAll(/<a class="card" href="([^"]+)">([^<]+)<\/a>/g)]
+  .map(m => ({ title: m[2], url: m[1] }));
+
+return {
+  title: "Mi catálogo",
+  items: items,
+  episodes: [],          // [{ title, url, season, episode }]
+  servers: []            // [{ name, url, type, quality, headers }]
+};
+```
+
+### 2) Módulo "resolver" (`ResolverConfig`)
+
+Se registra por **host** y se aplica a los servidores EMBED/desconocidos de ese host. También se
+puede lanzar a mano desde el reproductor (botón **Resolver**) cuando un video falla.
+
+```js
+// input = { url, serverUrl, pageUrl, referer, html, serverName, serverType }
+const m = input.html.match(/file:\s*["']([^"']+\.m3u8[^"']*)["']/i);
+if (!m) return [];
+return [{ name: "Principal", url: m[1], type: "hls", headers: { Referer: input.referer } }];
+```
+
+- Los scripts corren en una **WebView headless**; las peticiones HTTP pasan por el cliente OkHttp
+  de la app (`fetchText`), así que no hay problemas de CORS y se conservan las cabeceras.
+- Devuelven JSON; el mapeo a `MediaItem` / `Episode` / `VideoServer` es tolerante a nombres de
+  campo alternativos (`url`/`file`/`src`/`link`, `title`/`name`, `poster`/`image`/`thumb`...).
+- Como los scripts usan la red de la app, instala únicamente scripts de fuentes que conozcas.
+
 ## Arquitectura
 
 ```
@@ -43,13 +85,17 @@ app/src/main/java/com/streammodular/app/
 ├── network/HttpClient.kt        # OkHttp con User-Agent de navegador móvil
 ├── provider/
 │   ├── StreamProvider.kt        # Interfaz + DynamicUrlProvider + DemoPublicCatalogProvider
-│   └── ProviderManager.kt       # Persistencia de módulos (SharedPreferences) y catálogos
+│   ├── ScriptedUrlProvider.kt   # Módulo basado en script JS (catálogo/detalle/servidores)
+│   └── ProviderManager.kt       # Módulos, resolvers (persistencia) y aplicación por host
 ├── scanner/
 │   ├── UrlScanner.kt            # HTML/JSON-LD/JSON API, catálogo, episodios, subdominios, rutas
 │   └── ServerExtractor.kt       # Extractores de servidores + StreamUrlUtils
+├── script/
+│   ├── ScriptSandbox.kt         # Motor JS (WebView headless + puente HTTP) con timeout
+│   └── ScriptMapping.kt         # JSON devuelto por los scripts -> modelos de la app
 └── ui/
     ├── StreamViewModel.kt       # Estado (StateFlow) + favoritos persistentes
-    ├── Screens.kt               # Inicio, Escáner, Favoritos, Módulos, Detalle
+    ├── Screens.kt               # Inicio, Escáner, Favoritos, Resolvers, Módulos, Detalle
     └── PlayerScreen.kt          # ExoPlayer + WebView para EMBED + errores/reintento
 ```
 
@@ -79,9 +125,12 @@ También hay una compilación previa en `apk/StreamModular-debug.apk`.
 gradle :app:testDebugUnitTest
 ```
 
-Los tests de `UrlScannerTest` corren sin red: cubren detección de streams directos, extracción de
-`<video>`/scripts/iframes, catálogo por CSS, JSON API, y las banderas de reproducción de
-`VideoServer`.
+Los tests corren sin red ni Android:
+
+- `UrlScannerTest`: detección de streams directos, extracción de `<video>`/scripts/iframes,
+  catálogo por CSS, JSON API y banderas de reproducción de `VideoServer`.
+- `ScriptMappingTest`: mapeo del JSON devuelto por scripts (servers, catálogo, episodios) y el
+  emparejamiento de hosts de los resolvers.
 
 ### Iconos
 
@@ -97,6 +146,8 @@ Genera `mipmap-*` (heredado, redondo y foreground para el adaptive icon) y la vi
 ## Limitaciones conocidas / próximos pasos
 
 - Los catálogos se vuelven a escanear en cada recarga, sin caché ni TTL.
+- Los scripts del usuario no están aislados (corren con los permisos de red de la app y pueden
+  llamar `fetchText` a cualquier URL). No hay firma ni validación de scripts.
 - Un favorito solo se lista en **Favoritos** si el ítem sigue apareciendo en el catálogo de un módulo
   activo (se guarda el `id`, no el ítem completo).
 - Los módulos usan solo `SharedPreferences`; no hay importación/exportación de configuración.

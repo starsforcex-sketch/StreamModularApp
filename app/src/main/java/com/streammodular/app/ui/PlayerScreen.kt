@@ -29,6 +29,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AssistChip
@@ -39,6 +40,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -81,6 +83,8 @@ fun PlayerScreen(
     title: String,
     currentServer: VideoServer,
     availableServers: List<VideoServer>,
+    isResolving: Boolean = false,
+    onResolve: () -> Unit = {},
     onSelectServer: (VideoServer) -> Unit,
     onBack: () -> Unit
 ) {
@@ -137,9 +141,17 @@ fun PlayerScreen(
                 contentAlignment = Alignment.Center
             ) {
                 if (currentServer.isEmbedPlayable) {
-                    EmbedWebView(server = currentServer)
+                    EmbedWebView(
+                        server = currentServer,
+                        isResolving = isResolving,
+                        onResolve = onResolve
+                    )
                 } else {
-                    ExoPlayerSurface(server = currentServer)
+                    ExoPlayerSurface(
+                        server = currentServer,
+                        isResolving = isResolving,
+                        onResolve = onResolve
+                    )
                 }
             }
 
@@ -170,10 +182,31 @@ fun PlayerScreen(
                 if (currentServer.isEmbedPlayable) {
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = "Servidor embebido: se reproduce dentro de la app. Si la página bloquea la reproducción, usa el botón del navegador.",
+                        text = "Servidor embebido: se reproduce dentro de la app. Si no carga, resuélvelo con un script o ábrelo en el navegador.",
                         style = MaterialTheme.typography.bodySmall,
                         color = Color.Gray
                     )
+                }
+
+                if (!currentServer.isDirectPlayable) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    OutlinedButton(onClick = onResolve, enabled = !isResolving) {
+                        if (isResolving) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                                color = Color.White
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Default.Build,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(if (isResolving) "Resolviendo..." else "Resolver con script")
+                    }
                 }
 
                 val playable = availableServers.filter { it.canPlayInApp }
@@ -205,7 +238,11 @@ fun PlayerScreen(
  */
 @OptIn(UnstableApi::class)
 @Composable
-private fun ExoPlayerSurface(server: VideoServer) {
+private fun ExoPlayerSurface(
+    server: VideoServer,
+    isResolving: Boolean,
+    onResolve: () -> Unit
+) {
     val context = LocalContext.current
     var reloadKey by remember(server.url) { mutableIntStateOf(0) }
     var errorMessage by remember(server.url, reloadKey) { mutableStateOf<String?>(null) }
@@ -290,7 +327,9 @@ private fun ExoPlayerSurface(server: VideoServer) {
         errorMessage?.let { message ->
             PlaybackErrorOverlay(
                 message = message,
-                onRetry = { reloadKey++ }
+                isResolving = isResolving,
+                onRetry = { reloadKey++ },
+                onResolve = onResolve
             )
         }
     }
@@ -300,7 +339,11 @@ private fun ExoPlayerSurface(server: VideoServer) {
  * Reproduce servidores tipo EMBED en una WebView interna, para no salir de la app.
  */
 @Composable
-private fun EmbedWebView(server: VideoServer) {
+private fun EmbedWebView(
+    server: VideoServer,
+    isResolving: Boolean,
+    onResolve: () -> Unit
+) {
     var reloadKey by remember(server.url) { mutableIntStateOf(0) }
     var errorMessage by remember(server.url, reloadKey) { mutableStateOf<String?>(null) }
 
@@ -359,11 +402,15 @@ private fun createEmbedWebView(
         })
         setWebChromeClient(WebChromeClient())
 
-        val referer = server.headers["Referer"]
-        if (referer != null) {
-            loadUrl(server.url, mapOf("Referer" to referer))
-        } else {
+        // Solo cabeceras que WebView acepta de forma segura al cargar una URL.
+        val allowed = setOf("referer", "origin", "cookie", "user-agent", "accept-language")
+        val extraHeaders = server.headers
+            .filterKeys { it.lowercase() in allowed }
+            .mapKeys { (key, _) -> key.lowercase().replaceFirstChar { it.uppercase() } }
+        if (extraHeaders.isEmpty()) {
             loadUrl(server.url)
+        } else {
+            loadUrl(server.url, extraHeaders)
         }
     }
 }
@@ -397,14 +444,33 @@ private fun PlaybackErrorOverlay(
             textAlign = TextAlign.Center
         )
         Spacer(modifier = Modifier.height(14.dp))
-        Button(onClick = onRetry) {
-            Icon(
-                imageVector = Icons.Default.Refresh,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp)
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text("Reintentar")
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Button(onClick = onRetry) {
+                Icon(
+                    imageVector = Icons.Default.Refresh,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Reintentar")
+            }
+            OutlinedButton(onClick = onResolve, enabled = !isResolving) {
+                if (isResolving) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = Color.White
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Default.Build,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(if (isResolving) "Resolviendo" else "Resolver")
+            }
         }
     }
 }

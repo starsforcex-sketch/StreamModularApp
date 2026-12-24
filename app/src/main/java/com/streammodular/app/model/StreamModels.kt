@@ -95,7 +95,8 @@ data class CatalogSection(
 enum class ModuleType {
     HTML_AUTO,   // Escaneo automático inteligente de cualquier página web
     CSS_RULES,   // Escaneo usando selectores CSS personalizados
-    JSON_API     // Endpoint JSON (catálogos / streams)
+    JSON_API,    // Endpoint JSON (catálogos / streams)
+    SCRIPT       // Script JS propio: extrae catálogo, detalles, episodios y servidores
 }
 
 @Serializable
@@ -109,6 +110,7 @@ data class UrlModuleConfig(
     val titleSelector: String = "",
     val linkSelector: String = "",
     val imageSelector: String = "",
+    val scriptCode: String = "",
     val enabled: Boolean = true,
     val isBuiltIn: Boolean = false,
     val discoveredSubdomains: List<String> = emptyList(),
@@ -122,6 +124,38 @@ data class UrlModuleConfig(
         val base = baseUrl.trimEnd('/')
         val path = catalogPath.trimStart('/')
         return "$base/$path"
+    }
+}
+
+/**
+ * Módulo "resolver": script JS que recibe la URL de un servidor de video (normalmente un embed
+ * o una página intermedia) y devuelve los streams reproducibles (.m3u8 / .mp4 / .mpd...).
+ * Se aplica por host, así un resolver sirve para todos los sitios que usen ese servidor.
+ */
+@Serializable
+data class ResolverConfig(
+    val id: String,
+    val name: String,
+    val hosts: List<String> = emptyList(),
+    val script: String = "",
+    val enabled: Boolean = true,
+    val isBuiltIn: Boolean = false
+) {
+    val hostLabel: String
+        get() = hosts.joinToString(", ")
+
+    fun matches(url: String): Boolean {
+        val host = runCatching { java.net.URI(url).host?.lowercase() }.getOrNull() ?: return false
+        if (hosts.isEmpty()) return false
+        return hosts.any { pattern ->
+            val clean = pattern.trim().lowercase()
+                .removePrefix("*.")
+                .removePrefix(".")
+                .removePrefix("https://")
+                .removePrefix("http://")
+                .substringBefore('/')
+            clean.isNotBlank() && (host == clean || host.endsWith(".$clean") || host.contains(clean))
+        }
     }
 }
 
