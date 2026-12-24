@@ -476,4 +476,63 @@ class SpecEngineTest {
         assertEquals("YourUpload", servers[2].name)
         assertTrue(servers.all { it.url.startsWith("https://") })
     }
+
+    @Test
+    fun `auto arma los episodios desde el array JS si el sitio declara la ruta`() {
+        val specAuto = requireNotNull(
+            SpecModule.parse(
+                """
+                {
+                  "modulo": { "nombre": "Auto", "baseUrl": "https://sitio.com" },
+                  "inicio": { "peliculas": "/" },
+                  "capitulos": { "tipo": "auto" }
+                }
+                """.trimIndent()
+            )
+        )
+        val html = """
+            <html><body>
+              <h1>Mi Serie</h1>
+              <script>
+                var anime_info = ["1","mi-serie","Mi Serie","2026-01-01"];
+                var episodes = [3,2,1];
+                var rutas = "/ver/";
+              </script>
+            </body></html>
+        """.trimIndent()
+
+        val episodes = engine.parseEpisodes(specAuto, "https://sitio.com/anime/mi-serie", html)
+
+        assertEquals(3, episodes.size)
+        assertEquals("https://sitio.com/ver/mi-serie-1", episodes[0].url)
+        assertEquals(1, episodes[0].episodeNumber)
+        assertEquals("https://sitio.com/ver/mi-serie-3", episodes[2].url)
+    }
+
+    @Test
+    fun `sin urlPatron el total de capitulos sale del array JS`() {
+        val specSinPatron = requireNotNull(
+            SpecModule.parse(
+                """
+                {
+                  "modulo": { "nombre": "SinPatron", "baseUrl": "https://sitio.com" },
+                  "inicio": { "peliculas": "/" },
+                  "capitulos": { "tipo": "javascript", "variable": "var episodes =" }
+                }
+                """.trimIndent()
+            )
+        )
+        val html = """
+            <html><body>
+              <h1>Mi Serie</h1>
+              <p class="sinopsis">Una historia de prueba con suficiente texto para que el motor la acepte como sinopsis.</p>
+              <script>var episodes = [4,3,2,1];</script>
+            </body></html>
+        """.trimIndent()
+
+        val media = engine.parseDetails(specSinPatron, "https://sitio.com/anime/mi-serie", html)
+
+        assertTrue(media.episodes.isEmpty())
+        assertEquals(4, media.totalEpisodes)
+    }
 }

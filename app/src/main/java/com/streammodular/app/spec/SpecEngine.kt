@@ -120,9 +120,12 @@ class SpecEngine(
         val report = fetchReport(pageUrl, mapOf("Referer" to spec.baseUrl))
         val html = report.body
         val fromHtml = parseDetails(spec, pageUrl, html)
-        val episodes = when (spec.capitulos.tipoNormalizado) {
+        val episodes = (when (spec.capitulos.tipoNormalizado) {
             "endpoint" -> loadEpisodesFromEndpoint(spec, pageUrl)
             else -> fromHtml.episodes
+        }).ifEmpty {
+            // Sin urlPatron no se pueden armar los enlaces (/ver/…): se prueban patrones típicos.
+            probeEpisodeTemplate(spec, pageUrl, html)
         }
         var servers = when (spec.servidores.tipoNormalizado) {
             "endpoint" -> loadServersFromEndpoint(spec, pageUrl)
@@ -299,7 +302,8 @@ class SpecEngine(
         val declaredTotal = maxOf(
             episodes.size,
             countFromText(doc) ?: 0,
-            hints.totals.maxOrNull() ?: 0
+            hints.totals.maxOrNull() ?: 0,
+            jsEpisodeNumbers(html).size
         ).takeIf { it > 0 }
 
         return MediaItem(
@@ -603,6 +607,80 @@ class SpecEngine(
     // Cuando los selectores de la planilla no coinciden con el sitio, se deduce
     // la información directamente del HTML para que la ficha nunca quede vacía.
 
+    /** Números de episodios publicados en un array JS (p. ej. `var episodes = [8,7,6...]`). */
+    fun jsEpisodeNumbers(html: String): List<Int> {
+        if (html.isBlank()) return emptyList()
+        val markers = Regex(
+            """(?i)(?:var|let|const)\s+[A-Za-z_$][\w$]*(?:episod|capitul|cap[ií]tulo|chapter)[\w$]*\s*="""
+        ).findAll(html)
+        for (match in markers) {
+            val array = extractJsArray(html, match.value.trim()) ?: continue
+            val numbers = array.mapNotNull {
+                (it as? JsonPrimitive)?.contentOrNull?.trim()?.toIntOrNull()
+            }
+            if (numbers.isNotEmpty()) return numbers
+        }
+        return emptyList()
+    }
+
+    /** Plantilla de URL deducida de un literal del sitio (p. ej. `"/ver/"` dentro del JS). */
+    fun episodeUrlTemplate(html: String): String? {
+        val prefijos = listOf(
+            "/ver/", "/episodio/", "/episodios/", "/episode/", "/capitulo/", "/capitulos/",
+            "/watch/", "/ep/", "/video/"
+        )
+        for (prefijo in prefijos) {
+            if (html.contains("\"$prefijo\"") || html.contains("'$prefijo'")) {
+                return prefijo + "{slug}-{n}"
+            }
+        }
+        return null
+    }
+
+    /** Prueba patrones típicos de URL de episodio hasta encontrar uno que exista en el sitio. */
+    private suspend fun probeEpisodeTemplate(
+        spec: SpecModule,
+        pageUrl: String,
+        html: String
+    ): List<Episode> {
+        val numbers = jsEpisodeNumbers(html)
+        if (numbers.isEmpty()) return emptyList()
+        val slug = slugFromAnimeInfo(html) ?: slugOf(pageUrl)
+        if (slug.isBlank()) return emptyList()
+        val plantillas = buildList {
+            if (spec.capitulos.urlPatron.isNotBlank()) add(spec.capitulos.urlPatron)
+            episodeUrlTemplate(html)?.let { add(it) }
+            add("/ver/{slug}-{n}")
+            add("/ver/{slug}/{n}")
+            add("/episodio/{slug}-{n}")
+            add("/episodio/{slug}/{n}")
+            add("/episode/{slug}-{n}")
+        }.distinct().take(5)
+
+        val primero = numbers.min()
+        for (plantilla in plantillas) {
+            val prueba = absoluteFrom(pageUrl, plantilla.replace("{slug}", slug).replace("{n}", primero.toString()))
+            val body = fetch(prueba, mapOf("Referer" to pageUrl))
+            if (body.isBlank()) continue
+            val tieneVideo = body.contains("var videos", true) ||
+                body.contains("<iframe", true) ||
+                body.contains("<video", true) ||
+                body.contains(".m3u8", true)
+            if (!tieneVideo) continue
+            return numbers.distinct().sorted().map { n ->
+                val url = absoluteFrom(pageUrl, plantilla.replace("{slug}", slug).replace("{n}", n.toString()))
+                Episode(
+                    id = url.hashCode().toString(),
+                    title = "Episodio $n",
+                    seasonNumber = 1,
+                    episodeNumber = n,
+                    url = url
+                )
+            }
+        }
+        return emptyList()
+    }
+
     /** Primer enlace de reproducción ("Ver", "Reproducir", /ver/, /watch). */
     fun findWatchUrl(pageUrl: String, html: String): String? {
         if (html.isBlank()) return null
@@ -705,7 +783,28 @@ class SpecEngine(
                 url = url
             )
         }
-        return episodes.sortedWith(compareBy({ it.seasonNumber }, { it.episodeNumber }))
+        if (episodes.isNotEmpty()) {
+            return episodes.sortedWith(compareBy({ it.seasonNumber }, { it.episodeNumber }))
+        }
+
+        // Sin enlaces en el HTML: el sitio arma la lista por JS (var episodes = [8,7,...]).
+        val numbers = jsEpisodeNumbers(html)
+        val plantilla = episodeUrlTemplate(html)
+        if (numbers.isEmpty() || plantilla == null) return emptyList()
+        val slug = slugFromAnimeInfo(html) ?: slugOf(pageUrl)
+        return numbers.distinct().sorted().map { n ->
+            val url = absoluteFrom(
+                pageUrl,
+                plantilla.replace("{slug}", slug).replace("{n}", n.toString())
+            )
+            Episode(
+                id = url.hashCode().toString(),
+                title = "Episodio $n",
+                seasonNumber = 1,
+                episodeNumber = n,
+                url = url
+            )
+        }
     }
 
     /** Servidores deducidos del HTML: iframes, videos, atributos de datos y URLs en el JS. */
