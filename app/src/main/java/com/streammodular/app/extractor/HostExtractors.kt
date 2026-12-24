@@ -192,8 +192,7 @@ class HostExtractors(
         val base64 = Regex("""base64,([A-Za-z0-9+/=]+)""")
             .find(html)?.groupValues?.getOrNull(1) ?: return emptyList()
         val decodificado = runCatching { Base64Lite.decode(base64) }.getOrNull() ?: return emptyList()
-        val plano = decodificado + "
-" + JsUnpacker.unpack(decodificado)
+        val plano = decodificado + System.lineSeparator() + JsUnpacker.unpack(decodificado)
 
         val at = Regex("""(?:name="at"[^>]*value="|at['"]?\s*[:=]\s*['"])([A-Fa-f0-9]{16,})""")
             .find(plano)?.groupValues?.getOrNull(1) ?: return emptyList()

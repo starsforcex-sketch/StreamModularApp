@@ -468,8 +468,7 @@ private fun ExoPlayerSurface(
                 message = message,
                 isResolving = isResolving,
                 onRetry = { reloadKey++ },
-                onResolve = onResolve,
-                onEmbed = { usarEmbed = true }
+                onResolve = onResolve
             )
         }
     }
@@ -508,8 +507,7 @@ private fun EmbedWebView(
                 message = message,
                 isResolving = isResolving,
                 onRetry = { reloadKey++ },
-                onResolve = onResolve,
-                onEmbed = { usarEmbed = true }
+                onResolve = onResolve
             )
         }
     }
