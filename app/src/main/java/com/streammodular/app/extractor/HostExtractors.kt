@@ -36,6 +36,27 @@ class HostExtractors(
                 val html = descargar(server.url, referer)
                 fuenteStreamtape(html)?.let { listOf(crear("Streamtape", it, server.url)) } ?: emptyList()
             }
+            host.contains("dood") || host.contains("ds2play") || host.contains("d000d") ->
+                doodstream(server.url, referer)
+            host.contains("mixdrop") -> {
+                val html = descargar(server.url, referer)
+                fuenteMixdrop(html)?.let { listOf(crear("Mixdrop", it, server.url)) } ?: emptyList()
+            }
+            host.contains("ok.ru") || host.contains("okru") -> {
+                val html = descargar(server.url, referer)
+                fuentesOkru(html).map { (calidad, url) ->
+                    crear("Okru", url, server.url).copy(quality = calidad)
+                }
+            }
+            host.contains("uqload") -> {
+                val html = descargar(server.url, referer)
+                fuentesUqload(html).map { listOf(crear("Uqload", it, server.url)) }.flatten()
+            }
+            host.contains("lulustream") || host.contains("luluvdo") -> {
+                val html = descargar(server.url, referer)
+                (fuenteFilemoon(html) ?: generico(html))
+                    ?.let { listOf(crear("Lulustream", it, server.url)) } ?: emptyList()
+            }
             host.contains("filemoon") || host.contains("byse") -> {
                 val html = descargar(server.url, referer)
                 (fuenteFilemoon(html) ?: generico(html))
@@ -142,6 +163,94 @@ class HostExtractors(
                 .find(texto)?.groupValues?.getOrNull(1)
     }
 
+    // ---------------- Doodstream ----------------
+
+    private suspend fun doodstream(embed: String, referer: String): List<VideoServer> {
+        val html = descargar(embed, referer)
+        if (html.isBlank()) return emptyList()
+        val endpoint = endpointDoodstream(html) ?: return emptyList()
+        val token = tokenDoodstream(html) ?: return emptyList()
+        val destino = StreamUrlUtils.resolveUrl(embed, endpoint) ?: return emptyList()
+        val base = descargar(destino, embed).trim()
+        if (!base.startsWith("http")) return emptyList()
+        val aleatorio = (1..10).map { ALFANUMERO.random() }.joinToString("")
+        val marca = System.currentTimeMillis() / 1000
+        return listOf(crear("Doodstream", base + aleatorio + token + marca, embed))
+    }
+
+    fun endpointDoodstream(html: String): String? =
+        Regex("""["'](/pass_md5/[^"']+)["']""").find(html)?.groupValues?.getOrNull(1)
+
+    fun tokenDoodstream(html: String): String? =
+        Regex("""makePlay[\s\S]*?return[\s\S]*?["'](\?token=[^"']+)["']""")
+            .find(html)?.groupValues?.getOrNull(1)?.replace("&amp;", "&")
+
+    // ---------------- Mixdrop ----------------
+
+    fun fuenteMixdrop(html: String): String? {
+        if (html.isBlank()) return null
+        val desempaquetado = JsUnpacker.unpackAndCombine(html)
+        val wurl = Regex("""wurl="?(.*?)";""").find(desempaquetado)?.groupValues?.getOrNull(1)
+            ?.trim().orEmpty()
+        if (wurl.isBlank()) return null
+        return if (wurl.startsWith("//")) "https:$wurl" else wurl
+    }
+
+    // ---------------- Okru ----------------
+
+    /** Okru entrega todas las calidades en data-options → flashvars → metadata → videos[]. */
+    fun fuentesOkru(html: String): List<Pair<String, String>> {
+        if (html.isBlank()) return emptyList()
+        val crudo = Regex("""data-options="([^"]+)"""").find(html)?.groupValues?.getOrNull(1)
+            ?: return emptyList()
+        val opciones = runCatching { org.jsoup.parser.Parser.unescapeEntities(crudo, false) }
+            .getOrDefault(crudo)
+        val raiz = runCatching { json.parseToJsonElement(opciones) as? JsonObject }.getOrNull()
+            ?: return emptyList()
+        val flashvars = raiz["flashvars"] as? JsonObject ?: return emptyList()
+        val metadata = (flashvars["metadata"] as? JsonPrimitive)?.contentOrNull ?: return emptyList()
+        val videos = runCatching {
+            (json.parseToJsonElement(metadata) as? JsonObject)?.get("videos") as? JsonArray
+        }.getOrNull() ?: return emptyList()
+        return videos.mapNotNull { elemento ->
+            val objeto = elemento as? JsonObject ?: return@mapNotNull null
+            val url = (objeto["url"] as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null
+            val nombre = (objeto["name"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+            calidadOkru(nombre) to url
+        }
+    }
+
+    private fun calidadOkru(nombre: String): String = when (nombre.lowercase()) {
+        "mobile" -> "144p"
+        "lowest" -> "240p"
+        "low" -> "360p"
+        "sd" -> "480p"
+        "hd" -> "720p"
+        "full" -> "1080p"
+        "quad" -> "2K"
+        "ultra" -> "4K"
+        else -> "Auto"
+    }
+
+    // ---------------- Uqload ----------------
+
+    fun fuentesUqload(html: String): List<String> {
+        if (html.isBlank()) return emptyList()
+        val guion = JsUnpacker.unpackAndCombine(html)
+        val bloques = Regex("""["']?sources["']?\s*:\s*\[([\s\S]*?)]""", RegexOption.IGNORE_CASE)
+            .findAll(guion)
+        return bloques.flatMap { bloque ->
+            val cuerpo = bloque.groupValues[1]
+            val archivos = Regex("""["']?file["']?\s*:\s*["']([^"']+)["']""")
+                .findAll(cuerpo).map { it.groupValues[1] }.toList()
+            if (archivos.isNotEmpty()) {
+                archivos
+            } else {
+                Regex("""["']([^"']+)["']""").findAll(cuerpo).map { it.groupValues[1] }.toList()
+            }
+        }.filter { it.startsWith("http") }.distinct()
+    }
+
     // ---------------- utilidades ----------------
 
     private suspend fun descargar(url: String, referer: String): String = runCatching {
@@ -192,6 +301,9 @@ class HostExtractors(
     }.getOrDefault("")
 
     companion object {
+        private const val ALFANUMERO =
+            "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
+
         private const val UA_ESCRITORIO =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
     }

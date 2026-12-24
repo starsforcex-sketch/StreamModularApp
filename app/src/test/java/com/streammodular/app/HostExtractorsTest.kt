@@ -71,4 +71,43 @@ class HostExtractorsTest {
             }
         }.joinToString("")
     }
+
+    @Test
+    fun `mixdrop saca la url directa del wurl`() {
+        val html = """<script>var jugg = document.getElementById('vplayer');wurl="//mx.example/abc/media.mp4";</script>"""
+        assertEquals("https://mx.example/abc/media.mp4", extractores.fuenteMixdrop(html))
+    }
+
+    @Test
+    fun `uqload saca las fuentes del player`() {
+        val html = """<script>jw.setup({ sources: [{file: "https://u.example/v1.mp4"},{file:"https://u.example/v2.mp4"}] });</script>"""
+        assertEquals(
+            listOf("https://u.example/v1.mp4", "https://u.example/v2.mp4"),
+            extractores.fuentesUqload(html)
+        )
+    }
+
+    @Test
+    fun `okru lee las calidades de data-options`() {
+        val html = """<div id="main" data-options="{&quot;flashvars&quot;:{&quot;metadata&quot;:&quot;{\&quot;videos\&quot;:[{\&quot;url\&quot;:\&quot;https://ok.example/v.mp4\&quot;,\&quot;name\&quot;:\&quot;hd\&quot;}]}&quot;}}"></div>"""
+
+        val fuentes = extractores.fuentesOkru(html)
+
+        assertEquals(1, fuentes.size)
+        assertEquals("720p", fuentes.first().first)
+        assertEquals("https://ok.example/v.mp4", fuentes.first().second)
+    }
+
+    @Test
+    fun `doodstream obtiene el endpoint pass_md5 y el token`() {
+        val html = """
+            <script>
+              var url = '/pass_md5/abcd/efgh';
+              function makePlay() { return '?token=TOKEN123&expiry='; }
+            </script>
+        """.trimIndent()
+
+        assertEquals("/pass_md5/abcd/efgh", extractores.endpointDoodstream(html))
+        assertEquals("?token=TOKEN123&expiry=", extractores.tokenDoodstream(html))
+    }
 }
