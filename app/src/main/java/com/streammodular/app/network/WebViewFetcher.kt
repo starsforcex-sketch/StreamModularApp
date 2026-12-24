@@ -213,7 +213,7 @@ class WebViewFetcher(context: Context) {
                 "Chrome/131.0.0.0 Safari/537.36"
 
         /** Toca el primer botón de servidor para que el sitio dibuje su reproductor. */
-        private const val JS_TOCAR_SERVIDOR = """
+        private val JS_TOCAR_SERVIDOR = """
             (function(){
               try{
                 var candidatos = ['li[data-server]','[data-code]','[data-src]','.servers li',
