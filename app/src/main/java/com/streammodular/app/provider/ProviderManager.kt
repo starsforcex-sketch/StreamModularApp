@@ -9,6 +9,7 @@ import com.streammodular.app.model.UrlModuleConfig
 import com.streammodular.app.model.VideoServer
 import com.streammodular.app.extractor.HostExtractors
 import com.streammodular.app.extractor.MoonGetterBridge
+import com.streammodular.app.network.WebViewFetcher
 import com.streammodular.app.scanner.UrlScanner
 import com.streammodular.app.script.ScriptMapping
 import com.streammodular.app.script.ScriptSandbox
@@ -34,8 +35,12 @@ class ProviderManager(
     /** Motor que ejecuta los scripts del usuario (script de página y resolvers). */
     val scriptSandbox: ScriptSandbox by lazy { ScriptSandbox(appContext) }
 
-    /** Motor de planillas JSON. */
-    val specEngine: SpecEngine by lazy { SpecEngine() }
+    /** Motor de planillas JSON (con renderizado por WebView para sitios que usan JavaScript). */
+    val specEngine: SpecEngine by lazy {
+        SpecEngine().also { motor ->
+            motor.renderizadorJs = { url -> WebViewFetcher(appContext).html(url) }
+        }
+    }
 
     /** Extractores propios por hosting (Voe, Streamtape, Filemoon, Streamwish…). */
     private val hostExtractors = HostExtractors()

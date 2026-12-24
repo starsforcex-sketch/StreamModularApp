@@ -30,6 +30,27 @@ class SpecEngineTest {
     """.trimIndent()
 
     @Test
+    fun `limpia los adornos seo del titulo`() {
+        assertEquals(
+            "Dragon Ball Super: Beerus",
+            engine.limpiarTitulo("Ver Anime Dragon Ball Super: Beerus Online Gratis")
+        )
+        assertEquals(
+            "Solo Leveling",
+            engine.limpiarTitulo("Solo Leveling ✔ AnimeFLV")
+        )
+    }
+
+    @Test
+    fun `limpia el relleno seo de la sinopsis`() {
+        val sucia = "ver online Dragon Ball Super: Beerus en HD, Dragon Ball Super: Beerus ver " +
+            "episodios, ver lista de capitulos Dragon Ball Super: Beerus online en AnimeFLV.one " +
+            "Dragon ball super: beerus es una version mejorada de los primeros arcos."
+        val limpia = engine.limpiarSinopsis(sucia)
+        assertTrue(limpia.startsWith("Dragon ball super: beerus es una version mejorada"))
+    }
+
+    @Test
     fun `servidores desde data-server y data-code`() {
         val spec = SpecModule.parse(planillaAnime)!!
         val html = """

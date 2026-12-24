@@ -33,6 +33,18 @@ class SpecEngine(
 
     // ---------------------------------------------------------------- red
 
+    /**
+     * Renderizador opcional con JavaScript (WebView oculta). La app lo conecta al arrancar;
+     * en los tests queda en null y todo sigue funcionando con el HTML plano.
+     */
+    var renderizadorJs: (suspend (String) -> String?)? = null
+
+    /** HTML con el JavaScript de la página ya ejecutado, o "" si no se pudo. */
+    suspend fun fetchRenderizado(url: String): String {
+        val hook = renderizadorJs ?: return ""
+        return runCatching { hook(url) ?: "" }.getOrDefault("")
+    }
+
     suspend fun fetch(url: String, headers: Map<String, String> = emptyMap()): String =
         fetchReport(url, headers).body
 
@@ -60,7 +72,14 @@ class SpecEngine(
             if (path.isBlank()) return ""
             cache[path]?.let { return it }
             val url = spec.absolute(path)
-            val body = fetch(url, mapOf("Referer" to spec.baseUrl))
+            var body = fetch(url, mapOf("Referer" to spec.baseUrl))
+            // Los sitios que dibujan el catálogo con JavaScript sólo tienen sentido renderizados.
+            if (parseCatalog(spec, url, body, MediaType.SERIES).isEmpty()) {
+                val renderizado = fetchRenderizado(url)
+                if (renderizado.isNotBlank() && parseCatalog(spec, url, renderizado, MediaType.SERIES).isNotEmpty()) {
+                    body = renderizado
+                }
+            }
             cache[path] = body
             return body
         }
@@ -110,18 +129,22 @@ class SpecEngine(
         val route = spec.buscador.ruta
         if (route.isBlank() || query.isBlank()) return emptyList()
         val url = spec.absolute(route.replace("{q}", java.net.URLEncoder.encode(query, "UTF-8")))
-        val html = fetch(url, mapOf("Referer" to spec.baseUrl))
+        var html = fetch(url, mapOf("Referer" to spec.baseUrl))
         if (html.isBlank()) return emptyList()
-        val cardSelector = spec.buscador.tarjeta.ifBlank { spec.inicio.tarjeta }
+        val cardSelector = spec.buscador.tarjeta.ifBlank { spec.inicio.tarjeta}
+        if (parseCatalog(spec, url, html, MediaType.MOVIE, cardSelector).isEmpty()) {
+            val renderizado = fetchRenderizado(url)
+            if (renderizado.isNotBlank()) html = renderizado
+        }
         return parseCatalog(spec, url, html, MediaType.MOVIE, cardSelector)
     }
 
     suspend fun loadDetails(spec: SpecModule, pageUrl: String): MediaItem {
         val report = fetchReport(pageUrl, mapOf("Referer" to spec.baseUrl))
-        val html = report.body
+        var html = report.body
         val fallas = mutableListOf<String>()
 
-        val fromHtml = runCatching { parseDetails(spec, pageUrl, html) }.getOrElse { t ->
+        var fromHtml = runCatching { parseDetails(spec, pageUrl, html) }.getOrElse { t ->
             fallas += "ficha parcial (${t::class.simpleName})"
             MediaItem(
                 id = pageUrl.hashCode().toString(),
@@ -130,7 +153,7 @@ class SpecEngine(
                 providerId = ""
             )
         }
-        val episodes = runCatching {
+        var episodes = runCatching {
             (when (spec.capitulos.tipoNormalizado) {
                 "endpoint" -> loadEpisodesFromEndpoint(spec, pageUrl)
                 else -> fromHtml.episodes
@@ -151,6 +174,22 @@ class SpecEngine(
             fallas += "servidores (${t::class.simpleName})"
             fromHtml.servers
         }
+        // Página dibujada con JavaScript (AnimeFLV y clones): se renderiza y se vuelve a leer.
+        if (servers.isEmpty() && episodes.isEmpty()) {
+            val renderizado = fetchRenderizado(pageUrl)
+            if (renderizado.isNotBlank() && renderizado.length > html.length / 2) {
+                html = renderizado
+                fromHtml = runCatching { parseDetails(spec, pageUrl, renderizado) }
+                    .getOrElse { fromHtml }
+                episodes = fromHtml.episodes.ifEmpty {
+                    runCatching { probeEpisodeTemplate(spec, pageUrl, renderizado) }.getOrDefault(emptyList())
+                }
+                servers = fromHtml.servers
+                if (episodes.isNotEmpty() || servers.isNotEmpty()) {
+                    fallas += "página renderizada con JavaScript"
+                }
+            }
+        }
         if (servers.isEmpty() && episodes.isEmpty()) {
             // Películas: la ficha solo tiene un botón "Ver"; los servidores están en esa página.
             val watchUrl = findWatchUrl(pageUrl, html)
@@ -170,6 +209,62 @@ class SpecEngine(
         return merged.copy(
             diagnostic = if (fallas.isEmpty()) detalle else "${fallas.joinToString(", ")} · $detalle"
         )
+    }
+
+    /** Quita los adornos SEO de los títulos: "Ver Anime X Online Gratis" → "X". */
+    fun limpiarTitulo(texto: String): String {
+        var limpio = texto.trim()
+        if (limpio.isBlank()) return limpio
+        limpio = limpio.replace(Regex("""(?i)\s*[|✔]\s*animeflv.*$"""), "")
+        val prefijos = listOf(
+            "Ver Anime ", "Ver Película ", "Ver Pelicula ", "Ver Serie ", "Ver ", "Anime ",
+            "Película ", "Pelicula ", "Serie "
+        )
+        var cambiado = true
+        while (cambiado) {
+            cambiado = false
+            for (prefijo in prefijos) {
+                if (limpio.startsWith(prefijo, ignoreCase = true) && limpio.length > prefijo.length + 2) {
+                    limpio = limpio.substring(prefijo.length)
+                    cambiado = true
+                }
+            }
+        }
+        val sufijos = listOf(
+            " Online Gratis", " Online HD", " Online", " gratis", " Sub Español", " sub español",
+            " Español Latino", " en HD", " HD"
+        )
+        cambiado = true
+        while (cambiado) {
+            cambiado = false
+            for (sufijo in sufijos) {
+                if (limpio.endsWith(sufijo, ignoreCase = true) && limpio.length > sufijo.length + 2) {
+                    limpio = limpio.dropLast(sufijo.length)
+                    cambiado = true
+                }
+            }
+        }
+        return limpio.trim().trimEnd(':', '-', '|', '·')
+    }
+
+    /** Quita el relleno SEO de la sinopsis ("ver online X en HD, ver lista de capitulos…"). */
+    fun limpiarSinopsis(texto: String): String {
+        var limpio = texto.trim()
+        if (limpio.length < 40) return limpio
+        val ruido = listOf("ver online", "ver episodios", "lista de capitulos", "lista de capítulos", "online en")
+        val tieneRuido = ruido.count { limpio.lowercase().contains(it) } >= 2
+        if (!tieneRuido) return limpio
+        // Corta justo después de "online en <dominio>." y deja la sinopsis real.
+        val corte = Regex("""(?i)online\s+en\s+[a-z0-9.\-]+\s*[.:]?\s*""").find(limpio)
+        if (corte != null) {
+            val resto = limpio.substring(corte.range.last + 1).trim()
+            if (resto.length >= 40) limpio = resto
+        }
+        if (limpio.lowercase().startsWith("ver online")) {
+            val punto = limpio.indexOf(". ")
+            if (punto in 1 until limpio.length - 40) limpio = limpio.substring(punto + 2)
+        }
+        return limpio.trim()
     }
 
     /** Resumen técnico de la lectura, para saber por qué una ficha sale vacía. */
@@ -206,9 +301,20 @@ class SpecEngine(
 
     suspend fun loadServers(spec: SpecModule, pageUrl: String): List<VideoServer> {
         val html = fetch(pageUrl, mapOf("Referer" to spec.baseUrl))
-        val raw = when (spec.servidores.tipoNormalizado) {
+        var raw = when (spec.servidores.tipoNormalizado) {
             "endpoint" -> loadServersFromEndpoint(spec, pageUrl)
             else -> parseServers(spec, pageUrl, html)
+        }
+        // Si sólo quedó el respaldo "reproductor del sitio", la lista real viene por JavaScript.
+        val soloRespaldo = raw.isEmpty() || (raw.size == 1 && raw.first().url == pageUrl)
+        if (soloRespaldo) {
+            val renderizado = fetchRenderizado(pageUrl)
+            if (renderizado.isNotBlank()) {
+                val otro = parseServers(spec, pageUrl, renderizado)
+                if (otro.isNotEmpty() && !(otro.size == 1 && otro.first().url == pageUrl)) {
+                    raw = otro
+                }
+            }
         }
         return resolveServers(spec, raw)
     }
@@ -294,7 +400,7 @@ class SpecEngine(
 
             items += MediaItem(
                 id = href.hashCode().toString(),
-                title = title,
+                title = limpiarTitulo(title),
                 url = href,
                 posterUrl = poster,
                 type = refineType(forcedType, href),
@@ -340,10 +446,10 @@ class SpecEngine(
 
         return MediaItem(
             id = pageUrl.hashCode().toString(),
-            title = title,
+            title = limpiarTitulo(title),
             url = pageUrl,
             posterUrl = poster,
-            description = synopsis,
+            description = synopsis?.let { limpiarSinopsis(it) },
             type = if (episodes.isNotEmpty() || declaredTotal != null) MediaType.SERIES else MediaType.MOVIE,
             genre = genres,
             providerId = spec.nombre,
