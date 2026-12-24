@@ -468,12 +468,48 @@ class SpecEngine(
     fun parseEpisodes(spec: SpecModule, pageUrl: String, html: String): List<Episode> {
         if (html.isBlank()) return emptyList()
         val planned = parseEpisodesPlanned(spec, pageUrl, html)
-        if (planned.isNotEmpty()) return planned
+        if (planned.isNotEmpty()) return normalizarEpisodios(planned, spec)
         // Si la planilla no acertó (selectores vacíos o variables distintas), se deduce de la página.
         val auto = autoEpisodes(pageUrl, html)
-        if (auto.isNotEmpty()) return auto
+        if (auto.isNotEmpty()) return normalizarEpisodios(auto, spec)
         // Último recurso: capítulos publicados en los datos embebidos de la página.
-        return episodesFromHints(pageUrl, jsonHints(Jsoup.parse(html, pageUrl)))
+        return normalizarEpisodios(
+            episodesFromHints(pageUrl, jsonHints(Jsoup.parse(html, pageUrl))),
+            spec
+        )
+    }
+
+    /**
+     * Deja la lista de capítulos coherente: sin temporadas inventadas, sin repetidos,
+     * sólo enlaces que realmente son capítulos y con títulos cortos ("Episodio 5").
+     */
+    private fun normalizarEpisodios(lista: List<Episode>, spec: SpecModule): List<Episode> {
+        if (lista.isEmpty()) return lista
+        val conRutaDeCapitulo = lista.filter { EPISODE_PATH_REGEX.containsMatchIn(it.url) }
+        val base = conRutaDeCapitulo.ifEmpty { lista }
+        val sinTemporadas = !spec.temporadas.activa
+        return base
+            .map { episodio ->
+                val numero = episodio.episodeNumber
+                episodio.copy(
+                    seasonNumber = if (sinTemporadas) 1 else episodio.seasonNumber,
+                    title = tituloDeEpisodio(episodio.title, numero)
+                )
+            }
+            .distinctBy { it.seasonNumber to it.episodeNumber }
+            .sortedWith(compareBy({ it.seasonNumber }, { it.episodeNumber }))
+    }
+
+    /** "Dragon Ball Super: BeerusEpisodio 11" → "Episodio 11". */
+    private fun tituloDeEpisodio(titulo: String, numero: Int): String {
+        val texto = titulo.trim()
+        if (texto.isEmpty()) return "Episodio $numero"
+        val etiqueta = Regex(
+            """(?i)(?:episodio|cap[ií]tulo|episode|cap)\s*\.?\s*0*""" + numero + """\b"""
+        ).find(texto)
+        if (etiqueta != null) return "Episodio $numero"
+        if (texto.length > 60) return "Episodio $numero"
+        return texto
     }
 
     private fun parseEpisodesPlanned(spec: SpecModule, pageUrl: String, html: String): List<Episode> {
@@ -1010,6 +1046,21 @@ class SpecEngine(
                     embedDesdeCodigo(nombre, codigo)?.let { add(it, nombre) }
                 }
         }
+        // JavaScript con pares {server: "filemoon", code: "abc"} (el nombre de la variable cambia).
+        runCatching {
+            SERVICIO_CODIGO_REGEX.findAll(html).take(40).forEach { match ->
+                val servidor = match.groupValues[1]
+                val codigo = match.groupValues[2]
+                embedDesdeCodigo(servidor, codigo)?.let { add(it, servidor) }
+            }
+        }
+        runCatching {
+            CODIGO_SERVICIO_REGEX.findAll(html).take(40).forEach { match ->
+                val codigo = match.groupValues[1]
+                val servidor = match.groupValues[2]
+                embedDesdeCodigo(servidor, codigo)?.let { add(it, servidor) }
+            }
+        }
         runCatching {
             RAW_URL_REGEX.findAll(html).take(600).forEach { match -> add(match.value) }
         }
@@ -1397,6 +1448,18 @@ class SpecEngine(
             "player4u", "embed4me", "/embed", "/player", "/e/", "player.php", "video.php"
         )
         val RAW_URL_REGEX = Regex("""https?://[^\s"'<>()\\]+""")
+
+        /** {server: "filemoon", code: "abc"} en cualquier variable o JSON embebido. */
+        val SERVICIO_CODIGO_REGEX = Regex(
+            """(?i)[\"']?(?:server|servidor|host|name|nombre)[\"']?\s*[:=]\s*[\"']([a-z0-9._ -]{2,24})[\"']""" +
+                """[^{}]{0,200}?[\"']?(?:code|codigo|código|file_id|fileid|hash|embed_id|embedid|key)[\"']?\s*[:=]\s*[\"']([a-zA-Z0-9_-]{2,120})[\"']"""
+        )
+
+        /** Mismo par, pero con el código primero: {code: "abc", server: "voe"}. */
+        val CODIGO_SERVICIO_REGEX = Regex(
+            """(?i)[\"']?(?:code|codigo|código|file_id|fileid|hash|embed_id|embedid|key)[\"']?\s*[:=]\s*[\"']([a-zA-Z0-9_-]{2,120})[\"']""" +
+                """[^{}]{0,200}?[\"']?(?:server|servidor|host|name|nombre)[\"']?\s*[:=]\s*[\"']([a-z0-9._ -]{2,24})[\"']"""
+        )
         val EPISODE_COUNT_REGEX = Regex("""(?i)(\d{1,4})\s*(?:episodios|cap[ií]tulos|episodes)\b""")
         val EPISODE_NUMBER_REGEX = Regex("""(?i)(?:episodio|cap[ií]tulo|episode|ep|cap)\s*\.?\s*(\d{1,4})\b""")
         val EPISODE_HREF_NUMBER_REGEX = Regex("""(?i)(?:episodio|capitulo|cap[ií]tulo|episode|ep|cap)[-_=/ ]?0*(\d{1,4})(?:\D|$)""")

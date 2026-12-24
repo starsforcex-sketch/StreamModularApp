@@ -51,6 +51,39 @@ class SpecEngineTest {
     }
 
     @Test
+    fun `normaliza capitulos sin temporadas inventadas`() {
+        val spec = SpecModule.parse(planillaAnime)!!
+        val html = """
+            <div class="ListCaps">
+              <a href="/ver/dragon-ball-super-beerus-11">Dragon Ball Super: BeerusEpisodio 11</a>
+              <a href="/ver/dragon-ball-super-beerus-1">Dragon Ball Super: BeerusEpisodio 1</a>
+              <a href="/anime/otro-anime">Otro anime 13 episodios</a>
+            </div>
+        """.trimIndent()
+        val caps = engine.parseEpisodes(spec, "https://sitio.com/anime/dragon-ball-super-beerus", html)
+        assertEquals(2, caps.size)
+        assertEquals(listOf(1, 11), caps.map { it.episodeNumber })
+        assertTrue(caps.all { it.seasonNumber == 1 })
+        assertEquals("Episodio 1", caps.first().title)
+    }
+
+    @Test
+    fun `encuentra servidores con cualquier nombre de variable`() {
+        val spec = SpecModule.parse(planillaAnime)!!
+        val html = """<script>var servers = [{"server": "filemoon", "code": "abc9"}];</script>"""
+        val servidores = engine.parseServers(spec, "https://sitio.com/ver/x-1", html)
+        assertTrue(servidores.any { it.url == "https://filemoon.sx/e/abc9" })
+    }
+
+    @Test
+    fun `encuentra el par con el codigo primero`() {
+        val spec = SpecModule.parse(planillaAnime)!!
+        val html = """<script>{"code":"q7","server":"voe"}</script>"""
+        val servidores = engine.parseServers(spec, "https://sitio.com/ver/x-1", html)
+        assertTrue(servidores.any { it.url == "https://voe.sx/e/q7" })
+    }
+
+    @Test
     fun `servidores desde data-server y data-code`() {
         val spec = SpecModule.parse(planillaAnime)!!
         val html = """
