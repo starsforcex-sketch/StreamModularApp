@@ -13,6 +13,8 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      BUILD_LOG: ${{ runner.temp }}/build.log
     steps:
       - name: Descargar el proyecto
         uses: actions/checkout@v4
@@ -34,14 +36,14 @@ jobs:
         with:
           gradle-version: "8.7"
 
-      - name: Pruebas unitarias
-        continue-on-error: true
-        run: gradle :app:testDebugUnitTest --stacktrace
-
-      - name: Compilar APK de prueba
-        run: gradle :app:assembleDebug --stacktrace
+      - name: Compilar y probar
+        run: |
+          set -o pipefail
+          gradle :app:testDebugUnitTest --console=plain --stacktrace 2>&1 | tee "$BUILD_LOG"
+          gradle :app:assembleDebug --console=plain --stacktrace 2>&1 | tee -a "$BUILD_LOG"
 
       - name: Subir el APK como artefacto
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: streammodular-apk
@@ -49,6 +51,7 @@ jobs:
           if-no-files-found: error
 
       - name: Publicar el APK en la carpeta apk del repositorio
+        if: success()
         run: |
           mkdir -p apk
           cp app/build/outputs/apk/debug/*.apk apk/streammodular-prueba.apk
@@ -56,4 +59,24 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add apk/streammodular-prueba.apk
           git diff --cached --quiet || git commit -m "APK de prueba compilado [skip ci]"
+          git push
+
+      - name: Publicar log de build (para depurar sin acceso a la UI)
+        if: always()
+        run: |
+          mkdir -p apk
+          {
+            echo "### Errores de compilación"
+            grep -E "^e: |^error:" "$BUILD_LOG" | head -n 300 || true
+            echo
+            echo "### Resumen de Gradle"
+            grep -E "^(> Task .*FAILED|FAILURE:|What went wrong|\\* What went wrong|BUILD )" -A 10 "$BUILD_LOG" | head -n 120 || true
+            echo
+            echo "### Últimas líneas"
+            tail -n 80 "$BUILD_LOG"
+          } > apk/ultimo-build.log
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add apk/ultimo-build.log
+          git diff --cached --quiet || git commit -m "log de build [skip ci]"
           git push
