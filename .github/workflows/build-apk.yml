@@ -72,6 +72,10 @@ jobs:
             echo "### Resumen de Gradle"
             grep -E "^(> Task .*FAILED|FAILURE:|What went wrong|\\* What went wrong|BUILD )" -A 10 "$BUILD_LOG" | head -n 120 || true
             echo
+            echo "### Pruebas fallidas"
+            grep -h -A 5 "<failure" app/build/test-results/testDebugUnitTest/*.xml 2>/dev/null | head -n 150 || true
+            grep -h -o 'testcase name="[^"]*"' app/build/test-results/testDebugUnitTest/*.xml 2>/dev/null | head -n 60 || true
+            echo
             echo "### Últimas líneas"
             tail -n 80 "$BUILD_LOG"
           } > apk/ultimo-build.log
