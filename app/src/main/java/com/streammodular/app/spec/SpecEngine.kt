@@ -296,9 +296,11 @@ class SpecEngine(
 
         val episodes = parseEpisodes(spec, pageUrl, html)
         val servers = parseServers(spec, pageUrl, html)
-        val declaredTotal = episodes.size.takeIf { it > 0 }
-            ?: countFromText(doc)
-            ?: hints.totals.maxOrNull()
+        val declaredTotal = maxOf(
+            episodes.size,
+            countFromText(doc) ?: 0,
+            hints.totals.maxOrNull() ?: 0
+        ).takeIf { it > 0 }
 
         return MediaItem(
             id = pageUrl.hashCode().toString(),
