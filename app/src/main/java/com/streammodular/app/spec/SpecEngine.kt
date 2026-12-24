@@ -119,17 +119,37 @@ class SpecEngine(
     suspend fun loadDetails(spec: SpecModule, pageUrl: String): MediaItem {
         val report = fetchReport(pageUrl, mapOf("Referer" to spec.baseUrl))
         val html = report.body
-        val fromHtml = parseDetails(spec, pageUrl, html)
-        val episodes = (when (spec.capitulos.tipoNormalizado) {
-            "endpoint" -> loadEpisodesFromEndpoint(spec, pageUrl)
-            else -> fromHtml.episodes
-        }).ifEmpty {
-            // Sin urlPatron no se pueden armar los enlaces (/ver/…): se prueban patrones típicos.
-            probeEpisodeTemplate(spec, pageUrl, html)
+        val fallas = mutableListOf<String>()
+
+        val fromHtml = runCatching { parseDetails(spec, pageUrl, html) }.getOrElse { t ->
+            fallas += "ficha parcial (${t::class.simpleName})"
+            MediaItem(
+                id = pageUrl.hashCode().toString(),
+                title = pageUrl.substringAfterLast('/').replace('-', ' ').replaceFirstChar { it.uppercase() },
+                url = pageUrl,
+                providerId = ""
+            )
         }
-        var servers = when (spec.servidores.tipoNormalizado) {
-            "endpoint" -> loadServersFromEndpoint(spec, pageUrl)
-            else -> fromHtml.servers
+        val episodes = runCatching {
+            (when (spec.capitulos.tipoNormalizado) {
+                "endpoint" -> loadEpisodesFromEndpoint(spec, pageUrl)
+                else -> fromHtml.episodes
+            }).ifEmpty {
+                // Sin urlPatron no se pueden armar los enlaces (/ver/…): se prueban patrones típicos.
+                probeEpisodeTemplate(spec, pageUrl, html)
+            }
+        }.getOrElse { t ->
+            fallas += "capítulos (${t::class.simpleName})"
+            fromHtml.episodes
+        }
+        var servers = runCatching {
+            when (spec.servidores.tipoNormalizado) {
+                "endpoint" -> loadServersFromEndpoint(spec, pageUrl)
+                else -> fromHtml.servers
+            }
+        }.getOrElse { t ->
+            fallas += "servidores (${t::class.simpleName})"
+            fromHtml.servers
         }
         if (servers.isEmpty() && episodes.isEmpty()) {
             // Películas: la ficha solo tiene un botón "Ver"; los servidores están en esa página.
@@ -146,7 +166,10 @@ class SpecEngine(
             servers = servers.ifEmpty { fromHtml.servers },
             totalEpisodes = maxOf(episodes.size, fromHtml.totalEpisodes ?: 0).takeIf { it > 0 }
         )
-        return merged.copy(diagnostic = diagnosticOf(report, merged))
+        val detalle = diagnosticOf(report, merged)
+        return merged.copy(
+            diagnostic = if (fallas.isEmpty()) detalle else "${fallas.joinToString(", ")} · $detalle"
+        )
     }
 
     /** Resumen técnico de la lectura, para saber por qué una ficha sale vacía. */
@@ -1115,9 +1138,31 @@ class SpecEngine(
             }
         }
 
-        return out.toString()
-            .replace(Regex(""",\s*]"""), "]")
-            .replace(Regex(""",\s*}"""), "}")
+        return sinComasFinales(out.toString())
+    }
+
+    /**
+     * Quita las comas que quedan antes de `]` o `}` (JSON tolerante) sin usar regex:
+     * en Android una llave `}` suelta en un patrón lanza PatternSyntaxException y esa
+     * excepción tumbaba la ficha completa (sinopsis, capítulos y servidores).
+     */
+    private fun sinComasFinales(texto: String): String {
+        val salida = StringBuilder(texto.length)
+        var i = 0
+        while (i < texto.length) {
+            val ch = texto[i]
+            if (ch == ',') {
+                var j = i + 1
+                while (j < texto.length && texto[j].isWhitespace()) j++
+                if (j < texto.length && (texto[j] == ']' || texto[j] == '}')) {
+                    i = j
+                    continue
+                }
+            }
+            salida.append(ch)
+            i++
+        }
+        return salida.toString()
     }
 
     private fun JsonObject.stringOf(vararg keys: String): String? {

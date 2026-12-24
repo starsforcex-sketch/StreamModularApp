@@ -535,4 +535,44 @@ class SpecEngineTest {
         assertTrue(media.episodes.isEmpty())
         assertEquals(4, media.totalEpisodes)
     }
+
+    @Test
+    fun `el array js con objetos comas finales y llaves se limpia sin regex`() {
+        val html = """
+            <script>
+              var videos = [
+                {"nombre": "Mega", "url": "https://mega.nz/embed/abc"},
+                {"nombre": "Voe", "url": "https://voe.sx/e/xyz"},
+              ]
+            </script>
+        """.trimIndent()
+
+        val array = engine.extractJsArray(html, "var videos =")
+
+        assertNotNull(array)
+        assertEquals(2, array!!.size)
+    }
+
+    @Test
+    fun `los patrones estaticos del motor compilan`() {
+        val html = """
+            <script>
+              var anime_info = ["1","serie","Serie","2026-01-01"];
+              var episodes = [2,1,];
+              var videos = [["Mega","https://mega.nz/embed/1",0,0],];
+            </script>
+            <p class="sinopsis">Sinopsis de prueba suficientemente larga para el motor de planillas.</p>
+        """.trimIndent()
+
+        // Si algún patrón usara una llave suelta '}' el motor lanza PatternSyntaxException
+        // en Android (ICU) aunque la JVM de los tests lo acepte: aquí se ejercitan todos.
+        val spec = planillaTio()
+        val url = "https://tioanime.com/anime/serie"
+        val detalle = engine.parseDetails(spec, url, html)
+
+        assertNotNull(detalle.description)
+        assertEquals(2, detalle.totalEpisodes)
+        assertEquals(2, engine.parseEpisodes(spec, url, html).size)
+        assertEquals(1, engine.parseServers(spec, url, html).size)
+    }
 }
