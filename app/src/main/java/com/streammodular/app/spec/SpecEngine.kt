@@ -169,6 +169,14 @@ class SpecEngine(
         partes += "${media.episodes.size} capítulos"
         partes += "${media.servers.size} servidores"
         if (media.description == null) partes += "sin sinopsis"
+        if (media.description == null && media.episodes.isEmpty() && media.servers.isEmpty()) {
+            // Nada se pudo leer: se muestra qué llegó realmente para diagnosticar bloqueos.
+            val muestra = report.body
+                .replace(Regex("\\s+"), " ")
+                .trim()
+                .take(120)
+            partes += if (muestra.isBlank()) "respuesta vacía" else "inicio: «$muestra»"
+        }
         partes += report.url.removePrefix("https://").removePrefix("http://").take(60)
         return partes.joinToString(" · ")
     }

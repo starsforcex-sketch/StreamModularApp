@@ -161,6 +161,7 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
         )
 
         if (created.moduleType == ModuleType.SPEC) {
+            providerManager.activateOnlyModule(created.id)
             val parsed = SpecModule.parse(specJson)
             val resolvers = parsed?.resolvers?.size ?: 0
             _uiState.update {
@@ -466,12 +467,15 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
         val spec = SpecModule.parse(rawJson) ?: return
-        providerManager.addModule(
+        val creado = providerManager.addModule(
             name = spec.nombre,
             baseUrl = spec.baseUrl,
             moduleType = ModuleType.SPEC,
             specJson = rawJson
         )
+        // Los catálogos de todos los módulos activos se suman en Inicio: si quedaba un
+        // módulo viejo del mismo sitio, sus tarjetas abrían fichas que no se podían leer.
+        providerManager.activateOnlyModule(creado.id)
         _uiState.update {
             it.copy(
                 modules = providerManager.getAllModules(),
