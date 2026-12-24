@@ -902,8 +902,8 @@ fun ModulesScreen(
     if (showResolverDialog) {
         AddResolverDialog(
             onDismiss = { showResolverDialog = false },
-            onConfirm = { name, hosts, script ->
-                onAddResolver(rawJson)
+            onConfirm = { json ->
+                onAddResolver(json)
                 showResolverDialog = false
             }
         )
