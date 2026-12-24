@@ -1,19 +1,19 @@
 ### Errores de compilación
 
 ### Resumen de Gradle
-BUILD SUCCESSFUL in 2m 19s
+BUILD SUCCESSFUL in 1m 51s
 22 actionable tasks: 22 executed
 > Task :app:checkKotlinGradlePluginConfigurationErrors SKIPPED
 > Task :app:preBuild UP-TO-DATE
 > Task :app:preReleaseBuild UP-TO-DATE
-> Task :app:checkReleaseAarMetadata
 > Task :app:generateReleaseResValues
+> Task :app:checkReleaseAarMetadata
 > Task :app:mapReleaseSourceSetPaths
 > Task :app:generateReleaseResources
 > Task :app:packageReleaseResources
 > Task :app:createReleaseCompatibleScreenManifests
 --
-BUILD SUCCESSFUL in 2m 33s
+BUILD SUCCESSFUL in 2m 39s
 50 actionable tasks: 50 executed
 APK final (release, R8)
 
@@ -73,15 +73,15 @@ testcase name="parseHtmlResponse extracts homepage movies and series sections pl
 > Task :app:compileDebugUnitTestJavaWithJavac NO-SOURCE
 > Task :app:processDebugUnitTestJavaRes
 > Task :app:testDebugUnitTest
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1798089732337.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1798090296953.json
 
-BUILD SUCCESSFUL in 2m 19s
+BUILD SUCCESSFUL in 1m 51s
 22 actionable tasks: 22 executed
 > Task :app:checkKotlinGradlePluginConfigurationErrors SKIPPED
 > Task :app:preBuild UP-TO-DATE
 > Task :app:preReleaseBuild UP-TO-DATE
-> Task :app:checkReleaseAarMetadata
 > Task :app:generateReleaseResValues
+> Task :app:checkReleaseAarMetadata
 > Task :app:mapReleaseSourceSetPaths
 > Task :app:generateReleaseResources
 > Task :app:packageReleaseResources
@@ -89,11 +89,11 @@ BUILD SUCCESSFUL in 2m 19s
 > Task :app:extractDeepLinksRelease
 > Task :app:processReleaseMainManifest
 > Task :app:processReleaseManifest
-> Task :app:parseReleaseLocalResources
 > Task :app:buildKotlinToolingMetadata
-> Task :app:extractProguardFiles
 > Task :app:javaPreCompileRelease
+> Task :app:extractProguardFiles
 > Task :app:mergeReleaseJniLibFolders
+> Task :app:parseReleaseLocalResources
 > Task :app:processReleaseManifestForPackage
 > Task :app:mergeReleaseNativeLibs
 > Task :app:mergeReleaseResources
@@ -123,8 +123,8 @@ Unable to strip the following libraries, packaging them as they are: libandroidx
 
 > Task :app:compileReleaseKotlin
 w: file:///home/runner/work/StreamModularApp/StreamModularApp/app/src/main/java/com/streammodular/app/ui/PlayerScreen.kt:113:51 'static field FLAG_FULLSCREEN: Int' is deprecated. Deprecated in Java.
-w: file:///home/runner/work/StreamModularApp/StreamModularApp/app/src/main/java/com/streammodular/app/ui/PlayerScreen.kt:162:61 'static field FLAG_FULLSCREEN: Int' is deprecated. Deprecated in Java.
-w: file:///home/runner/work/StreamModularApp/StreamModularApp/app/src/main/java/com/streammodular/app/ui/PlayerScreen.kt:211:61 'val Icons.Filled.OpenInNew: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.OpenInNew.
+w: file:///home/runner/work/StreamModularApp/StreamModularApp/app/src/main/java/com/streammodular/app/ui/PlayerScreen.kt:168:61 'static field FLAG_FULLSCREEN: Int' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/StreamModularApp/StreamModularApp/app/src/main/java/com/streammodular/app/ui/PlayerScreen.kt:217:61 'val Icons.Filled.OpenInNew: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.OpenInNew.
 w: file:///home/runner/work/StreamModularApp/StreamModularApp/app/src/main/java/com/streammodular/app/ui/PlayerScreen.kt:625:18 'var databaseEnabled: Boolean' is deprecated. Deprecated in Java.
 w: file:///home/runner/work/StreamModularApp/StreamModularApp/app/src/main/java/com/streammodular/app/ui/PlayerScreen.kt:895:49 'val Icons.Filled.OpenInNew: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.OpenInNew.
 
@@ -145,8 +145,8 @@ w: file:///home/runner/work/StreamModularApp/StreamModularApp/app/src/main/java/
 > Task :app:packageRelease
 > Task :app:createReleaseApkListingFileRedirect
 > Task :app:assembleRelease
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1798089867803.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1798090402884.json
 
-BUILD SUCCESSFUL in 2m 33s
+BUILD SUCCESSFUL in 2m 39s
 50 actionable tasks: 50 executed
 APK final (release, R8)
