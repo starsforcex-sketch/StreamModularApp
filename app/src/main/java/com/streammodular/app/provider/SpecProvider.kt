@@ -35,7 +35,10 @@ class SpecProvider(
                 (SpecModule.validate(config.specJson) ?: "revisá la planilla en Configuración")
         )
         return try {
-            val media = engine.loadDetails(current, url)
+            // Tope de 40 s: la ficha siempre termina, aunque el sitio no responda.
+            val media = kotlinx.coroutines.withTimeoutOrNull(40_000L) {
+                engine.loadDetails(current, url)
+            } ?: fallback(url, "el sitio no respondió a tiempo (40 s)")
             val servidores = runCatching { engine.resolveServers(current, media.servers) }
                 .getOrDefault(media.servers)
             media.copy(providerId = config.id, servers = servidores)

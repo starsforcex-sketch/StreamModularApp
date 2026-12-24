@@ -2,6 +2,7 @@ package com.streammodular.app
 
 import android.os.Bundle
 import coil.Coil
+import com.streammodular.app.network.WebViewFetcher
 import coil.ImageLoader
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
@@ -93,6 +94,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         configurarImagenes()
+        WebViewFetcher.actividad = this
         setContent {
             MaterialTheme(
                 colorScheme = darkColorScheme(

@@ -14,6 +14,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.contentOrNull
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
@@ -42,7 +43,10 @@ class SpecEngine(
     /** HTML con el JavaScript de la página ya ejecutado, o "" si no se pudo. */
     suspend fun fetchRenderizado(url: String): String {
         val hook = renderizadorJs ?: return ""
-        return runCatching { hook(url) ?: "" }.getOrDefault("")
+        // Tope propio: aunque la WebView se quede colgada, la ficha sigue.
+        return withTimeoutOrNull(20_000L) {
+            runCatching { hook(url) ?: "" }.getOrDefault("")
+        } ?: ""
     }
 
     suspend fun fetch(url: String, headers: Map<String, String> = emptyMap()): String =

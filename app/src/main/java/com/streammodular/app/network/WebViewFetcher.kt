@@ -2,6 +2,8 @@ package com.streammodular.app.network
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.WebResourceError
@@ -9,6 +11,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -20,14 +23,17 @@ import kotlin.coroutines.resume
  * Descarga el HTML de una página **ejecutando su JavaScript** en una WebView oculta.
  *
  * Muchos sitios (AnimeFLV y varios clones) entregan la página "vacía" y arman la lista de
- * capítulos y los servidores por JavaScript. Con esto la app ve exactamente lo que ve el
- * navegador, y el motor de planillas puede leerlo.
+ * capítulos y los servidores por JavaScript. Con esto la app ve lo mismo que el navegador.
+ *
+ * Todo tiene temporizador propio: si la página no responde, se devuelve null en vez de
+ * dejar la ficha cargando para siempre.
  */
 class WebViewFetcher(context: Context) {
 
     private val appContext = context.applicationContext
 
-    @SuppressLint("SetJavaScriptEnabled")
+    private val manejador = Handler(Looper.getMainLooper())
+
     suspend fun html(url: String, esperaMs: Long = 3000L): String? {
         if (url.isBlank()) return null
         return withContext(Dispatchers.Main.immediate) {
@@ -37,11 +43,7 @@ class WebViewFetcher(context: Context) {
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    private fun cargar(
-        url: String,
-        esperaMs: Long,
-        cont: kotlinx.coroutines.CancellableContinuation<String?>
-    ) {
+    private fun cargar(url: String, esperaMs: Long, cont: CancellableContinuation<String?>) {
         val vista = runCatching { WebView(appContext) }.getOrNull()
         if (vista == null) {
             if (cont.isActive) cont.resume(null)
@@ -52,10 +54,16 @@ class WebViewFetcher(context: Context) {
         fun terminar(resultado: String?) {
             if (cerrado) return
             cerrado = true
+            runCatching { manejador.removeCallbacksAndMessages(null) }
             runCatching {
                 vista.stopLoading()
                 (vista.parent as? ViewGroup)?.removeView(vista)
                 vista.destroy()
+            }
+            runCatching {
+                val caja = contenedor
+                contenedor = null
+                if (caja != null) (caja.parent as? ViewGroup)?.removeView(caja)
             }
             if (cont.isActive) cont.resume(resultado)
         }
@@ -74,7 +82,8 @@ class WebViewFetcher(context: Context) {
             CookieManager.getInstance().setAcceptThirdPartyCookies(vista, true)
             vista.webViewClient = object : WebViewClient() {
                 override fun onPageFinished(view: WebView, pageUrl: String) {
-                    view.postDelayed({
+                    manejador.postDelayed({
+                        if (cerrado) return@postDelayed
                         runCatching {
                             view.evaluateJavascript(JS_HTML) { valor -> terminar(decodificar(valor)) }
                         }.onFailure { terminar(null) }
@@ -89,12 +98,32 @@ class WebViewFetcher(context: Context) {
                     if (request.isForMainFrame) terminar(null)
                 }
             }
+            adjuntar(vista)
             vista.loadUrl(url)
-            // Si la página nunca termina de cargar, no se deja la ficha colgada.
-            vista.postDelayed({ terminar(null) }, esperaMs + 12_000L)
+            // Tope duro: si la página nunca avisa que terminó, se corta acá.
+            manejador.postDelayed({ terminar(null) }, esperaMs + 9_000L)
         }.onFailure { terminar(null) }
 
         cont.invokeOnCancellation { terminar(null) }
+    }
+
+    /**
+     * Cuelga la WebView de la ventana actual en un rincón de 1x1 píxel: así el sitio se
+     * dibuja igual que en el navegador (varias páginas no ejecutan su JavaScript sin ventana).
+     */
+    private var contenedor: android.widget.FrameLayout? = null
+
+    private fun adjuntar(vista: WebView) {
+        val pantalla = actividad ?: return
+        if (pantalla.isFinishing || pantalla.isDestroyed) return
+        runCatching {
+            val raiz = pantalla.window?.decorView as? ViewGroup ?: return
+            val caja = android.widget.FrameLayout(pantalla)
+            caja.alpha = 0.01f
+            raiz.addView(caja, ViewGroup.LayoutParams(1, 1))
+            caja.addView(vista, ViewGroup.LayoutParams(1, 1))
+            contenedor = caja
+        }
     }
 
     /** evaluateJavascript devuelve un literal JSON: hay que desescaparlo. */
@@ -106,12 +135,16 @@ class WebViewFetcher(context: Context) {
         return limpio.takeIf { it.trim().length > 300 }
     }
 
-    private companion object {
-        const val USER_AGENT_ESCRITORIO =
+    companion object {
+        /** La pantalla actual, para colgar la WebView oculta de su ventana. */
+        @Volatile
+        var actividad: android.app.Activity? = null
+
+        private const val USER_AGENT_ESCRITORIO =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) " +
                 "Chrome/131.0.0.0 Safari/537.36"
 
-        const val JS_HTML =
+        private const val JS_HTML =
             "(function(){try{return document.documentElement.outerHTML;}catch(e){return '';}})()"
     }
 }

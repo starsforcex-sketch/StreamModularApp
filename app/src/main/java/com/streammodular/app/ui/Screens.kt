@@ -961,11 +961,19 @@ fun MediaDetailScreen(
 
             if (isLoading) {
                 item {
-                    LinearProgressIndicator(
-                        modifier = Modifier.fillMaxWidth(),
-                        color = AccentPurple,
-                        trackColor = SurfacePill
-                    )
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        LinearProgressIndicator(
+                            modifier = Modifier.fillMaxWidth(),
+                            color = AccentPurple,
+                            trackColor = SurfacePill
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = "Leyendo la página… si el sitio usa JavaScript puede tardar unos segundos.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextMuted
+                        )
+                    }
                 }
             }
 
