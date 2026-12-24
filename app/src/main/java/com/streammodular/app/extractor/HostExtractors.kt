@@ -36,6 +36,8 @@ class HostExtractors(
                 val html = descargar(server.url, referer)
                 fuenteStreamtape(html)?.let { listOf(crear("Streamtape", it, server.url)) } ?: emptyList()
             }
+            host.contains("netu") || host.contains("hqq") || host.contains("waaw") ->
+                netu(server.url, referer)
             host.contains("dood") || host.contains("ds2play") || host.contains("d000d") ->
                 doodstream(server.url, referer)
             host.contains("mixdrop") -> {
@@ -134,11 +136,17 @@ class HostExtractors(
     // ---------------- Streamtape ----------------
 
     fun fuenteStreamtape(html: String): String? {
-        val primera = Regex("""div id="robotlink" style="display:none;">(.*?token=)[^&]*""")
+        if (html.isBlank()) return null
+        // El hosting alterna entre dos ids para el enlace (robotlink / ideoooolink).
+        val prefijo = Regex("""div id="(?:robotlink|ideoooolink)" style="display:none;">(.*?token=)[^&]*""")
             .find(html)?.groupValues?.getOrNull(1) ?: return null
-        val token = Regex("""document\.getElementById\('robotlink'\)\.innerHTML\s*=\s*.*?token=([\w-]+)""")
+        val cola = Regex("""getElementById\(['"](?:robotlink|ideoooolink)['"]\)\s*\.innerHTML\s*=\s*([\s\S]*?);""")
             .find(html)?.groupValues?.getOrNull(1) ?: return null
-        return "https:" + primera + token
+        val token = cola.substringAfter("token=", "")
+            .substringBefore("&")
+            .filter { it.isLetterOrDigit() || it == '_' || it == '-' }
+        if (token.isBlank()) return null
+        return "https:" + prefijo + token
     }
 
     // ---------------- Filemoon / Streamwish / Vidhide ----------------
@@ -161,6 +169,53 @@ class HostExtractors(
             .find(texto)?.groupValues?.getOrNull(1)
             ?: Regex("""(https?://[^\s"'<>]+\.mp4[^\s"'<>]*)""")
                 .find(texto)?.groupValues?.getOrNull(1)
+    }
+
+    // ---------------- Netu (netu.tv / hqq.tv / waaw.to) ----------------
+
+    /**
+     * Netu esconde el enlace en tres pasos: script base64, un payload empaquetado con `at` y
+     * una respuesta con el enlace en tríos hexadecimales. Si algún paso cambia, se devuelve
+     * vacío y el servidor se sigue viendo en la WebView interna.
+     */
+    private suspend fun netu(embed: String, referer: String): List<VideoServer> {
+        val vid = Regex("""[?&](?:v|vid)=([A-Za-z0-9]+)""")
+            .find(embed)?.groupValues?.getOrNull(1) ?: return emptyList()
+        val base = runCatching { URI(embed) }.getOrNull() ?: return emptyList()
+        val origen = "${base.scheme}://${base.host}"
+
+        val player = "$origen/player/embed_player.php?vid=$vid&autoplay=no"
+        val html = descargar(player, referer)
+        if (html.isBlank()) return emptyList()
+        generico(html)?.let { return listOf(crear("Netu", it, embed)) }
+
+        val base64 = Regex("""base64,([A-Za-z0-9+/=]+)""")
+            .find(html)?.groupValues?.getOrNull(1) ?: return emptyList()
+        val decodificado = runCatching { Base64Lite.decode(base64) }.getOrNull() ?: return emptyList()
+        val plano = decodificado + "
+" + JsUnpacker.unpack(decodificado)
+
+        val at = Regex("""(?:name="at"[^>]*value="|at['"]?\s*[:=]\s*['"])([A-Fa-f0-9]{16,})""")
+            .find(plano)?.groupValues?.getOrNull(1) ?: return emptyList()
+        val nuevoVid = Regex("""name="vid"[^>]*value="([A-Za-z0-9]+)""")
+            .find(plano)?.groupValues?.getOrNull(1) ?: vid
+
+        val refererCodificado = runCatching {
+            java.net.URLEncoder.encode(referer, "UTF-8")
+        }.getOrDefault(referer)
+        val segundoPaso = "$origen/sec/player/embed_player.php?vid=$nuevoVid&at=$at" +
+            "&autoplayed=yes&referer=on&http_referer=$refererCodificado&pass="
+        val respuesta = descargar(segundoPaso, player)
+        if (respuesta.isBlank()) return emptyList()
+
+        // El enlace final viene como "#" + tríos hexadecimales (un carácter por trío).
+        val hex = Regex("""["']#([0-9a-fA-F]{30,})["']""")
+            .find(respuesta)?.groupValues?.getOrNull(1) ?: return emptyList()
+        val enlace = hex.chunked(3)
+            .mapNotNull { trio -> trio.toIntOrNull(16)?.toChar() }
+            .joinToString("")
+        if (!enlace.startsWith("http")) return emptyList()
+        return listOf(crear("Netu", enlace, embed))
     }
 
     // ---------------- Doodstream ----------------
@@ -273,7 +328,8 @@ class HostExtractors(
             url = url,
             quality = StreamUrlUtils.detectQuality(url),
             streamType = tipo,
-            headers = mapOf("Referer" to embed)
+            headers = mapOf("Referer" to embed),
+            embedUrl = embed
         )
     }
 

@@ -32,7 +32,9 @@ data class VideoServer(
     val url: String,
     val quality: String = "Auto",
     val streamType: StreamType = StreamType.UNKNOWN,
-    val headers: Map<String, String> = emptyMap()
+    val headers: Map<String, String> = emptyMap(),
+    /** Página original del servidor: permite volver al player embebido si el directo falla. */
+    val embedUrl: String = ""
 ) {
     /**
      * Se calcula a partir de [streamType] para que nunca se desincronice

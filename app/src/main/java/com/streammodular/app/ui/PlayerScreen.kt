@@ -364,6 +364,8 @@ private fun ExoPlayerSurface(
     ajuste: AjusteVideo
 ) {
     val context = LocalContext.current
+    // Si el enlace directo falla, se puede seguir con el player del propio servidor.
+    var usarEmbed by remember(server.url) { mutableStateOf(false) }
     var reloadKey by remember(server.url) { mutableIntStateOf(0) }
     var errorMessage by remember(server.url, reloadKey) { mutableStateOf<String?>(null) }
     var isBuffering by remember(server.url, reloadKey) { mutableStateOf(true) }
@@ -423,6 +425,19 @@ private fun ExoPlayerSurface(
         }
     }
 
+    if (usarEmbed) {
+        EmbedWebView(
+            server = server.copy(
+                streamType = StreamType.EMBED,
+                url = server.embedUrl.ifBlank { server.url }
+            ),
+            isResolving = isResolving,
+            onResolve = onResolve,
+            ajuste = ajuste
+        )
+        return
+    }
+
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         AndroidView(
             factory = { ctx ->
@@ -453,7 +468,8 @@ private fun ExoPlayerSurface(
                 message = message,
                 isResolving = isResolving,
                 onRetry = { reloadKey++ },
-                onResolve = onResolve
+                onResolve = onResolve,
+                onEmbed = { usarEmbed = true }
             )
         }
     }
@@ -492,7 +508,8 @@ private fun EmbedWebView(
                 message = message,
                 isResolving = isResolving,
                 onRetry = { reloadKey++ },
-                onResolve = onResolve
+                onResolve = onResolve,
+                onEmbed = { usarEmbed = true }
             )
         }
     }
@@ -538,6 +555,30 @@ private fun createEmbedWebView(
         setBackgroundColor(android.graphics.Color.BLACK)
 
         setWebViewClient(object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(
+                view: WebView,
+                request: WebResourceRequest
+            ): Boolean {
+                val destino = request.url.toString()
+                // Los anuncios usan intent://, market://, extenalapp://…: no deben romper el player.
+                return !destino.startsWith("http://") && !destino.startsWith("https://")
+            }
+
+            override fun shouldInterceptRequest(
+                view: WebView,
+                request: WebResourceRequest
+            ): android.webkit.WebResourceResponse? {
+                val host = request.url.host.orEmpty().lowercase()
+                if (host.isNotBlank() && HOSTS_DE_ANUNCIOS.any { host.contains(it) }) {
+                    return android.webkit.WebResourceResponse(
+                        "text/plain",
+                        "utf-8",
+                        java.io.ByteArrayInputStream(ByteArray(0))
+                    )
+                }
+                return null
+            }
+
             override fun onReceivedError(
                 view: WebView,
                 request: WebResourceRequest,
@@ -552,6 +593,7 @@ private fun createEmbedWebView(
                 super.onPageFinished(view, url)
                 // Muchos embeds muestran su botón de play y esperan un toque:
                 // se dispara el video y los botones de play conocidos.
+                view.evaluateJavascript(LIMPIAR_PAGINA_JS, null)
                 view.evaluateJavascript(AUTOPLAY_JS, null)
             }
         })
@@ -571,6 +613,32 @@ private fun createEmbedWebView(
             override fun onHideCustomView() {
                 (vistaCompleta?.parent as? ViewGroup)?.removeView(vistaCompleta)
                 vistaCompleta = null
+            }
+
+            /** Algunos players piden permiso para reproducir con audio o pantalla completa. */
+            override fun onPermissionRequest(request: android.webkit.PermissionRequest) {
+                runCatching { request.grant(request.resources) }
+            }
+
+            /** Alertas/confirmaciones de los players: se aceptan para no bloquear el arranque. */
+            override fun onJsAlert(
+                view: WebView,
+                url: String,
+                message: String,
+                result: android.webkit.JsResult
+            ): Boolean {
+                result.confirm()
+                return true
+            }
+
+            override fun onJsConfirm(
+                view: WebView,
+                url: String,
+                message: String,
+                result: android.webkit.JsResult
+            ): Boolean {
+                result.confirm()
+                return true
             }
 
             /** window.open / target="_blank": se abre en la misma WebView. */
@@ -596,6 +664,49 @@ private fun createEmbedWebView(
         }
     }
 }
+
+/** Redes de publicidad habituales en los hostings: se responden vacías. */
+private val HOSTS_DE_ANUNCIOS = listOf(
+    "doubleclick.net", "googlesyndication.com", "googleadservices.com",
+    "popads.net", "popcash.net", "propellerads.com", "propellerpops.com",
+    "exoclick.com", "exosrv.com", "juicyads.com", "adsterra.com",
+    "hilltopads.net", "clickadu.com", "adcash.com", "trafficjunky.net",
+    "onclickads.net", "mgid.com", "zedo.com", "revcontent.com"
+)
+
+/**
+ * Quita los overlays de publicidad que se dibujan encima del reproductor y, si la página
+ * sólo envuelve el player, pasa al iframe que realmente tiene el video.
+ */
+private const val LIMPIAR_PAGINA_JS = """
+(function () {
+  try {
+    var estilos = document.createElement('style');
+    estilos.innerHTML = [
+      '[class*="overlay"]:not([class*="player"]) { pointer-events: none !important; }',
+      '[id*="ad"]:not([id*="load"]), [class*="ads"], [class*="advert"] { display: none !important; }',
+      'iframe[id*="ad"], div[id*="ad"], .popup, .pop-under { display: none !important; }',
+      'body { background: #000 !important; overflow: hidden !important; }'
+    ].join('
+');
+    document.head.appendChild(estilos);
+
+    var videos = document.getElementsByTagName('video');
+    if (videos.length > 0) { return; }
+
+    // Sin <video>: si hay un único iframe grande, es el player real.
+    var iframes = document.querySelectorAll('iframe[src]');
+    var mejor = null;
+    var area = 0;
+    for (var i = 0; i < iframes.length; i++) {
+      var f = iframes[i];
+      var cuadro = (f.clientWidth || 0) * (f.clientHeight || 0);
+      if (cuadro > area && f.src.indexOf('about:') !== 0) { area = cuadro; mejor = f.src; }
+    }
+    if (mejor && iframes.length <= 2 && mejor !== location.href) { location.href = mejor; }
+  } catch (e) {}
+})();
+"""
 
 /**
  * Intenta arrancar la reproducción sola: desilencia el video, pulsa los botones de play
@@ -629,7 +740,8 @@ private fun PlaybackErrorOverlay(
     message: String,
     isResolving: Boolean,
     onRetry: () -> Unit,
-    onResolve: () -> Unit
+    onResolve: () -> Unit,
+    onEmbed: (() -> Unit)? = null
 ) {
     Column(
         modifier = Modifier
@@ -682,6 +794,26 @@ private fun PlaybackErrorOverlay(
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(if (isResolving) "Resolviendo" else "Resolver")
             }
+        }
+
+        if (onEmbed != null) {
+            Spacer(modifier = Modifier.height(10.dp))
+            OutlinedButton(onClick = onEmbed) {
+                Icon(
+                    imageVector = Icons.Default.OpenInNew,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Ver en el reproductor interno")
+            }
+            Text(
+                text = "Abre la página del servidor dentro de la app: sirve cuando el enlace directo falla.",
+                color = Color.Gray,
+                style = MaterialTheme.typography.labelSmall,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 6.dp)
+            )
         }
     }
 }

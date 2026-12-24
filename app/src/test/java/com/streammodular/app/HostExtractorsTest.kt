@@ -110,4 +110,19 @@ class HostExtractorsTest {
         assertEquals("/pass_md5/abcd/efgh", extractores.endpointDoodstream(html))
         assertEquals("?token=TOKEN123&expiry=", extractores.tokenDoodstream(html))
     }
+
+    @Test
+    fun `streamtape tambien lee la variante ideoooolink con token partido`() {
+        val html = """
+            <div id="ideoooolink" style="display:none;">//streamtape.com/get_video?id=Q1&expires=99&ip=1.1.1.1&token=</div>
+            <script>
+              document.getElementById('ideoooolink').innerHTML = '//streamtape.com/get_video?id=Q1&expires=99&ip=1.1.1.1&token=' + ('AAA' + 'BBB');
+            </script>
+        """.trimIndent()
+
+        assertEquals(
+            "https://streamtape.com/get_video?id=Q1&expires=99&ip=1.1.1.1&token=AAABBB",
+            extractores.fuenteStreamtape(html)
+        )
+    }
 }
