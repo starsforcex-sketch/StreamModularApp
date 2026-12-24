@@ -80,6 +80,8 @@ class HostExtractors(
         if (propios.isNotEmpty()) return propios
 
         // Último recurso: los extractores de MoonGetter (mp4upload, sendvid, hexload, 1cloudfile…).
+        // Sólo si reconoce el hosting, para no colgar la ficha esperando un timeout inútil.
+        if (!MoonGetterBridge.reconoce(server.url)) return emptyList()
         return MoonGetterBridge.resolver(server.url)
     }
 
