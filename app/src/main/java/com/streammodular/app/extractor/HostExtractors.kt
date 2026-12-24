@@ -248,7 +248,7 @@ class HostExtractors(
             } else {
                 Regex("""["']([^"']+)["']""").findAll(cuerpo).map { it.groupValues[1] }.toList()
             }
-        }.filter { it.startsWith("http") }.distinct()
+        }.filter { it.startsWith("http") }.distinct().toList()
     }
 
     // ---------------- utilidades ----------------
