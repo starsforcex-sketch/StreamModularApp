@@ -57,3 +57,9 @@
 -dontwarn java.lang.management.**
 -dontwarn kotlinx.coroutines.debug.**
 -dontwarn io.netty.**
+
+# --- Rhino (lo usa MoonGetter para desofuscar JS) referencia APIs de escritorio ---
+-dontwarn java.beans.**
+-dontwarn javax.script.**
+-dontwarn org.mozilla.javascript.**
+-keep class org.mozilla.javascript.** { *; }
