@@ -11,7 +11,7 @@ android {
 
     defaultConfig {
         applicationId = "com.streammodular.app"
-        minSdk = 24
+        minSdk = 26
         targetSdk = 35
         versionCode = 1
         versionName = "1.0.0"
@@ -55,6 +55,8 @@ android {
 
     kotlinOptions {
         jvmTarget = "17"
+        // MoonGetter y Ktor se publican con un Kotlin más nuevo; esto permite leerlos igual.
+        freeCompilerArgs += listOf("-Xskip-metadata-version-check")
     }
 
     buildFeatures {
@@ -89,6 +91,15 @@ dependencies {
     implementation("org.jsoup:jsoup:1.18.3")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+
+    // MoonGetter: extractores de servidores (KMP con variante JVM usable en Android)
+    val moonGetter = "2.0.0-beta02"
+    implementation("io.github.darkryh.moongetter:moongetter-core:$moonGetter")
+    implementation("io.github.darkryh.moongetter:moongetter-client-ktor:$moonGetter")
+    implementation("io.github.darkryh.moongetter:moongetter-server-bundle:$moonGetter")
+    implementation("io.github.darkryh.moongetter:moongetter-client-cookie-managment:$moonGetter")
+    implementation("io.github.darkryh.moongetter:moongetter-client-trustmanager:$moonGetter")
+    implementation("io.ktor:ktor-client-cio:3.6.0")
 
     // Carga de imágenes (posters/thumbnails)
     implementation("io.coil-kt:coil-compose:2.7.0")

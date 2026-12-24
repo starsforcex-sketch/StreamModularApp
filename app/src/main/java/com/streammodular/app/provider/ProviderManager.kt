@@ -8,6 +8,7 @@ import com.streammodular.app.model.ResolverConfig
 import com.streammodular.app.model.UrlModuleConfig
 import com.streammodular.app.model.VideoServer
 import com.streammodular.app.extractor.HostExtractors
+import com.streammodular.app.extractor.MoonGetterBridge
 import com.streammodular.app.scanner.UrlScanner
 import com.streammodular.app.script.ScriptMapping
 import com.streammodular.app.script.ScriptSandbox
@@ -45,6 +46,8 @@ class ProviderManager(
     init {
         loadModules()
         loadResolvers()
+        // MoonGetter, si está disponible, cubre los hostings que no tenemos portados.
+        runCatching { MoonGetterBridge.iniciar(appContext) }
     }
 
     private fun loadModules() {

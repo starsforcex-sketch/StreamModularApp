@@ -43,3 +43,17 @@
 -dontwarn okio.**
 -dontwarn org.jsoup.**
 -keepclassmembers class * implements java.io.Serializable { *; }
+
+# --- MoonGetter y Ktor ---
+-keep class com.ead.lib.moongetter.** { *; }
+-keep class io.ktor.** { *; }
+-keep class kotlinx.coroutines.** { *; }
+-dontwarn io.ktor.**
+-dontwarn com.ead.lib.moongetter.**
+-dontwarn org.slf4j.**
+-dontwarn org.conscrypt.**
+-dontwarn org.bouncycastle.**
+-dontwarn org.eclipse.jetty.**
+-dontwarn java.lang.management.**
+-dontwarn kotlinx.coroutines.debug.**
+-dontwarn io.netty.**

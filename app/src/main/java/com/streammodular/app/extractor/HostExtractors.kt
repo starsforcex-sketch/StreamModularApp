@@ -30,7 +30,7 @@ class HostExtractors(
         if (host.isBlank()) return emptyList()
         val referer = pageUrl.ifBlank { server.url }
 
-        return when {
+        val propios = when {
             host.contains("voe") -> voe(server.url, referer)
             host.contains("streamtape") -> {
                 val html = descargar(server.url, referer)
@@ -76,6 +76,11 @@ class HostExtractors(
                 generico(html)?.let { listOf(crear(server.name, it, server.url)) } ?: emptyList()
             }
         }
+
+        if (propios.isNotEmpty()) return propios
+
+        // Último recurso: los extractores de MoonGetter (mp4upload, sendvid, hexload, 1cloudfile…).
+        return MoonGetterBridge.resolver(server.url)
     }
 
     // ---------------- Voe ----------------
