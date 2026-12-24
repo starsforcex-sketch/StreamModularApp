@@ -1056,10 +1056,13 @@ fun MediaDetailScreen(
     val seasons = remember(media.episodes) {
         media.episodes.map { it.seasonNumber }.distinct().sorted()
     }
-    var selectedSeason by remember(seasons) { mutableStateOf<Int?>(null) }
+    // La temporada se reinicia al abrir otra ficha: recordar(seasons) solo dejaba una
+    // temporada inexistente seleccionada y la lista aparecia vacia.
+    var selectedSeason by remember(media.url, seasons) { mutableStateOf<Int?>(null) }
+    val activeSeason = selectedSeason?.takeIf { seasons.contains(it) }
 
-    val visibleEpisodes = remember(media.episodes, selectedSeason) {
-        if (selectedSeason == null) media.episodes else media.episodes.filter { it.seasonNumber == selectedSeason }
+    val visibleEpisodes = remember(media.episodes, activeSeason) {
+        if (activeSeason == null) media.episodes else media.episodes.filter { it.seasonNumber == activeSeason }
     }
 
     Scaffold(
@@ -1289,13 +1292,13 @@ fun MediaDetailScreen(
                             modifier = Modifier.padding(top = 4.dp)
                         ) {
                             FilterChip(
-                                selected = selectedSeason == null,
+                                selected = activeSeason == null,
                                 onClick = { selectedSeason = null },
                                 label = { Text("Todas") }
                             )
                             seasons.forEach { s ->
                                 FilterChip(
-                                    selected = selectedSeason == s,
+                                    selected = activeSeason == s,
                                     onClick = { selectedSeason = s },
                                     label = { Text("Temp. $s") }
                                 )
@@ -1304,7 +1307,10 @@ fun MediaDetailScreen(
                     }
                 }
 
-                items(visibleEpisodes, key = { it.id }) { ep ->
+                items(
+                    visibleEpisodes,
+                    key = { "${it.id}·${it.seasonNumber}·${it.episodeNumber}" }
+                ) { ep ->
                     EpisodeRow(
                         episode = ep,
                         isExpanded = expandedEpisodeId == ep.id,
