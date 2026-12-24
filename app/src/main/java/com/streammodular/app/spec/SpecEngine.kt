@@ -636,7 +636,7 @@ class SpecEngine(
             if (!looksLikeVideoUrl(candidate)) return
             val url = StreamUrlUtils.resolveUrl(pageUrl, candidate) ?: return
             if (url == pageUrl) return
-            found += buildServer(url, label, pageUrl)
+            found += serverFromUrl(url, label, pageUrl)
         }
 
         runCatching {
@@ -657,7 +657,7 @@ class SpecEngine(
         return found.distinctBy { it.url }
     }
 
-    private fun buildServer(url: String, label: String, pageUrl: String): VideoServer {
+    private fun serverFromUrl(url: String, label: String, pageUrl: String): VideoServer {
         val type = StreamUrlUtils.detectStreamType(url)
         val cleanLabel = label.trim().takeIf { it.isNotBlank() && it.length <= 40 }
         return VideoServer(
