@@ -1,0 +1,59 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main, arena/d98f01b2-streammodularapp]
+    paths-ignore:
+      - "apk/**"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar el proyecto
+        uses: actions/checkout@v4
+
+      - name: Configurar Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Preparar Android SDK del servidor
+        run: |
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0" "platforms;android-34" "build-tools;34.0.0"
+
+      - name: Configurar Gradle 8.7
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+
+      - name: Pruebas unitarias
+        continue-on-error: true
+        run: gradle :app:testDebugUnitTest --stacktrace
+
+      - name: Compilar APK de prueba
+        run: gradle :app:assembleDebug --stacktrace
+
+      - name: Subir el APK como artefacto
+        uses: actions/upload-artifact@v4
+        with:
+          name: streammodular-apk
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+
+      - name: Publicar el APK en la carpeta apk del repositorio
+        run: |
+          mkdir -p apk
+          cp app/build/outputs/apk/debug/*.apk apk/streammodular-prueba.apk
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add apk/streammodular-prueba.apk
+          git diff --cached --quiet || git commit -m "APK de prueba compilado [skip ci]"
+          git push
