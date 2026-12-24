@@ -129,6 +129,7 @@ fun StreamModularAppRoot(
             expandedEpisodeId = uiState.expandedEpisodeId,
             extractingEpisodeIds = uiState.extractingEpisodeIds,
             onToggleFavorite = { viewModel.toggleFavorite(selectedMedia.id) },
+            onReload = viewModel::reloadDetails,
             onBack = { showDetailScreen = 0 },
             onSelectEpisode = { ep ->
                 viewModel.extractServersForEpisode(ep, selectedMedia.providerId)

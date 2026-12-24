@@ -1040,6 +1040,7 @@ fun MediaDetailScreen(
     expandedEpisodeId: String?,
     extractingEpisodeIds: Set<String>,
     onToggleFavorite: () -> Unit,
+    onReload: () -> Unit,
     onBack: () -> Unit,
     onSelectEpisode: (Episode) -> Unit,
     onExtractAllEpisodes: () -> Unit,
@@ -1067,6 +1068,13 @@ fun MediaDetailScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = onReload) {
+                        Icon(
+                            imageVector = Icons.Default.Refresh,
+                            contentDescription = "Recargar ficha",
+                            tint = Color.White
+                        )
+                    }
                     IconButton(onClick = onToggleFavorite) {
                         Icon(
                             imageVector = if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
@@ -1163,6 +1171,16 @@ fun MediaDetailScreen(
                 }
             }
 
+            if (media.description.isNullOrBlank() && !isLoading) {
+                item {
+                    Text(
+                        text = "Sin sinopsis en esta página.",
+                        color = TextMuted,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+
             if (isLoading) {
                 item {
                     LinearProgressIndicator(
@@ -1187,6 +1205,31 @@ fun MediaDetailScreen(
                         server = server,
                         onPlay = { onPlayServer(server, media.title) }
                     )
+                }
+            }
+
+            if (media.episodes.isEmpty() && (media.totalEpisodes ?: 0) > 0) {
+                item {
+                    Text(
+                        text = "${media.totalEpisodes} capítulos en el sitio (la lista no se pudo leer).",
+                        color = TextMuted,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+
+            if (!isLoading && media.episodes.isEmpty() && servers.isEmpty()) {
+                item {
+                    Column {
+                        Text(
+                            text = "No se pudieron leer episodios ni servidores de esta página.",
+                            color = StarGold,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        TextButton(onClick = onReload) {
+                            Text("Reintentar", color = AccentPurple)
+                        }
+                    }
                 }
             }
 
@@ -1456,23 +1499,23 @@ private val SPEC_EXAMPLE_JSON = """
     "tarjeta": "article"
   },
   "ficha": {
-    "sinopsis": ".sinopsis, .Description p",
-    "generos": ".generos a, .genres a",
-    "portada": ".poster img, .AnimeCover img"
+    "sinopsis": ".anime__synopsis, .Description p, .sinopsis",
+    "generos": ".anime__genres a, .generos a, .genres a",
+    "portada": ".anime__poster img, .poster img, .AnimeCover img"
   },
   "temporadas": {
     "bloque": "NO_APLICA"
   },
   "capitulos": {
-    "tipo": "javascript",
-    "variable": "var episodes =",
+    "tipo": "auto",
+    "variable": "",
     "urlPatron": "/ver/{slug}-{n}",
     "endpoint": "",
     "enlace": ""
   },
   "servidores": {
-    "tipo": "javascript",
-    "variable": "var videos =",
+    "tipo": "auto",
+    "variable": "",
     "endpoint": "",
     "selector": ""
   },

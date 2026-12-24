@@ -25,6 +25,20 @@ La app tiene cuatro pestañas: **Inicio · Favoritos · Vistos · Config.**
 Cada ficha muestra póster, sinopsis, géneros, temporadas (selector) y la lista de episodios; dentro de
 un episodio aparecen los servidores extraídos del sitio.
 
+### Extracción tolerante (tipo `auto`)
+
+Si en la planilla pones `"capitulos": { "tipo": "auto" }` y `"servidores": { "tipo": "auto" }`, o si los
+selectores definidos no coinciden con el sitio, la app deduce la información del propio HTML:
+
+- **Sinopsis**: selector de la planilla → selectores habituales (`.sinopsis`, `.Description p`, …) →
+  `og:description` / `meta description` → el párrafo más largo de la página.
+- **Capítulos**: enlaces que parecen episodios (`/ver/…`, `/episodio…`, `/watch/…`, texto "Episodio N")
+  y, si no hay lista, el total que el sitio escribe ("24 episodios").
+- **Servidores**: `<iframe>`, `<video>`, atributos `data-video`/`data-src`/`data-player` y URLs de hosts
+  conocidos (yourupload, filemoon, ok.ru, streamtape, voe, mega…) dentro del HTML y del JS.
+- **Películas**: si la ficha no trae servidores, se sigue el botón "Ver" y se leen en la página de
+  reproducción.
+
 ### Detección de servidores
 
 | Fuente detectada | Extractores |

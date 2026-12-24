@@ -215,6 +215,79 @@ class SpecEngineTest {
     }
 
     @Test
+    fun `usa la meta descripcion cuando el selector de sinopsis no coincide`() {
+        val html = """
+            <html><head>
+              <meta property="og:description" content="Un estudiante descubre que puede ver espiritus y decide ayudarles a descansar en paz.">
+            </head><body><div class="otra-cosa">texto corto</div></body></html>
+        """.trimIndent()
+
+        val media = engine.parseDetails(spec(), "https://tioanime.com/anime/x", html)
+
+        assertNotNull(media.description)
+        assertTrue(media.description!!.contains("estudiantes") || media.description!!.contains("estudiante"))
+    }
+
+    @Test
+    fun `deduce los capitulos de los enlaces ver cuando la planilla no los define`() {
+        val sinCapitulos = planilla
+            .replace("\"variable\": \"var episodes =\",", "\"variable\": \"NO_APLICA\",")
+        val specAuto = requireNotNull(SpecModule.parse(sinCapitulos))
+
+        val html = """
+            <html><body>
+              <ul class="episodes-list">
+                <li><a href="/ver/dandadan-1">1</a></li>
+                <li><a href="/ver/dandadan-2">2</a></li>
+                <li><a href="/ver/dandadan-3">3</a></li>
+              </ul>
+              <a href="/directorio">Directorio</a>
+            </body></html>
+        """.trimIndent()
+
+        val episodes = engine.parseEpisodes(specAuto, "https://tioanime.com/anime/dandadan", html)
+
+        assertEquals(3, episodes.size)
+        assertEquals("https://tioanime.com/ver/dandadan-1", episodes[0].url)
+        assertEquals(3, episodes[2].episodeNumber)
+        assertEquals(1, episodes[0].seasonNumber)
+    }
+
+    @Test
+    fun `deduce los servidores de iframes y del javascript de la pagina`() {
+        val html = """
+            <html><body>
+              <div class="play">
+                <a href="https://yourupload.com/embed/abc123" class="server">YourUpload</a>
+                <iframe src="https://filemoon.sx/e/xyz789" allowfullscreen></iframe>
+                <script>var sources = [{file: "https://cdn.ejemplo.com/pelicula.mp4"}];</script>
+              </div>
+            </body></html>
+        """.trimIndent()
+
+        val servers = engine.parseServers(spec(), "https://tioanime.com/ver/x-1", html)
+
+        assertTrue(servers.any { it.url.contains("yourupload") })
+        assertTrue(servers.any { it.url.contains("filemoon") })
+        assertTrue(servers.any { it.url.endsWith("pelicula.mp4") })
+    }
+
+    @Test
+    fun `lee el total de capitulos del texto cuando no hay lista`() {
+        val html = """
+            <html><body>
+              <h1>Dandadan</h1>
+              <p>Serie con 24 episodios disponibles en el sitio para ver en linea.</p>
+            </body></html>
+        """.trimIndent()
+
+        val media = engine.parseDetails(spec(), "https://tioanime.com/anime/dandadan", html)
+
+        assertEquals(24, media.totalEpisodes)
+        assertEquals(MediaType.SERIES, media.type)
+    }
+
+    @Test
     fun `extrae temporadas por bloques cuando la planilla las define`() {
         val conTemporadas = """
             {

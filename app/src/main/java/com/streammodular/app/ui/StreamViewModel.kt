@@ -15,6 +15,7 @@ import com.streammodular.app.model.UrlScanResult
 import com.streammodular.app.model.VideoServer
 import com.streammodular.app.model.WatchedEntry
 import com.streammodular.app.provider.ProviderManager
+import com.streammodular.app.provider.StreamProvider
 import com.streammodular.app.spec.SpecModule
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -227,27 +228,76 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
                 activeServers = item.servers,
                 expandedEpisodeId = null,
                 extractingEpisodeIds = emptySet(),
-                isLoadingDetails = item.servers.isEmpty() && item.episodes.isEmpty()
+                isLoadingDetails = true
             )
         }
+        fetchDetails(item)
+    }
 
-        if (item.servers.isEmpty() && item.episodes.isEmpty()) {
-            viewModelScope.launch {
-                val provider = providerManager.getProvider(item.providerId)
-                val detailed = runCatching { provider.loadDetails(item.url) }.getOrDefault(item)
-                val merged = item.copy(
-                    posterUrl = item.posterUrl ?: detailed.posterUrl,
-                    description = detailed.description ?: item.description,
-                    totalEpisodes = detailed.totalEpisodes ?: item.totalEpisodes,
-                    episodes = detailed.episodes.ifEmpty { item.episodes },
-                    servers = detailed.servers.ifEmpty { item.servers }
+    /** Vuelve a leer la ficha del sitio (por si el sitio respondió a medias). */
+    fun reloadDetails() {
+        val media = _uiState.value.selectedMedia ?: return
+        _uiState.update { it.copy(isLoadingDetails = true) }
+        fetchDetails(media)
+    }
+
+    private fun fetchDetails(item: MediaItem) {
+        viewModelScope.launch {
+            val provider = providerManager.getProvider(item.providerId)
+            val detailed = runCatching { provider.loadDetails(item.url) }.getOrDefault(item)
+            val merged = item.copy(
+                posterUrl = item.posterUrl ?: detailed.posterUrl,
+                description = detailed.description ?: item.description,
+                totalEpisodes = detailed.totalEpisodes?.takeIf { it > 0 } ?: item.totalEpisodes,
+                genre = item.genre ?: detailed.genre,
+                type = if (detailed.type == MediaType.SERIES) MediaType.SERIES else item.type,
+                episodes = detailed.episodes.ifEmpty { item.episodes },
+                servers = detailed.servers.ifEmpty { item.servers }
+            )
+            val resolvedServers = applyResolversSafely(item.url, merged.servers)
+            val leerAlgo = merged.description != null ||
+                merged.episodes.isNotEmpty() ||
+                merged.servers.isNotEmpty() ||
+                (merged.totalEpisodes ?: 0) > 0
+            _uiState.update {
+                it.copy(
+                    selectedMedia = merged.copy(servers = resolvedServers),
+                    activeServers = resolvedServers,
+                    isLoadingDetails = false,
+                    statusMessage = if (leerAlgo) it.statusMessage else "No se pudo leer la ficha de '${item.title}'"
                 )
-                val resolvedServers = applyResolversSafely(item.url, merged.servers)
-                _uiState.update {
-                    it.copy(
-                        selectedMedia = merged.copy(servers = resolvedServers),
-                        activeServers = resolvedServers,
-                        isLoadingDetails = false
+            }
+            // Serie sin servidores en la ficha: se buscan en el primer capítulo en segundo plano.
+            val primerCapitulo = merged.episodes.firstOrNull()
+            if (primerCapitulo != null && resolvedServers.isEmpty() && primerCapitulo.servers.isEmpty()) {
+                prefetchServers(provider, item.providerId, primerCapitulo)
+            }
+        }
+    }
+
+    private fun prefetchServers(
+        provider: StreamProvider,
+        providerId: String,
+        episode: Episode
+    ) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(extractingEpisodeIds = it.extractingEpisodeIds + episode.id) }
+            val found = runCatching { provider.extractServers(episode.url) }.getOrDefault(emptyList())
+            val servers = applyResolversSafely(episode.url, found)
+            _uiState.update { state ->
+                if (servers.isEmpty()) {
+                    state.copy(extractingEpisodeIds = state.extractingEpisodeIds - episode.id)
+                } else {
+                    val updatedMedia = state.selectedMedia?.let { media ->
+                        media.copy(
+                            episodes = media.episodes.map { ep ->
+                                if (ep.id == episode.id) ep.copy(servers = servers) else ep
+                            }
+                        )
+                    }
+                    state.copy(
+                        selectedMedia = updatedMedia,
+                        extractingEpisodeIds = state.extractingEpisodeIds - episode.id
                     )
                 }
             }
