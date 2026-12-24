@@ -528,9 +528,9 @@ private fun createEmbedWebView(
         settings.allowContentAccess = true
         settings.userAgentString = DESKTOP_USER_AGENT
         when (ajuste) {
-            AjusteVideo.AJUSTAR -> settings.setInitialScale(0)
-            AjusteVideo.AMPLIAR -> settings.setInitialScale(150)
-            AjusteVideo.RELLENAR -> settings.setInitialScale(200)
+            AjusteVideo.AJUSTAR -> setInitialScale(0)
+            AjusteVideo.AMPLIAR -> setInitialScale(150)
+            AjusteVideo.RELLENAR -> setInitialScale(200)
         }
         CookieManager.getInstance().setAcceptCookie(true)
         CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)

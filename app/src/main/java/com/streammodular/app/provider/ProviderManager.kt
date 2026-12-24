@@ -7,6 +7,7 @@ import com.streammodular.app.model.ModuleType
 import com.streammodular.app.model.ResolverConfig
 import com.streammodular.app.model.UrlModuleConfig
 import com.streammodular.app.model.VideoServer
+import com.streammodular.app.extractor.HostExtractors
 import com.streammodular.app.scanner.UrlScanner
 import com.streammodular.app.script.ScriptMapping
 import com.streammodular.app.script.ScriptSandbox
@@ -35,6 +36,14 @@ class ProviderManager(
 
     /** Motor de planillas JSON. */
     val specEngine: SpecEngine by lazy { SpecEngine() }
+
+    /** Extractores propios por hosting (Voe, Streamtape, Filemoon, Streamwish…). */
+    private val hostExtractors = HostExtractors()
+
+    private companion object {
+        /** Tope de extracciones por página para no demorar la ficha. */
+        const val MAX_EXTRACTORES = 4
+    }
 
     private val modules = mutableListOf<UrlModuleConfig>()
     private val resolvers = mutableListOf<ResolverConfig>()
@@ -293,10 +302,9 @@ class ProviderManager(
         maxAttempts: Int = 3
     ): List<VideoServer> {
         if (servers.isEmpty()) return servers
-        val active = resolvers.filter { it.enabled }
-        if (active.isEmpty()) return servers
 
-        var attempts = 0
+        var intentosResolvers = 0
+        var intentosExtractores = 0
         val output = mutableListOf<VideoServer>()
 
         for (server in servers) {
@@ -304,23 +312,32 @@ class ProviderManager(
                 output.add(server)
                 continue
             }
-            if (attempts >= maxAttempts) {
-                output.add(server)
-                continue
+
+            // 1) Resolvers del usuario o de la planilla.
+            val resolver = if (intentosResolvers < maxAttempts) resolverFor(server.url) else null
+            if (resolver != null) {
+                intentosResolvers++
+                val resuelto = runCatching { runResolver(resolver, server, pageUrl) }
+                    .getOrDefault(emptyList())
+                if (resuelto.isNotEmpty()) {
+                    output.addAll(resuelto)
+                    continue
+                }
             }
-            val resolver = resolverFor(server.url)
-            if (resolver == null) {
-                output.add(server)
-                continue
+
+            // 2) Extractores propios por hosting: entregan el m3u8/mp4 directo.
+            if (intentosExtractores < MAX_EXTRACTORES) {
+                intentosExtractores++
+                val directo = runCatching { hostExtractors.resolve(server, pageUrl) }
+                    .getOrDefault(emptyList())
+                if (directo.isNotEmpty()) {
+                    output.addAll(directo)
+                    continue
+                }
             }
-            attempts++
-            val resolved = runCatching { runResolver(resolver, server, pageUrl) }
-                .getOrDefault(emptyList())
-            if (resolved.isEmpty()) {
-                output.add(server)
-            } else {
-                output.addAll(resolved)
-            }
+
+            // 3) Sin enlace directo: se conserva el embed (WebView interna).
+            output.add(server)
         }
         return output.distinctBy { it.url }
     }
