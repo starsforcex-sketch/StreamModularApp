@@ -612,11 +612,13 @@ class SpecEngine(
     /** Números de episodios publicados en un array JS (p. ej. `var episodes = [8,7,6...]`). */
     fun jsEpisodeNumbers(html: String): List<Int> {
         if (html.isBlank()) return emptyList()
-        val markers = Regex(
-            """(?i)(?:var|let|const)\s+[A-Za-z_$][\w$]*(?:episod|capitul|cap[ií]tulo|chapter)[\w$]*\s*="""
-        ).findAll(html)
-        for (match in markers) {
-            val array = extractJsArray(html, match.value.trim()) ?: continue
+        val declaraciones = Regex("""(?i)(?:var|let|const)\s+([A-Za-z_$][\w$]*)\s*=""")
+        val nombreEpisodios = Regex("""(?i)(episod|capitul|cap[ií]tulo|chapter)""")
+        for (match in declaraciones.findAll(html)) {
+            val nombre = match.groupValues.getOrNull(1).orEmpty()
+            if (!nombreEpisodios.containsMatchIn(nombre)) continue
+            val marker = match.value.trim()
+            val array = extractJsArray(html, marker) ?: continue
             val numbers = array.mapNotNull {
                 (it as? JsonPrimitive)?.contentOrNull?.trim()?.toIntOrNull()
             }
