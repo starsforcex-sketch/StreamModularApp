@@ -1,7 +1,8 @@
 ### Errores de compilación
+e: The daemon has terminated unexpectedly on startup attempt #1 with error code: 0. The daemon process output:
 
 ### Resumen de Gradle
-BUILD SUCCESSFUL in 1m 58s
+BUILD SUCCESSFUL in 1m 25s
 22 actionable tasks: 22 executed
 > Task :app:checkKotlinGradlePluginConfigurationErrors SKIPPED
 > Task :app:preBuild UP-TO-DATE
@@ -13,7 +14,7 @@ BUILD SUCCESSFUL in 1m 58s
 > Task :app:packageReleaseResources
 > Task :app:createReleaseCompatibleScreenManifests
 --
-BUILD SUCCESSFUL in 2m 44s
+BUILD SUCCESSFUL in 1m 54s
 50 actionable tasks: 50 executed
 APK final (release, R8)
 
@@ -73,9 +74,9 @@ testcase name="parseHtmlResponse extracts homepage movies and series sections pl
 > Task :app:compileDebugUnitTestJavaWithJavac NO-SOURCE
 > Task :app:processDebugUnitTestJavaRes
 > Task :app:testDebugUnitTest
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1798091924796.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1798092731855.json
 
-BUILD SUCCESSFUL in 1m 58s
+BUILD SUCCESSFUL in 1m 25s
 22 actionable tasks: 22 executed
 > Task :app:checkKotlinGradlePluginConfigurationErrors SKIPPED
 > Task :app:preBuild UP-TO-DATE
@@ -89,31 +90,31 @@ BUILD SUCCESSFUL in 1m 58s
 > Task :app:extractDeepLinksRelease
 > Task :app:processReleaseMainManifest
 > Task :app:processReleaseManifest
-> Task :app:buildKotlinToolingMetadata
 > Task :app:parseReleaseLocalResources
-> Task :app:extractProguardFiles
-> Task :app:javaPreCompileRelease
-> Task :app:mergeReleaseJniLibFolders
-> Task :app:mergeReleaseNativeLibs
-> Task :app:mergeReleaseResources
+> Task :app:buildKotlinToolingMetadata
 > Task :app:processReleaseManifestForPackage
+> Task :app:javaPreCompileRelease
+> Task :app:extractProguardFiles
+> Task :app:mergeReleaseJniLibFolders
+> Task :app:mergeReleaseResources
+> Task :app:mergeReleaseNativeLibs
 
 > Task :app:stripReleaseDebugSymbols
 Unable to strip the following libraries, packaging them as they are: libandroidx.graphics.path.so.
 
+> Task :app:processReleaseResources
 > Task :app:checkReleaseDuplicateClasses
 > Task :app:extractReleaseNativeSymbolTables
 > Task :app:mergeReleaseNativeDebugMetadata NO-SOURCE
 > Task :app:mergeReleaseStartupProfile
+> Task :app:mergeReleaseArtProfile
 > Task :app:mergeReleaseShaders
 > Task :app:compileReleaseShaders NO-SOURCE
 > Task :app:generateReleaseAssets UP-TO-DATE
-> Task :app:mergeReleaseArtProfile
 > Task :app:mergeReleaseAssets
 > Task :app:compressReleaseAssets
 > Task :app:extractReleaseVersionControlInfo
 > Task :app:processApplicationManifestReleaseForBundle
-> Task :app:processReleaseResources
 > Task :app:collectReleaseDependencies
 > Task :app:sdkReleaseDependencyData
 > Task :app:bundleReleaseResources
@@ -135,9 +136,9 @@ w: file:///home/runner/work/StreamModularApp/StreamModularApp/app/src/main/java/
 > Task :app:expandReleaseArtProfileWildcards
 > Task :app:mergeReleaseJavaResource
 > Task :app:lintVitalAnalyzeRelease
-> Task :app:minifyReleaseWithR8
 > Task :app:lintVitalReportRelease
 > Task :app:lintVitalRelease
+> Task :app:minifyReleaseWithR8
 > Task :app:compileReleaseArtProfile
 > Task :app:shrinkReleaseRes
 > Task :app:convertReleaseProtoResources
@@ -145,8 +146,8 @@ w: file:///home/runner/work/StreamModularApp/StreamModularApp/app/src/main/java/
 > Task :app:packageRelease
 > Task :app:createReleaseApkListingFileRedirect
 > Task :app:assembleRelease
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1798092037038.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1798092813423.json
 
-BUILD SUCCESSFUL in 2m 44s
+BUILD SUCCESSFUL in 1m 54s
 50 actionable tasks: 50 executed
 APK final (release, R8)
