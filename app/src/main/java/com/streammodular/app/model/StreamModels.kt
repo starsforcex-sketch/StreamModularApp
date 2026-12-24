@@ -1,6 +1,12 @@
 package com.streammodular.app.model
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import java.util.UUID
 
 @Serializable
 enum class MediaType {
@@ -142,11 +148,18 @@ data class ResolverConfig(
     val name: String,
     val hosts: List<String> = emptyList(),
     val script: String = "",
+    val selector: String = "",
+    val patron: String = "",
+    val atributo: String = "",
     val enabled: Boolean = true,
     val isBuiltIn: Boolean = false
 ) {
     val hostLabel: String
         get() = hosts.joinToString(", ")
+
+    /** Resolver de planilla (sin script): se resuelve con una regex sobre el HTML del embed. */
+    val isPatternResolver: Boolean
+        get() = script.isBlank() && patron.isNotBlank()
 
     fun matches(url: String): Boolean {
         val host = runCatching { java.net.URI(url).host?.lowercase() }.getOrNull() ?: return false
@@ -159,6 +172,70 @@ data class ResolverConfig(
                 .removePrefix("http://")
                 .substringBefore('/')
             clean.isNotBlank() && (host == clean || host.endsWith(".$clean") || host.contains(clean))
+        }
+    }
+
+    companion object {
+        private val json = Json { ignoreUnknownKeys = true; isLenient = true }
+
+        /**
+         * Lee el JSON de un resolver tal como se pega en Configuración.
+         * Acepta un objeto suelto, un array de resolvers o una planilla con la clave "resolvers".
+         * Claves admitidas: nombre|name, coincide|hosts, patron|pattern, selector, atributo, script.
+         */
+        fun parse(raw: String): List<ResolverConfig> {
+            val limpio = raw.trim()
+            if (limpio.isBlank()) return emptyList()
+            val element = runCatching { json.parseToJsonElement(limpio) }.getOrNull() ?: return emptyList()
+            val items: List<JsonObject> = when (element) {
+                is JsonArray -> element.mapNotNull { it as? JsonObject }
+                is JsonObject -> {
+                    val anidado = element["resolvers"] as? JsonArray
+                    if (anidado != null) anidado.mapNotNull { it as? JsonObject } else listOf(element)
+                }
+                else -> emptyList()
+            }
+            return items.mapNotNull { resolverFrom(it) }
+        }
+
+        private fun resolverFrom(obj: JsonObject): ResolverConfig? {
+            fun texto(vararg claves: String): String? = claves.firstNotNullOfOrNull { clave ->
+                val valor = obj[clave]
+                (valor as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotBlank() }
+            }
+
+            val hostsCrudos = when (val valor = obj["coincide"] ?: obj["hosts"] ?: obj["host"]) {
+                is JsonArray -> valor.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+                is JsonPrimitive -> listOf(valor.contentOrNull.orEmpty())
+                else -> emptyList()
+            }
+            val hosts = hostsCrudos
+                .flatMap { it.split(',', ';', ' ') }
+                .map {
+                    it.trim().lowercase()
+                        .removePrefix("https://")
+                        .removePrefix("http://")
+                        .removePrefix("*.")
+                        .removePrefix(".")
+                        .substringBefore('/')
+                }
+                .filter { it.isNotBlank() }
+                .distinct()
+            if (hosts.isEmpty()) return null
+
+            val script = texto("script").orEmpty()
+            val patron = texto("patron", "pattern").orEmpty()
+            if (script.isBlank() && patron.isBlank()) return null
+
+            return ResolverConfig(
+                id = "res_${UUID.randomUUID().toString().take(8)}",
+                name = texto("nombre", "name") ?: hosts.first(),
+                hosts = hosts,
+                script = script,
+                selector = texto("selector").orEmpty(),
+                patron = patron,
+                atributo = texto("atributo", "attribute").orEmpty()
+            )
         }
     }
 }

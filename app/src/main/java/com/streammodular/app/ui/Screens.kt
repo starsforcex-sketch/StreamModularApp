@@ -755,7 +755,7 @@ fun ModulesScreen(
     onToggleModule: (String) -> Unit,
     onRemoveModule: (String) -> Unit,
     onAddSpecModule: (String) -> Unit,
-    onAddResolver: (String, String, String) -> Unit,
+    onAddResolver: (String) -> Unit,
     onToggleResolver: (String) -> Unit,
     onRemoveResolver: (String) -> Unit
 ) {
@@ -903,7 +903,7 @@ fun ModulesScreen(
         AddResolverDialog(
             onDismiss = { showResolverDialog = false },
             onConfirm = { name, hosts, script ->
-                onAddResolver(name, hosts, script)
+                onAddResolver(rawJson)
                 showResolverDialog = false
             }
         )
@@ -1536,6 +1536,16 @@ private val SPEC_TEMPLATE_JSON = """
 """.trimIndent()
 
 /** Planilla de ejemplo ("streamer-modular/2") para probar el motor de módulos. */
+private val RESOLVER_EXAMPLE_JSON = """
+{
+  "nombre": "Netu",
+  "coincide": "netu.tv,netu.io,netu.cc,hqq.tv,hqq.ac,waaw.to",
+  "selector": "",
+  "patron": "(?:file|src)\\s*:\\s*[\"'](https?://[^\"']+\\.(?:m3u8|mp4)[^\"']*)[\"']",
+  "atributo": ""
+}
+""".trimIndent()
+
 private val SPEC_EXAMPLE_JSON = """
 {
   "formato": "streamer-modular/2",
@@ -1834,6 +1844,23 @@ private fun ResolverCard(
                 }
             }
 
+            if (resolver.script.isBlank() && resolver.patron.isNotBlank()) {
+                Surface(
+                    color = SurfacePill,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "patrón: ${resolver.patron}",
+                        style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 11.sp),
+                        color = TextMuted,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(10.dp)
+                    )
+                }
+            }
+
             if (resolver.script.isNotBlank()) {
                 Surface(
                     color = SurfacePill,
@@ -1857,11 +1884,10 @@ private fun ResolverCard(
 @Composable
 private fun AddResolverDialog(
     onDismiss: () -> Unit,
-    onConfirm: (String, String, String) -> Unit
+    onConfirm: (String) -> Unit
 ) {
-    var name by remember { mutableStateOf("") }
-    var hosts by remember { mutableStateOf("") }
-    var script by remember { mutableStateOf("") }
+    var rawJson by remember { mutableStateOf("") }
+    val parseados = remember(rawJson) { ResolverConfig.parse(rawJson) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1872,41 +1898,40 @@ private fun AddResolverDialog(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Nombre") },
-                    singleLine = true
-                )
-                OutlinedTextField(
-                    value = hosts,
-                    onValueChange = { hosts = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Hosts del servidor (separados por coma)") },
-                    placeholder = { Text("waaw.to, netu.tv, filemoon.sx") },
-                    singleLine = true
-                )
-                OutlinedTextField(
-                    value = script,
-                    onValueChange = { script = it },
+                    value = rawJson,
+                    onValueChange = { rawJson = it },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(160.dp),
-                    label = { Text("Script JS") },
+                        .height(200.dp),
+                    label = { Text("JSON del resolver") },
                     textStyle = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 12.sp),
-                    placeholder = { Text("return [{ url: 'https://...m3u8' }];") }
+                    placeholder = {
+                        Text(
+                            text = RESOLVER_EXAMPLE_JSON,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 10.sp
+                        )
+                    }
                 )
                 Text(
-                    text = "Se usa también el botón \"Resolver\" del reproductor cuando un servidor falla.",
+                    text = when {
+                        rawJson.isBlank() -> "Pegá el JSON y listo: basta nombre, coincide (hosts) y patron o script."
+                        parseados.isEmpty() -> "No pude leerlo: hacen falta \"coincide\" y \"patron\" (o \"script\")."
+                        parseados.size == 1 -> "✓ ${parseados.first().name} · ${parseados.first().hostLabel}"
+                        else -> "✓ ${parseados.size} resolvers: ${parseados.joinToString { it.name }}"
+                    },
                     style = MaterialTheme.typography.labelSmall,
-                    color = TextMuted
+                    color = if (rawJson.isNotBlank() && parseados.isEmpty()) StarGold else TextMuted
                 )
+                TextButton(onClick = { rawJson = RESOLVER_EXAMPLE_JSON }) {
+                    Text("Usar ejemplo (Netu)")
+                }
             }
         },
         confirmButton = {
             Button(
-                onClick = { onConfirm(name, hosts, script) },
-                enabled = hosts.isNotBlank() && script.isNotBlank()
+                onClick = { onConfirm(rawJson) },
+                enabled = parseados.isNotEmpty()
             ) {
                 Text("Agregar")
             }

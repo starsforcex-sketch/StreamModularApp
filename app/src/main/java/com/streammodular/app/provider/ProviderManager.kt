@@ -11,6 +11,7 @@ import com.streammodular.app.scanner.UrlScanner
 import com.streammodular.app.script.ScriptMapping
 import com.streammodular.app.script.ScriptSandbox
 import com.streammodular.app.spec.SpecEngine
+import com.streammodular.app.spec.SpecResolver
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -194,22 +195,24 @@ class ProviderManager(
 
     fun getAllResolvers(): List<ResolverConfig> = resolvers.toList()
 
-    fun addResolver(name: String, hosts: String, script: String): ResolverConfig {
-        val hostList = hosts.split(',', '\n', ' ')
-            .map { it.trim().lowercase() }
-            .filter { it.isNotBlank() }
-            .distinct()
-        val resolver = ResolverConfig(
-            id = "res_${UUID.randomUUID().toString().take(8)}",
-            name = name.trim().ifBlank { hostList.firstOrNull() ?: "Resolver" },
-            hosts = hostList,
-            script = script.trim(),
-            enabled = true,
-            isBuiltIn = false
-        )
-        resolvers.add(resolver)
+    /** Agrega los resolvers ya parseados desde el JSON pegado en Configuración. */
+    fun addResolvers(nuevos: List<ResolverConfig>): List<ResolverConfig> {
+        val creados = nuevos.map { nuevo ->
+            // Reemplaza uno previo con el mismo nombre y hosts en lugar de duplicarlo.
+            resolvers.removeAll {
+                !it.isBuiltIn && it.name.equals(nuevo.name, ignoreCase = true) &&
+                    it.hostLabel.equals(nuevo.hostLabel, ignoreCase = true)
+            }
+            val creado = nuevo.copy(
+                id = "res_${UUID.randomUUID().toString().take(8)}",
+                enabled = true,
+                isBuiltIn = false
+            )
+            resolvers.add(creado)
+            creado
+        }
         saveResolvers()
-        return resolver
+        return creados
     }
 
     fun updateResolverScript(id: String, script: String) {
@@ -248,6 +251,21 @@ class ProviderManager(
             putAll(server.headers)
         }
         val html = scriptSandbox.prefetchHtml(server.url, requestHeaders)
+
+        // Resolver de planilla: sin script, se busca la regex en el HTML del embed.
+        if (resolver.isPatternResolver) {
+            val spec = SpecResolver(
+                nombre = resolver.name,
+                coincide = resolver.hostLabel,
+                selector = resolver.selector,
+                patron = resolver.patron,
+                atributo = resolver.atributo
+            )
+            val resuelto = runCatching { specEngine.resolveEmbed(spec, server.url, html) }
+                .getOrNull() ?: return emptyList()
+            return listOf(resuelto)
+        }
+
         val input = buildJsonObject {
             put("mode", "resolve")
             put("url", server.url)

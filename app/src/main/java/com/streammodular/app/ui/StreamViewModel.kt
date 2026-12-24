@@ -519,12 +519,26 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
 
     // ---------------- Resolvers de video ----------------
 
-    fun addResolver(name: String, hosts: String, script: String) {
-        val created = providerManager.addResolver(name, hosts, script)
+    /** Agrega uno o varios resolvers desde el JSON pegado (objeto, array o planilla). */
+    fun addResolver(rawJson: String) {
+        val parseados = ResolverConfig.parse(rawJson)
+        if (parseados.isEmpty()) {
+            _uiState.update {
+                it.copy(
+                    statusMessage = "JSON de resolver inválido: hacen falta \"coincide\" y \"patron\" (o \"script\")"
+                )
+            }
+            return
+        }
+        val creados = providerManager.addResolvers(parseados)
         _uiState.update {
             it.copy(
                 resolvers = providerManager.getAllResolvers(),
-                statusMessage = "Resolver '${created.name}' agregado"
+                statusMessage = if (creados.size == 1) {
+                    "Resolver '${creados.first().name}' agregado (${creados.first().hostLabel})"
+                } else {
+                    "${creados.size} resolvers agregados"
+                }
             )
         }
     }

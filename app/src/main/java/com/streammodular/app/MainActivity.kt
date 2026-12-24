@@ -238,9 +238,7 @@ fun StreamModularAppRoot(
                     onToggleModule = viewModel::toggleModule,
                     onRemoveModule = viewModel::removeModule,
                     onAddSpecModule = { rawJson -> viewModel.addSpecModule(rawJson) },
-                    onAddResolver = { name, hosts, script ->
-                        viewModel.addResolver(name, hosts, script)
-                    },
+                    onAddResolver = { rawJson -> viewModel.addResolver(rawJson) },
                     onToggleResolver = viewModel::toggleResolver,
                     onRemoveResolver = viewModel::removeResolver
                 )
