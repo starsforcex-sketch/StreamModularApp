@@ -721,9 +721,11 @@ fun ModulesScreen(
     onActivateModuleForHome: (String) -> Unit,
     onScanSubdomainOrRoute: (String) -> Unit,
     onRemoveModule: (String) -> Unit,
+    onRefresh: () -> Unit,
     onAddModule: (String, String, ModuleType, String, String, String, String, String, String) -> Unit
 ) {
     var showAddDialog by remember { mutableStateOf(false) }
+    var showSpecDialog by remember { mutableStateOf(false) }
     var quickUrl by remember { mutableStateOf("") }
     var quickName by remember { mutableStateOf("") }
 
@@ -748,23 +750,77 @@ fun ModulesScreen(
         ) {
             item {
                 Text(
-                    text = "Config. • Módulos URL",
+                    text = "Configuración",
                     color = Color.White,
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "Ingresa el URL de la página. Se extraerán sus subdominios, rutas de películas/series, sinopsis, capítulos, temporadas y servidores, y se actualizará Inicio automáticamente.",
+                    text = "Las planillas JSON dicen cómo leer cada sitio: catálogo, búsqueda, ficha, capítulos, servidores y sus resolvers. La página se toma de la planilla activa, así que no hace falta pegar URLs.",
                     style = MaterialTheme.typography.bodySmall,
                     color = TextMuted,
-                    modifier = Modifier.padding(top = 4.dp, bottom = 8.dp)
+                    modifier = Modifier.padding(top = 4.dp, bottom = 10.dp)
+                )
+
+                val specCount = uiState.modules.count { it.moduleType == ModuleType.SPEC }
+                val specActive = uiState.modules.count { it.moduleType == ModuleType.SPEC && it.enabled }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Scripts · planillas JSON",
+                            color = AccentPurple,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "$specCount agregadas · $specActive activas",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextMuted
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Button(
+                    onClick = { showSpecDialog = true },
+                    colors = ButtonDefaults.buttonColors(containerColor = AccentPurpleDeep),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Agregar planilla JSON")
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                OutlinedButton(
+                    onClick = onRefresh,
+                    enabled = !uiState.isLoadingCatalogs,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(if (uiState.isLoadingCatalogs) "Conectando..." else "Conectar y extraer todo")
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+                Text(
+                    text = "¿Sitio sin planilla? Escaneo automático por URL",
+                    color = Color.White,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold
                 )
 
                 // Tarjeta directa para ingresar el URL del módulo
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     colors = CardDefaults.cardColors(containerColor = CardDark),
-                    border = BorderStroke(1.dp, AccentPurpleDeep)
+                    border = BorderStroke(1.dp, BorderDark)
                 ) {
                     Column(
                         modifier = Modifier.padding(12.dp),
@@ -931,6 +987,17 @@ fun ModulesScreen(
         }
     }
 
+    if (showSpecDialog) {
+        AddModuleDialog(
+            initialType = ModuleType.SPEC,
+            onDismiss = { showSpecDialog = false },
+            onConfirm = { name, url, type, itemSel, titleSel, linkSel, imgSel, script, spec ->
+                onAddModule(name, url, type, itemSel, titleSel, linkSel, imgSel, script, spec)
+                showSpecDialog = false
+            }
+        )
+    }
+
     if (showAddDialog) {
         AddModuleDialog(
             onDismiss = { showAddDialog = false },
@@ -944,12 +1011,13 @@ fun ModulesScreen(
 
 @Composable
 fun AddModuleDialog(
+    initialType: ModuleType = ModuleType.HTML_AUTO,
     onDismiss: () -> Unit,
     onConfirm: (String, String, ModuleType, String, String, String, String, String, String) -> Unit
 ) {
     var name by remember { mutableStateOf("") }
     var url by remember { mutableStateOf("") }
-    var type by remember { mutableStateOf(ModuleType.HTML_AUTO) }
+    var type by remember { mutableStateOf(initialType) }
     var itemSelector by remember { mutableStateOf("") }
     var titleSelector by remember { mutableStateOf("") }
     var linkSelector by remember { mutableStateOf("") }

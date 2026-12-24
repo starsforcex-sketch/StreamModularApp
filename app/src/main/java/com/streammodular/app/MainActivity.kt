@@ -267,6 +267,7 @@ fun StreamModularAppRoot(
                         selectedTab = 1
                     },
                     onRemoveModule = viewModel::removeModule,
+                    onRefresh = viewModel::loadCatalogs,
                     onAddModule = { name, url, type, itemSel, titleSel, linkSel, imgSel, script, spec ->
                         viewModel.addModule(
                             name = name,
