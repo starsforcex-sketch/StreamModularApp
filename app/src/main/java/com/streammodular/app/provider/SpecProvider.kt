@@ -29,18 +29,31 @@ class SpecProvider(
     }
 
     override suspend fun loadDetails(url: String): MediaItem {
-        val current = spec ?: return MediaItem(
-            id = url.hashCode().toString(),
-            title = url.substringAfterLast('/').ifBlank { config.name },
-            url = url,
-            providerId = config.id
+        val current = spec ?: return fallback(
+            url,
+            "el JSON del módulo no es válido: " +
+                (SpecModule.validate(config.specJson) ?: "revisá la planilla en Configuración")
         )
-        val media = engine.loadDetails(current, url)
-        return media.copy(
-            providerId = config.id,
-            servers = engine.resolveServers(current, media.servers)
-        )
+        return try {
+            val media = engine.loadDetails(current, url)
+            val servidores = runCatching { engine.resolveServers(current, media.servers) }
+                .getOrDefault(media.servers)
+            media.copy(providerId = config.id, servers = servidores)
+        } catch (cancel: kotlinx.coroutines.CancellationException) {
+            throw cancel
+        } catch (t: Throwable) {
+            fallback(url, "error al leer la ficha: ${t::class.simpleName}: ${t.message}")
+        }
     }
+
+    /** Ficha mínima con el motivo del fallo, para que la app nunca muestre "sin lectura". */
+    private fun fallback(url: String, motivo: String): MediaItem = MediaItem(
+        id = url.hashCode().toString(),
+        title = url.substringAfterLast('/').ifBlank { config.name },
+        url = url,
+        providerId = config.id,
+        diagnostic = "$motivo · ${config.baseUrl}"
+    )
 
     override suspend fun extractServers(url: String): List<VideoServer> {
         val current = spec ?: return emptyList()

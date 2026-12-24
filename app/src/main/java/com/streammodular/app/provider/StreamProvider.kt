@@ -73,8 +73,20 @@ class DynamicUrlProvider(
     }
 
     override suspend fun loadDetails(url: String): MediaItem {
-        val result = scanner.scanUrl(url, config)
-        return result.mediaDetails ?: MediaItem(
+        val result = try {
+            scanner.scanUrl(url, config)
+        } catch (cancel: kotlinx.coroutines.CancellationException) {
+            throw cancel
+        } catch (t: Throwable) {
+            return MediaItem(
+                id = url.hashCode().toString(),
+                title = url.substringAfterLast('/').ifBlank { config.name },
+                url = url,
+                providerId = config.id,
+                diagnostic = "error al leer la ficha: ${t::class.simpleName}: ${t.message}"
+            )
+        }
+        val detalle = result.mediaDetails ?: MediaItem(
             id = url.hashCode().toString(),
             title = result.pageTitle,
             url = url,
@@ -82,6 +94,13 @@ class DynamicUrlProvider(
             providerId = config.id,
             episodes = result.episodes,
             servers = result.videoServers
+        )
+        // Este módulo no llenaba el diagnóstico: la pantalla quedaba en "sin lectura".
+        return detalle.copy(
+            diagnostic = detalle.diagnostic ?: (
+                "escaneo ${result.detectedType} · ${result.episodes.size} capítulos · " +
+                    "${result.videoServers.size} servidores · módulo ${config.name}"
+                )
         )
     }
 

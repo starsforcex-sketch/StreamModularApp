@@ -243,8 +243,25 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun fetchDetails(item: MediaItem) {
         viewModelScope.launch {
-            val provider = providerManager.getProvider(item.providerId)
-            val detailed = runCatching { provider.loadDetails(item.url) }.getOrDefault(item)
+            val provider = runCatching { providerManager.getProvider(item.providerId) }.getOrNull()
+            if (provider == null) {
+                _uiState.update {
+                    it.copy(
+                        isLoadingDetails = false,
+                        selectedMedia = item.copy(
+                            diagnostic = "módulo ${item.providerId} no encontrado · volvé a pegar la planilla en Configuración"
+                        ),
+                        statusMessage = "El módulo de '${item.title}' ya no está cargado"
+                    )
+                }
+                return@launch
+            }
+            val detailed = runCatching { provider.loadDetails(item.url) }.getOrElse { error ->
+                item.copy(
+                    diagnostic = "el módulo falló al leer la ficha: " +
+                        "${error::class.simpleName}: ${error.message}"
+                )
+            }
             val merged = item.copy(
                 posterUrl = item.posterUrl ?: detailed.posterUrl,
                 description = detailed.description ?: item.description,
@@ -256,7 +273,7 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
                 diagnostic = when {
                     !detailed.diagnostic.isNullOrBlank() -> detailed.diagnostic
                     !item.diagnostic.isNullOrBlank() -> item.diagnostic
-                    else -> "sin lectura · módulo ${item.providerId}"
+                    else -> "sin lectura · ${provider.config.name} (${provider.config.baseUrl}) · id ${item.providerId}"
                 }
             )
             val resolvedServers = applyResolversSafely(item.url, merged.servers)
