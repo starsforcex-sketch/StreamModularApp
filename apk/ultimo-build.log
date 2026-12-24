@@ -1,7 +1,7 @@
 ### Errores de compilación
 
 ### Resumen de Gradle
-BUILD SUCCESSFUL in 1m 24s
+BUILD SUCCESSFUL in 1m 39s
 22 actionable tasks: 22 executed
 > Task :app:preBuild UP-TO-DATE
 > Task :app:preDebugBuild UP-TO-DATE
@@ -13,7 +13,7 @@ BUILD SUCCESSFUL in 1m 24s
 > Task :app:generateDebugResources UP-TO-DATE
 > Task :app:mergeDebugResources UP-TO-DATE
 --
-BUILD SUCCESSFUL in 1m
+BUILD SUCCESSFUL in 1m 30s
 35 actionable tasks: 19 executed, 16 up-to-date
 
 ### Pruebas fallidas
@@ -61,8 +61,8 @@ testcase name="parseHtmlResponse extracts homepage movies and series sections pl
 > Task :app:parseDebugLocalResources
 > Task :app:processDebugMainManifest
 > Task :app:processDebugManifest
-> Task :app:javaPreCompileDebug
 > Task :app:processDebugManifestForPackage
+> Task :app:javaPreCompileDebug
 > Task :app:preDebugUnitTestBuild UP-TO-DATE
 > Task :app:javaPreCompileDebugUnitTest
 > Task :app:processDebugResources
@@ -71,16 +71,16 @@ testcase name="parseHtmlResponse extracts homepage movies and series sections pl
 w: file:///home/runner/work/StreamModularApp/StreamModularApp/app/src/main/java/com/streammodular/app/ui/PlayerScreen.kt:115:57 'val Icons.Filled.OpenInNew: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.OpenInNew.
 
 > Task :app:compileDebugJavaWithJavac NO-SOURCE
-> Task :app:processDebugJavaRes
 > Task :app:bundleDebugClassesToCompileJar
 > Task :app:bundleDebugClassesToRuntimeJar
+> Task :app:processDebugJavaRes
 > Task :app:compileDebugUnitTestKotlin
 > Task :app:compileDebugUnitTestJavaWithJavac NO-SOURCE
 > Task :app:processDebugUnitTestJavaRes
 > Task :app:testDebugUnitTest
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1798081972670.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1798082654215.json
 
-BUILD SUCCESSFUL in 1m 24s
+BUILD SUCCESSFUL in 1m 39s
 22 actionable tasks: 22 executed
 > Task :app:preBuild UP-TO-DATE
 > Task :app:preDebugBuild UP-TO-DATE
@@ -128,7 +128,7 @@ Unable to strip the following libraries, packaging them as they are: libandroidx
 > Task :app:packageDebug
 > Task :app:createDebugApkListingFileRedirect
 > Task :app:assembleDebug
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1798082054015.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1798082749500.json
 
-BUILD SUCCESSFUL in 1m
+BUILD SUCCESSFUL in 1m 30s
 35 actionable tasks: 19 executed, 16 up-to-date
