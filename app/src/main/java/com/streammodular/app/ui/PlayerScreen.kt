@@ -143,6 +143,12 @@ fun PlayerScreen(
     // Panel de tamaño dentro de pantalla completa.
     var panelTamano by remember { mutableStateOf(false) }
 
+    // Al entrar en pantalla completa el panel se muestra solo un momento, así se ve
+    // que ahí se cambia el tamaño y el formato.
+    LaunchedEffect(pantallaCompleta) {
+        if (pantallaCompleta) panelTamano = true
+    }
+
     // El panel se cierra solo para no tapar el video.
     LaunchedEffect(panelTamano, pantallaCompleta) {
         if (panelTamano && pantallaCompleta) {
@@ -343,13 +349,7 @@ fun PlayerScreen(
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(6.dp))
-                    ChipsAjuste(ajuste = ajuste, onAjuste = { ajuste = it })
-
-                    Spacer(modifier = Modifier.height(6.dp))
-                    ChipsFormato(formato = formato, onFormato = { formato = it })
-
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
                     Text(
                         text = "Fuente: ${currentServer.url}",
                         style = MaterialTheme.typography.bodySmall,
