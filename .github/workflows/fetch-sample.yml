@@ -1,0 +1,35 @@
+name: Muestras HTML (temporal)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar páginas de muestra
+        run: |
+          mkdir -p muestras
+          UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+          fetch() {
+            name="$1"; url="$2"
+            code=$(curl -sS -L --max-time 40 -A "$UA" -H "Accept-Language: es-MX,es;q=0.9" \
+              -o "muestras/$name.html" -w "%{http_code}" "$url" || echo "000")
+            echo "$name -> $code ($(wc -c < "muestras/$name.html" 2>/dev/null || echo 0) bytes)" >> muestras/resumen.txt
+          }
+          fetch inicio "https://tioanime.com/"
+          fetch directorio "https://tioanime.com/directorio"
+          fetch anime_demons "https://tioanime.com/anime/demons-crest"
+          fetch anime_beerus "https://tioanime.com/anime/dragon-ball-super-beerus"
+          fetch anime_onepiece "https://tioanime.com/anime/one-piece"
+          fetch ver_demons "https://tioanime.com/ver/demons-crest-1"
+          fetch ver_beerus "https://tioanime.com/ver/dragon-ball-super-beerus-1"
+          fetch ver_onepiece "https://tioanime.com/ver/one-piece-1"
+          fetch buscar "https://tioanime.com/directorio?q=dragon"
+          cat muestras/resumen.txt
+      - name: Subir muestras
+        uses: actions/upload-artifact@v4
+        with:
+          name: muestras-html
+          path: muestras/
+          retention-days: 3
