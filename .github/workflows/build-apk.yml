@@ -14,7 +14,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     env:
-      BUILD_LOG: ${{ runner.temp }}/build.log
+      BUILD_LOG: ${{ github.workspace }}/build.log
     steps:
       - name: Descargar el proyecto
         uses: actions/checkout@v4
