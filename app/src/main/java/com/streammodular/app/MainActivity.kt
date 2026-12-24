@@ -265,7 +265,8 @@ fun StreamModularAppRoot(
                     onItemClick = { item ->
                         viewModel.openMediaDetails(item)
                         showDetailScreen = 1
-                    }
+                    },
+                    onGoToModules = { selectedTab = 3 }
                 )
                 1 -> FavoritesScreen(
                     uiState = uiState,

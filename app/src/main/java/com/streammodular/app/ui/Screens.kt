@@ -86,6 +86,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -115,7 +116,8 @@ fun CatalogScreen(
     uiState: StreamUiState,
     onSearchChange: (String) -> Unit,
     onRefresh: () -> Unit,
-    onItemClick: (MediaItem) -> Unit
+    onItemClick: (MediaItem) -> Unit,
+    onGoToModules: () -> Unit = {}
 ) {
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { 2 })
     val coroutineScope = rememberCoroutineScope()
@@ -273,9 +275,9 @@ fun CatalogScreen(
         ) { page ->
             val pageItems = if (page == 0) movies else series
             val emptyMsg = if (page == 0) {
-                "No hay películas cargadas. Agrega un módulo desde Módulos."
+                "Todavía no hay nada en Inicio. Pegá la planilla JSON de un sitio en Módulos y aparece acá."
             } else {
-                "No hay series cargadas. Revisa el módulo JSON en Configuración."
+                "Todavía no hay series. Si el sitio las tiene, vas a verlas acá."
             }
 
             if (pageItems.isEmpty() && !uiState.isLoadingCatalogs) {
@@ -285,11 +287,21 @@ fun CatalogScreen(
                         .padding(32.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = emptyMsg,
-                        color = TextMuted,
-                        style = MaterialTheme.typography.bodyMedium
-                    )
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = emptyMsg,
+                            color = TextMuted,
+                            style = MaterialTheme.typography.bodyMedium,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(modifier = Modifier.height(14.dp))
+                        Button(
+                            onClick = onGoToModules,
+                            colors = ButtonDefaults.buttonColors(containerColor = AccentPurple)
+                        ) {
+                            Text("Cargar un módulo")
+                        }
+                    }
                 }
             } else {
                 LazyVerticalGrid(

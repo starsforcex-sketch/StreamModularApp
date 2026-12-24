@@ -28,7 +28,6 @@ class ProviderManager(
 ) {
     private val prefs = context.getSharedPreferences("stream_modular_prefs", Context.MODE_PRIVATE)
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
-    private val demoProvider = DemoPublicCatalogProvider()
     private val appContext = context.applicationContext
 
     /** Motor que ejecuta los scripts del usuario (script de página y resolvers). */
@@ -57,8 +56,11 @@ class ProviderManager(
                 modules.addAll(saved)
             }
         }
-        if (modules.none { it.id == demoProvider.config.id }) {
-            modules.add(0, demoProvider.config)
+        // Las versiones anteriores traían un "Catálogo Demo": se elimina de lo guardado.
+        val sinDemo = modules.filterNot { it.id == ID_DEMO_VIEJO || it.isBuiltIn }
+        if (sinDemo.size != modules.size) {
+            modules.clear()
+            modules.addAll(sinDemo)
             saveModules()
         }
     }
@@ -104,12 +106,6 @@ class ProviderManager(
             enabled = true,
             isBuiltIn = false
         )
-        // Al agregar un módulo propio, desactivamos el catálogo demo para que Inicio muestre el módulo del usuario
-        for (i in modules.indices) {
-            if (modules[i].id == demoProvider.config.id) {
-                modules[i] = modules[i].copy(enabled = false)
-            }
-        }
         modules.add(0, config)
         saveModules()
         return config
@@ -144,18 +140,11 @@ class ProviderManager(
 
     fun removeModule(id: String) {
         invalidarCatalogo()
-        modules.removeAll { it.id == id && !it.isBuiltIn }
-        if (modules.none { it.enabled }) {
-            val demoIdx = modules.indexOfFirst { it.id == demoProvider.config.id }
-            if (demoIdx != -1) {
-                modules[demoIdx] = modules[demoIdx].copy(enabled = true)
-            }
-        }
+        modules.removeAll { it.id == id }
         saveModules()
     }
 
     fun getProvider(providerId: String): StreamProvider {
-        if (providerId == demoProvider.config.id) return demoProvider
         val config = modules.firstOrNull { it.id == providerId }
         return if (config != null) {
             providerFor(config)
@@ -375,10 +364,10 @@ class ProviderManager(
     }
 
     private suspend fun cargarTodosLosCatalogos(): List<CatalogSection> = coroutineScope {
-        // Si hay planillas JSON activas, Inicio se llena solo con ellas (sin la demo).
+        // Si hay planillas JSON activas, Inicio se llena sólo con ellas.
         val enabled = modules.filter { it.enabled }
         val active = if (enabled.any { it.moduleType == ModuleType.SPEC }) {
-            enabled.filterNot { it.isBuiltIn }
+            enabled.filter { it.moduleType == ModuleType.SPEC }
         } else {
             enabled
         }
@@ -396,6 +385,9 @@ class ProviderManager(
 
         /** Tope de extracciones por hosting en una misma página, para no demorar la ficha. */
         private const val MAX_EXTRACTORES = 4
+
+        /** Id del catálogo demo que traían las versiones viejas (se limpia al cargar). */
+        private const val ID_DEMO_VIEJO = "demo_public"
 
         /** Cuánto vale el catálogo en memoria (5 minutos). */
         private const val TTL_CATALOGO_MS = 5 * 60 * 1000L
