@@ -1,0 +1,59 @@
+{
+  "formato": "streamer-modular/2",
+  "modulo": {
+    "nombre": "TioAnime",
+    "baseUrl": "https://tioanime.com",
+    "version": 3
+  },
+  "inicio": {
+    "peliculas": "",
+    "series": "/directorio",
+    "tarjeta": "article.anime, ul.animes li, a[href*='/anime/']",
+    "titulo": "h3, .title, .h a",
+    "poster": "img"
+  },
+  "buscador": {
+    "ruta": "/directorio?q={q}",
+    "tarjeta": "article.anime, ul.animes li"
+  },
+  "ficha": {
+    "sinopsis": "p.description, .Description p, .sinopsis",
+    "generos": "p.genres a, .genres a",
+    "portada": "img.anime_poster, .poster img, article img"
+  },
+  "temporadas": {
+    "bloque": "NO_APLICA"
+  },
+  "capitulos": {
+    "tipo": "dom",
+    "enlace": "ul.episodes li a, a[href*='/ver/']"
+  },
+  "servidores": {
+    "tipo": "javascript",
+    "variable": "var videos =",
+    "selector": ""
+  },
+  "resolvers": [
+    {
+      "nombre": "Mixdrop",
+      "coincide": "mixdrop.ag,mixdrop.co,mixdrop.to,mixdrop.sx",
+      "patron": "wurl\\s*[=:]\\s*[\"']((?://|https?://)[^\"']+)[\"']",
+      "selector": "",
+      "atributo": ""
+    },
+    {
+      "nombre": "Filemoon",
+      "coincide": "bysesukior.com,filemoon.sx,filemoon.to",
+      "patron": "(?:file|hls|src)\\s*[=:]\\s*[\"'](https?://[^\"']+\\.m3u8[^\"']*)[\"']",
+      "selector": "",
+      "atributo": ""
+    },
+    {
+      "nombre": "Streamwish",
+      "coincide": "dhcplay.com,streamwish.to,streamwish.com",
+      "patron": "(?:file|hls|src)\\s*[=:]\\s*[\"'](https?://[^\"']+\\.m3u8[^\"']*)[\"']",
+      "selector": "",
+      "atributo": ""
+    }
+  ]
+}

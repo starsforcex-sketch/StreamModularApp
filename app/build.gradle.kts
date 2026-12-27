@@ -62,7 +62,26 @@ android {
     buildFeatures {
         compose = true
     }
+
+    // Las planillas viven en /planes (a la vista, fáciles de editar) y se copian a los
+    // assets en cada build: una actualización de la app trae la planilla al día.
+    sourceSets.getByName("main").assets.srcDir(
+        layout.buildDirectory.dir("planillasAssets")
+    )
 }
+
+val planillasCopiadas = layout.buildDirectory.dir("planillasAssets")
+val copiarPlanillas = tasks.register<Copy>("copiarPlanillas") {
+    from(rootProject.file("planes")) {
+        include("*.json")
+        exclude("PLANTILLA-GENERAL.json")
+        exclude("*.min.json")
+    }
+    into(planillasCopiadas.map { it.dir("planillas") })
+}
+tasks.named("preBuild") { dependsOn(copiarPlanillas) }
+tasks.matching { it.name.startsWith("merge") && it.name.endsWith("Assets") }
+    .configureEach { dependsOn(copiarPlanillas) }
 
 configurations.configureEach {
     // Alguna dependencia de MoonGetter arrastra OkHttp 5, que exige compileSdk 37.

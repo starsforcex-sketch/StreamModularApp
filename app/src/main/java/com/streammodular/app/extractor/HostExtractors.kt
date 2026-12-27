@@ -42,7 +42,8 @@ class HostExtractors(
                 doodstream(server.url, referer)
             host.contains("mixdrop") -> {
                 val html = descargar(server.url, referer)
-                fuenteMixdrop(html)?.let { listOf(crear("Mixdrop", it, server.url)) } ?: emptyList()
+                (fuenteMixdrop(html) ?: fuentesDePlayer(html).firstOrNull())
+                    ?.let { listOf(crear("Mixdrop", it, server.url)) } ?: emptyList()
             }
             host.contains("ok.ru") || host.contains("okru") -> {
                 val html = descargar(server.url, referer)
@@ -54,27 +55,16 @@ class HostExtractors(
                 val html = descargar(server.url, referer)
                 fuentesUqload(html).map { listOf(crear("Uqload", it, server.url)) }.flatten()
             }
-            host.contains("lulustream") || host.contains("luluvdo") -> {
-                val html = descargar(server.url, referer)
-                (fuenteFilemoon(html) ?: generico(html))
-                    ?.let { listOf(crear("Lulustream", it, server.url)) } ?: emptyList()
-            }
-            host.contains("filemoon") || host.contains("byse") -> {
-                val html = descargar(server.url, referer)
-                (fuenteFilemoon(html) ?: generico(html))
-                    ?.let { listOf(crear(server.name.ifBlank { "Filemoon" }, it, server.url)) } ?: emptyList()
-            }
+            host.contains("lulustream") || host.contains("luluvdo") ->
+                desdePlayer(server.url, referer, "Lulustream")
+            host.contains("filemoon") || host.contains("byse") ->
+                desdePlayer(server.url, referer, server.name.ifBlank { "Filemoon" })
             host.contains("streamwish") || host.contains("vidhide") || host.contains("filelions") ||
                 host.contains("streamhide") || host.contains("hglink") || host.contains("smoothpre") ||
-                host.contains("vadbam") || host.contains("dhcplay") || host.contains("movearnpre") -> {
-                val html = descargar(server.url, referer)
-                (fuenteFilemoon(html) ?: generico(html))
-                    ?.let { listOf(crear(server.name.ifBlank { "Streamwish" }, it, server.url)) } ?: emptyList()
-            }
-            else -> {
-                val html = descargar(server.url, referer)
-                generico(html)?.let { listOf(crear(server.name, it, server.url)) } ?: emptyList()
-            }
+                host.contains("vadbam") || host.contains("dhcplay") || host.contains("movearnpre") ||
+                host.contains("mmdplay") || host.contains("videowish") || host.contains("playerwish") ->
+                desdePlayer(server.url, referer, server.name.ifBlank { "Streamwish" })
+            else -> desdePlayer(server.url, referer, server.name)
         }
 
         if (propios.isNotEmpty()) return propios
@@ -168,6 +158,76 @@ class HostExtractors(
             .find(html)?.groupValues?.getOrNull(1)
     }
 
+    /**
+     * Reúne todos los enlaces de video del HTML de un reproductor: Filemoon, Streamwish,
+     * Vidhide, Dhcplay, Lulustream y compañía esconden el `master.m3u8` dentro de un
+     * `eval(function(p,a,c,k,e,d){…})` (a veces empaquetado dos veces) o de un `atob(...)`.
+     */
+    fun fuentesDePlayer(html: String): List<String> {
+        if (html.isBlank()) return emptyList()
+        val textos = buildList {
+            add(html)
+            var capa = html
+            repeat(2) {
+                capa = JsUnpacker.unpack(capa)
+                if (capa.isBlank()) return@repeat
+                add(capa)
+            }
+            // Manifiestos guardados en base64 (atob("…") o data:…;base64,…).
+            for (bloque in Regex("""atob\(\s*["']([A-Za-z0-9+/=]{40,})["']\s*\)""").findAll(html)) {
+                val texto = runCatching { Base64Lite.decode(bloque.groupValues[1]) }.getOrNull()
+                if (!texto.isNullOrBlank()) add(texto)
+            }
+            for (bloque in Regex(""";base64,([A-Za-z0-9+/=]{40,})""").findAll(html)) {
+                val texto = runCatching { Base64Lite.decode(bloque.groupValues[1]) }.getOrNull()
+                if (!texto.isNullOrBlank()) add(texto)
+            }
+        }
+        val patrones = listOf(
+            Regex("""(https?://[^\s"'<>\\]+\.m3u8[^\s"'<>\\]*)"""),
+            Regex("""["'](?:file|src|source|hls[0-9]?|master)["']?\s*[:=]\s*["'](https?://[^"']+)["']"""),
+            Regex("""(https?://[^\s"'<>\\]+\.mpd[^\s"'<>\\]*)"""),
+            Regex("""(https?://[^\s"'<>\\]+\.(?:mp4|webm)[^\s"'<>\\]*)""")
+        )
+        val salida = LinkedHashSet<String>()
+        for (texto in textos) {
+            for (patron in patrones) {
+                for (match in patron.findAll(texto).take(4)) {
+                    val url = match.groupValues.getOrNull(1)
+                        ?.replace("\\/", "/")?.replace("&amp;", "&")?.trim()
+                        ?: continue
+                    if (!url.startsWith("http")) continue
+                    // Algunos manifiestos no llevan extensión limpia o traen token de sesión.
+                    val pareceVideo = esVideo(url) || url.contains(".m3u8") ||
+                        url.contains(".mpd") || url.contains(".mp4")
+                    if (!pareceVideo) continue
+                    if (esBasuraDePlayer(url)) continue
+                    salida += url
+                }
+            }
+        }
+        return salida.toList()
+    }
+
+    /** Publicidad y miniaturas que aparecen en el mismo HTML del player. */
+    private fun esBasuraDePlayer(url: String): Boolean {
+        if (FiltroServidores.esAnuncio(url)) return true
+        val ruta = url.lowercase()
+        return ruta.contains("/preview/") || ruta.contains("thumb") || ruta.contains("/sprite/") ||
+            ruta.contains("poster.") || ruta.contains("trailer")
+    }
+
+    /** Descarga el embed y devuelve todos los videos que publique su player. */
+    private suspend fun desdePlayer(embed: String, referer: String, nombre: String): List<VideoServer> {
+        val html = descargar(embed, referer)
+        if (html.isBlank()) return emptyList()
+        val urls = fuentesDePlayer(html)
+        if (urls.isEmpty()) return emptyList()
+        return urls.take(4).map { url ->
+            crear(nombre.ifBlank { "Video" }, url, embed)
+        }.distinctBy { it.url }
+    }
+
     /** Último recurso: cualquier m3u8/mp4 que aparezca en el HTML o en su JS empaquetado. */
     fun generico(html: String): String? {
         if (html.isBlank()) return null
@@ -194,7 +254,8 @@ class HostExtractors(
         val player = "$origen/player/embed_player.php?vid=$vid&autoplay=no"
         val html = descargar(player, referer)
         if (html.isBlank()) return emptyList()
-        generico(html)?.let { return listOf(crear("Netu", it, embed)) }
+        (generico(html) ?: fuentesDePlayer(html).firstOrNull())
+            ?.let { return listOf(crear("Netu", it, embed)) }
 
         val base64 = Regex("""base64,([A-Za-z0-9+/=]+)""")
             .find(html)?.groupValues?.getOrNull(1) ?: return emptyList()
@@ -215,6 +276,9 @@ class HostExtractors(
         if (respuesta.isBlank()) return emptyList()
 
         // El enlace final viene como "#" + tríos hexadecimales (un carácter por trío).
+        fuentesDePlayer(respuesta + "\n" + JsUnpacker.unpack(respuesta))
+            .firstOrNull()
+            ?.let { return listOf(crear("Netu", it, embed)) }
         val hex = Regex("""["']#([0-9a-fA-F]{30,})["']""")
             .find(respuesta)?.groupValues?.getOrNull(1) ?: return emptyList()
         val enlace = hex.chunked(3)

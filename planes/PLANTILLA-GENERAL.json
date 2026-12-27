@@ -1,0 +1,41 @@
+{
+  "formato": "streamer-modular/2",
+  "modulo": {
+    "nombre": "Nombre del sitio",
+    "baseUrl": "https://ejemplo.com",
+    "version": 1
+  },
+  "inicio": {
+    "peliculas": "",
+    "series": "/series",
+    "tarjeta": "article, .card, li.item",
+    "titulo": "h3, .title, a",
+    "poster": "img"
+  },
+  "buscador": {
+    "ruta": "/buscar?q={q}",
+    "tarjeta": "article, .card, li.item"
+  },
+  "ficha": {
+    "sinopsis": "p.sinopsis, .description, .sinopsis",
+    "generos": ".generos a, .genres a",
+    "portada": "img.poster, .cover img"
+  },
+  "temporadas": {
+    "bloque": "NO_APLICA"
+  },
+  "capitulos": {
+    "tipo": "dom",
+    "enlace": "a[href*='/ver/'], .episodios a",
+    "variable": "",
+    "urlPatron": "",
+    "endpoint": ""
+  },
+  "servidores": {
+    "tipo": "dom",
+    "selector": "iframe[src], video[src], [data-server]",
+    "variable": "",
+    "endpoint": ""
+  },
+  "resolvers": []
+}

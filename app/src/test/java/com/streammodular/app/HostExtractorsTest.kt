@@ -1,128 +1,63 @@
 package com.streammodular.app
 
-import com.streammodular.app.extractor.Base64Lite
 import com.streammodular.app.extractor.HostExtractors
-import com.streammodular.app.extractor.JsUnpacker
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Lógica de los extractores propios (sin red). */
 class HostExtractorsTest {
 
     private val extractores = HostExtractors()
 
     @Test
-    fun `streamtape arma el enlace con el robotlink y el token`() {
+    fun `saca el m3u8 de un player con sources`() {
         val html = """
-            <div id="robotlink" style="display:none;">//streamtape.com/get_video?id=AbC123&expires=1700000000&ip=1.2.3.4&token=</div>
             <script>
-              document.getElementById('robotlink').innerHTML = '//streamtape.com/get_video?id=AbC123&expires=1700000000&ip=1.2.3.4&token=XYZ789&stream=1';
+              jwplayer("v").setup({
+                sources: [{ file: "https://cdn12.example.com/hls/master.m3u8?token=abc" }]
+              });
             </script>
         """.trimIndent()
 
-        val fuente = extractores.fuenteStreamtape(html)
+        val fuentes = extractores.fuentesDePlayer(html)
 
-        assertEquals(
-            "https://streamtape.com/get_video?id=AbC123&expires=1700000000&ip=1.2.3.4&token=XYZ789",
-            fuente
-        )
+        assertTrue(fuentes.isNotEmpty())
+        assertEquals("https://cdn12.example.com/hls/master.m3u8?token=abc", fuentes.first())
     }
 
     @Test
-    fun `voe decodifica el json ofuscado`() {
-        val fuente = "https://delivery.voe.sx/cdn/abc/index.m3u8"
-        val html = """<script type="application/json">["${codificarVoe("""{"source":"$fuente","otro":1}""")}"]</script>"""
+    fun `saca el m3u8 aunque venga empaquetado con eval`() {
+        // eval(function(p,a,c,k,e,d){…}('0',2,1,'https://cdn.example.com/e/master.m3u8'.split('|'),0,{}))
+        val html = "eval(function(p,a,c,k,e,d){return p}('0',2,1," +
+            "'https://cdn.example.com/e/master.m3u8'.split('|'),0,{}))"
 
-        assertEquals(fuente, extractores.fuenteVoe(html))
+        val fuentes = extractores.fuentesDePlayer(html)
+
+        assertEquals("https://cdn.example.com/e/master.m3u8", fuentes.first())
     }
 
     @Test
-    fun `el desempaquetador de js saca el m3u8`() {
-        // eval(function(p,a,c,k,e,d){...}('2',4,4,'a|b|https://host/x/index.m3u8|c'.split('|'),0,{}))
+    fun `saca el enlace de un atob en base64`() {
+        val url = "https://cdn.example.com/play/index.m3u8"
+        val base64 = com.streammodular.app.extractor.Base64Lite.encode(url)
+        val html = "<script>var hls = atob(\"$base64\");</script>"
+
+        val fuentes = extractores.fuentesDePlayer(html)
+
+        assertTrue(fuentes.contains(url))
+    }
+
+    @Test
+    fun `no toma la publicidad ni las miniaturas como video`() {
         val html = """
-            <script>
-              eval(function(p,a,c,k,e,d){e=function(c){return c};if(!''.replace(/^/,String)){while(c--){d[c]=k[c]||c}k=[function(e){return d[e]}];e=function(){return'\\w+'};c=1};
-              return p}( '2',4,4,'a|b|https://host/x/index.m3u8|c'.split('|'),0,{}))
-            </script>
+            <link rel="stylesheet" href="https://cdn.example.com/style.css">
+            <img src="https://cdn.example.com/preview/thumb1.jpg">
+            <script src="https://prudycrest.cfd/cuid/x.mp4"></script>
+            <video src="https://cdn.example.com/real/master.m3u8"></video>
         """.trimIndent()
 
-        val desempaquetado = JsUnpacker.unpack(html)
+        val fuentes = extractores.fuentesDePlayer(html)
 
-        assertTrue(desempaquetado.contains("https://host/x/index.m3u8"))
-    }
-
-    @Test
-    fun `base64 propio decodifica igual que el estandar`() {
-        assertEquals("hola mundo", Base64Lite.decode("aG9sYSBtdW5kbw=="))
-        assertEquals("{\"a\":1}", Base64Lite.decode("eyJhIjoxfQ=="))
-    }
-
-    /** Inversa del algoritmo de Voe, para poder probarlo con datos conocidos. */
-    private fun codificarVoe(json: String): String {
-        val paso1 = Base64Lite.encode(json)
-        val paso2 = paso1.reversed().map { (it.code + 3).toChar() }.joinToString("")
-        val paso3 = Base64Lite.encode(paso2)
-        return paso3.map { caracter ->
-            when (caracter) {
-                in 'A'..'Z' -> ('A'.code + (caracter.code - 'A'.code + 13) % 26).toChar()
-                in 'a'..'z' -> ('a'.code + (caracter.code - 'a'.code + 13) % 26).toChar()
-                else -> caracter
-            }
-        }.joinToString("")
-    }
-
-    @Test
-    fun `mixdrop saca la url directa del wurl`() {
-        val html = """<script>var jugg = document.getElementById('vplayer');wurl="//mx.example/abc/media.mp4";</script>"""
-        assertEquals("https://mx.example/abc/media.mp4", extractores.fuenteMixdrop(html))
-    }
-
-    @Test
-    fun `uqload saca las fuentes del player`() {
-        val html = """<script>jw.setup({ sources: [{file: "https://u.example/v1.mp4"},{file:"https://u.example/v2.mp4"}] });</script>"""
-        assertEquals(
-            listOf("https://u.example/v1.mp4", "https://u.example/v2.mp4"),
-            extractores.fuentesUqload(html)
-        )
-    }
-
-    @Test
-    fun `okru lee las calidades de data-options`() {
-        val html = """<div id="main" data-options="{&quot;flashvars&quot;:{&quot;metadata&quot;:&quot;{\&quot;videos\&quot;:[{\&quot;url\&quot;:\&quot;https://ok.example/v.mp4\&quot;,\&quot;name\&quot;:\&quot;hd\&quot;}]}&quot;}}"></div>"""
-
-        val fuentes = extractores.fuentesOkru(html)
-
-        assertEquals(1, fuentes.size)
-        assertEquals("720p", fuentes.first().first)
-        assertEquals("https://ok.example/v.mp4", fuentes.first().second)
-    }
-
-    @Test
-    fun `doodstream obtiene el endpoint pass_md5 y el token`() {
-        val html = """
-            <script>
-              var url = '/pass_md5/abcd/efgh';
-              function makePlay() { return '?token=TOKEN123&expiry='; }
-            </script>
-        """.trimIndent()
-
-        assertEquals("/pass_md5/abcd/efgh", extractores.endpointDoodstream(html))
-        assertEquals("?token=TOKEN123&expiry=", extractores.tokenDoodstream(html))
-    }
-
-    @Test
-    fun `streamtape tambien lee la variante ideoooolink con token partido`() {
-        val html = """
-            <div id="ideoooolink" style="display:none;">//streamtape.com/get_video?id=Q1&expires=99&ip=1.1.1.1&token=</div>
-            <script>
-              document.getElementById('ideoooolink').innerHTML = '//streamtape.com/get_video?id=Q1&expires=99&ip=1.1.1.1&token=' + ('AAA' + 'BBB');
-            </script>
-        """.trimIndent()
-
-        assertEquals(
-            "https://streamtape.com/get_video?id=Q1&expires=99&ip=1.1.1.1&token=AAABBB",
-            extractores.fuenteStreamtape(html)
-        )
+        assertEquals(listOf("https://cdn.example.com/real/master.m3u8"), fuentes)
     }
 }

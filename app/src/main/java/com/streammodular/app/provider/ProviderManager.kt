@@ -16,6 +16,7 @@ import com.streammodular.app.scanner.UrlScanner
 import com.streammodular.app.script.ScriptMapping
 import com.streammodular.app.script.ScriptSandbox
 import com.streammodular.app.spec.SpecEngine
+import com.streammodular.app.spec.SpecModule
 import com.streammodular.app.spec.SpecResolver
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -52,6 +53,7 @@ class ProviderManager(
 
     init {
         loadModules()
+        runCatching { actualizarPlantillasIncluidas() }
         loadResolvers()
         // MoonGetter, si está disponible, cubre los hostings que no tenemos portados.
         runCatching { MoonGetterBridge.iniciar(appContext) }
@@ -194,6 +196,46 @@ class ProviderManager(
                 scanner
             )
         }
+    }
+
+    /**
+     * Al abrir la app con una versión nueva, las planillas que viajan con el APK se aplican
+     * sobre los módulos que ya existen (mismo sitio) si traen una versión más alta.
+     * No se crean módulos nuevos: la app sigue arrancando como la dejó el usuario.
+     */
+    private fun actualizarPlantillasIncluidas() {
+        val incluidas = com.streammodular.app.spec.PlantillasIncluidas.leer(appContext)
+        if (incluidas.isEmpty() || modules.isEmpty()) return
+        var cambio = false
+        for ((spec, texto) in incluidas) {
+            val index = modules.indexOfFirst {
+                it.moduleType == ModuleType.SPEC && mismoSitio(it.baseUrl, spec.baseUrl)
+            }
+            if (index == -1) continue
+            val versionActual = SpecModule.parse(modules[index].specJson)?.modulo?.version ?: 0
+            if (spec.modulo.version <= versionActual) continue
+            modules[index] = modules[index].copy(
+                name = spec.nombre.ifBlank { modules[index].name },
+                baseUrl = spec.baseUrl,
+                specJson = texto
+            )
+            cambio = true
+        }
+        if (cambio) {
+            invalidarCatalogo()
+            saveModules()
+        }
+    }
+
+    /** ¿Las dos URLs son el mismo sitio (vww.animeflv.one / animeflv.one)? */
+    private fun mismoSitio(uno: String, otro: String): Boolean {
+        fun limpio(url: String) = url.trim().lowercase()
+            .removePrefix("https://").removePrefix("http://")
+            .removePrefix("www.").trimEnd('/')
+        val a = limpio(uno)
+        val b = limpio(otro)
+        if (a.isBlank() || b.isBlank()) return false
+        return a == b || a.endsWith(".$b") || b.endsWith(".$a")
     }
 
     /** Vuelve a pegar la planilla del mismo sitio: se actualiza sin cambiar el id. */
