@@ -451,6 +451,7 @@ class SpecEngine(
             .map { it.value }
             .distinct()
             .mapNotNull { buildServer(nombreDeHost(it), it, pageUrl) }
+            .toList()
     }
 
     /** Nombre legible del hosting a partir de su dominio. */
