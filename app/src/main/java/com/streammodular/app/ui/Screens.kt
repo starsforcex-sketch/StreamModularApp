@@ -635,7 +635,9 @@ fun ModulesScreen(
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "${uiState.resolvers.size} agregados · ${uiState.resolvers.count { it.enabled }} activos",
+                        text = "${uiState.resolvers.count { it.enabled }} activos · " +
+                            "${uiState.resolvers.count { it.isBuiltIn }} incluidos · " +
+                            "${uiState.resolvers.count { !it.isBuiltIn }} tuyos",
                         style = MaterialTheme.typography.bodySmall,
                         color = TextMuted
                     )
@@ -650,7 +652,9 @@ fun ModulesScreen(
                 }
             }
             Text(
-                text = "Un resolver saca el video directo de un servidor concreto (se activa por host).",
+                text = "Un resolver saca el video directo de un servidor concreto (se activa por host). " +
+                    "Los incluidos vienen con la app: se activan o desactivan, pero no se borran. " +
+                    "Los tuyos van primero y tienen prioridad.",
                 style = MaterialTheme.typography.bodySmall,
                 color = TextMuted,
                 modifier = Modifier.padding(top = 4.dp)
@@ -1681,8 +1685,19 @@ private fun ResolverCard(
                     )
                 }
                 Switch(checked = resolver.enabled, onCheckedChange = { onToggle() })
-                IconButton(onClick = onRemove) {
-                    Icon(Icons.Default.Delete, contentDescription = "Eliminar", tint = TextMuted)
+                if (resolver.isBuiltIn) {
+                    Text(
+                        text = "Incluido",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = AccentPurple,
+                        modifier = Modifier
+                            .background(SurfacePill, RoundedCornerShape(8.dp))
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                } else {
+                    IconButton(onClick = onRemove) {
+                        Icon(Icons.Default.Delete, contentDescription = "Eliminar", tint = TextMuted)
+                    }
                 }
             }
 
@@ -1710,7 +1725,12 @@ private fun ResolverCard(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = resolver.script.lines().take(4).joinToString("\n"),
+                        // Los incluidos traen un script largo: basta con ver el encabezado.
+                        text = if (resolver.isBuiltIn) {
+                            "Extracción automática: desempaqueta el player y busca el m3u8/mp4."
+                        } else {
+                            resolver.script.lines().take(4).joinToString("\n")
+                        },
                         style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 11.sp),
                         color = TextMuted,
                         maxLines = 4,

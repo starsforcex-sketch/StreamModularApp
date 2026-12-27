@@ -11,6 +11,7 @@ import com.streammodular.app.extractor.FiltroServidores
 import com.streammodular.app.extractor.HostExtractors
 import com.streammodular.app.extractor.MoonGetterBridge
 import com.streammodular.app.network.WebViewFetcher
+import com.streammodular.app.resolvers.ResolversIncluidos
 import com.streammodular.app.scanner.StreamUrlUtils
 import com.streammodular.app.scanner.UrlScanner
 import com.streammodular.app.script.ScriptMapping
@@ -46,7 +47,13 @@ class ProviderManager(
     }
 
     /** Extractores propios por hosting (Voe, Streamtape, Filemoon, Streamwish…). */
-    private val hostExtractors = HostExtractors()
+    private val hostExtractors = HostExtractors().also { extractores ->
+        // Cuando el hosting está detrás de Cloudflare, OkHttp recibe la página del reto y no
+        // el reproductor: se le pide el HTML al navegador invisible, que sí pasa el reto.
+        extractores.htmlEnNavegador = { url ->
+            WebViewFetcher(appContext).html(url, esperaMs = 6_000L)
+        }
+    }
 
     private val modules = mutableListOf<UrlModuleConfig>()
     private val resolvers = mutableListOf<ResolverConfig>()
@@ -274,12 +281,24 @@ class ProviderManager(
 
     private fun loadResolvers() {
         resolvers.clear()
+        val guardados = mutableListOf<ResolverConfig>()
         val raw = prefs.getString(KEY_RESOLVERS, null)
         if (!raw.isNullOrBlank()) {
             runCatching {
-                resolvers.addAll(json.decodeFromString<List<ResolverConfig>>(raw))
+                guardados.addAll(json.decodeFromString<List<ResolverConfig>>(raw))
             }
         }
+        // Los que agregó el usuario van primero: siempre tienen prioridad sobre los incluidos.
+        resolvers.addAll(guardados.filterNot { it.isBuiltIn })
+        // Resolvers incluidos: se refresca definición y script en cada arranque, y se respeta
+        // lo único que decide el usuario: si quedó activado o desactivado.
+        val estados = guardados.filter { it.isBuiltIn }.associate { it.id to it.enabled }
+        resolvers.addAll(
+            ResolversIncluidos.todos.map { incluido ->
+                incluido.copy(enabled = estados[incluido.id] ?: incluido.enabled)
+            }
+        )
+        saveResolvers()
     }
 
     private fun saveResolvers() {
@@ -303,7 +322,8 @@ class ProviderManager(
                 enabled = true,
                 isBuiltIn = false
             )
-            resolvers.add(creado)
+            // Al principio: los resolvers del usuario se prueban antes que los incluidos.
+            resolvers.add(0, creado)
             creado
         }
         saveResolvers()
@@ -312,7 +332,7 @@ class ProviderManager(
 
     fun updateResolverScript(id: String, script: String) {
         val index = resolvers.indexOfFirst { it.id == id }
-        if (index != -1) {
+        if (index != -1 && !resolvers[index].isBuiltIn) {
             resolvers[index] = resolvers[index].copy(script = script.trim())
             saveResolvers()
         }
@@ -326,7 +346,10 @@ class ProviderManager(
         }
     }
 
+    /** Borra un resolver del usuario. Los incluidos no se borran: sólo se desactivan. */
     fun removeResolver(id: String) {
+        val objetivo = resolvers.firstOrNull { it.id == id }
+        if (objetivo?.isBuiltIn == true) return
         resolvers.removeAll { it.id == id }
         saveResolvers()
     }

@@ -24,6 +24,13 @@ class HostExtractors(
 
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
+    /**
+     * HTML pedido al navegador invisible. Existe porque los hostings con Cloudflare le
+     * devuelven a OkHttp la página del reto ("Just a moment…") en lugar del reproductor.
+     * Lo conecta ProviderManager; si es null, este nivel simplemente se salta.
+     */
+    var htmlEnNavegador: (suspend (String) -> String?)? = null
+
     suspend fun resolve(server: VideoServer, pageUrl: String): List<VideoServer> {
         if (server.isDirectPlayable) return emptyList()
         val host = hostOf(server.url)
@@ -69,10 +76,40 @@ class HostExtractors(
 
         if (propios.isNotEmpty()) return propios
 
+        // Nivel 2: el mismo intento, pero con el HTML que entrega el navegador. Es el que
+        // pasa el reto de Cloudflare y ejecuta el JavaScript que arma el enlace.
+        if (necesitaNavegador(host)) {
+            val htmlNavegador = runCatching { htmlEnNavegador?.invoke(server.url) }.getOrNull()
+            if (!htmlNavegador.isNullOrBlank() && htmlNavegador.length > 600) {
+                val delNavegador = extraerDeHtml(server, htmlNavegador)
+                if (delNavegador.isNotEmpty()) return delNavegador
+            }
+        }
+
         // Último recurso: los extractores de MoonGetter (mp4upload, sendvid, hexload, 1cloudfile…).
         // Sólo si reconoce el hosting, para no colgar la ficha esperando un timeout inútil.
         if (!MoonGetterBridge.reconoce(server.url)) return emptyList()
         return MoonGetterBridge.resolver(server.url)
+    }
+
+    /** Hostings que responden con un reto de Cloudflare (o generan el enlace en el navegador). */
+    private fun necesitaNavegador(host: String): Boolean = listOf(
+        "mixdrop", "filemoon", "byse", "streamwish", "vidhide", "movearnpre", "dhcplay",
+        "filelions", "netu", "hqq", "waaw", "lulustream", "luluvdo", "vidguard", "listeamed",
+        "streamhide", "vidoza", "turbo", "vidmoly", "abyss", "streamhub", "streamvid"
+    ).any { host.contains(it) }
+
+    /** Busca el enlace de video en un HTML ya renderizado por el navegador. */
+    private fun extraerDeHtml(server: VideoServer, html: String): List<VideoServer> {
+        val nombre = server.name.ifBlank { "Video" }
+        val texto = html + "\n" + JsUnpacker.unpackAndCombine(html)
+        fuenteMixdrop(texto)?.let { return listOf(crear("Mixdrop", it, server.url)) }
+        val delPlayer = fuentesDePlayer(texto)
+        if (delPlayer.isNotEmpty()) {
+            return delPlayer.take(4).map { crear(nombre, it, server.url) }.distinctBy { it.url }
+        }
+        generico(texto)?.let { return listOf(crear(nombre, it, server.url)) }
+        return emptyList()
     }
 
     // ---------------- Voe ----------------
