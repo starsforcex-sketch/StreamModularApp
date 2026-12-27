@@ -84,6 +84,34 @@ class SpecEngineTest {
     }
 
     @Test
+    fun `lee los capitulos del script var eps`() {
+        val html = """
+            <div class="info-r" data-ep="11" data-zr="1" data-sl="dragon-ball-super-beerus" data-id="7394">
+              <script>var eps = [["12","1",""],["11","1",""],["10","1",""],["9","1",""],["8","1",""],["7","1",""],["6","33",""],["5","1",""],["4","1",""],["3","1",""],["2","1",""],["1","1",""]];</script>
+              <ul class="ep"></ul>
+            </div>
+        """.trimIndent()
+        val spec = SpecModule.parse(planillaAnime)!!
+        val caps = engine.parseEpisodes(
+            spec,
+            "https://vww.animeflv.one/anime/dragon-ball-super-beerus",
+            html
+        )
+        assertEquals(12, caps.size)
+        assertEquals(listOf(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12), caps.map { it.episodeNumber })
+        assertEquals(
+            "https://vww.animeflv.one/ver/dragon-ball-super-beerus-1",
+            caps.first().url
+        )
+        assertEquals(
+            "https://vww.animeflv.one/ver/dragon-ball-super-beerus-6-33",
+            caps.first { it.episodeNumber == 6 }.url
+        )
+        assertEquals("Episodio 12", caps.last().title)
+        assertTrue(caps.all { it.seasonNumber == 1 })
+    }
+
+    @Test
     fun `descarta los capitulos de otras series`() {
         val spec = SpecModule.parse(planillaAnime)!!
         val html = """

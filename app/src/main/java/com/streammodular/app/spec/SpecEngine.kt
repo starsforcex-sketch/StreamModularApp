@@ -304,7 +304,8 @@ class SpecEngine(
     }
 
     suspend fun loadServers(spec: SpecModule, pageUrl: String): List<VideoServer> {
-        val html = fetch(pageUrl, mapOf("Referer" to spec.baseUrl))
+        val report = fetchReport(pageUrl, mapOf("Referer" to spec.baseUrl))
+        val html = report.body
         // Primero la vía propia de estos sitios: lista en data-dwn y API interna ./flv.
         val deLaPlantilla = runCatching { serversDelSitio(spec, pageUrl, html) }.getOrDefault(emptyList())
         if (deLaPlantilla.isNotEmpty()) return resolveServers(spec, deLaPlantilla)
@@ -330,6 +331,16 @@ class SpecEngine(
                     raw = otro
                 }
             }
+        }
+        // Si sólo queda el respaldo, se anota el código y el tamaño para poder diagnosticar.
+        if (raw.size == 1 && raw.first().url == pageUrl) {
+            val kb = report.body.length / 1024
+            val nota = if (report.body.isBlank()) {
+                "sin respuesta (HTTP ${report.statusCode})"
+            } else {
+                "HTTP ${report.statusCode} · $kb KB"
+            }
+            raw = listOf(raw.first().copy(name = "Reproductor del sitio · $nota"))
         }
         return resolveServers(spec, raw)
     }
@@ -639,6 +650,9 @@ class SpecEngine(
         if (html.isBlank()) return emptyList()
         val planned = parseEpisodesPlanned(spec, pageUrl, html)
         if (planned.isNotEmpty()) return normalizarEpisodios(planned, spec, pageUrl)
+        // Listas publicadas como `var eps = [["12","1",""], …]` (plantilla de AnimeFLV y clones).
+        val desdeScript = episodesDesdeEpsScript(pageUrl, html)
+        if (desdeScript.isNotEmpty()) return normalizarEpisodios(desdeScript, spec, pageUrl)
         // Si la planilla no acertó (selectores vacíos o variables distintas), se deduce de la página.
         val auto = autoEpisodes(pageUrl, html)
         if (auto.isNotEmpty()) return normalizarEpisodios(auto, spec, pageUrl)
@@ -654,6 +668,49 @@ class SpecEngine(
      * Deja la lista de capítulos coherente: sin temporadas inventadas, sin repetidos,
      * sólo enlaces que realmente son capítulos y con títulos cortos ("Episodio 5").
      */
+    /**
+     * Capítulos publicados en el script de la ficha: `var eps = [["12","1",""], ["11","1",""], …]`
+     * y la serie en `data-sl="slug"`. La dirección real es `/ver/<slug>-<n>` (más un código si viene).
+     * Sin esto la app inventaba direcciones y luego no encontraba servidores en el capítulo.
+     */
+    fun episodesDesdeEpsScript(pageUrl: String, html: String): List<Episode> {
+        if (html.isBlank()) return emptyList()
+        val variable = Regex(
+            """(?i)var\s+(?:eps|episodes|episodios|capitulos)\s*=\s*(\[[\s\S]{0,40000}?\])\s*;"""
+        ).find(html) ?: return emptyList()
+        val arreglo = runCatching { json.parseToJsonElement(variable.groupValues[1]) as JsonArray }
+            .getOrNull() ?: return emptyList()
+        val slug = Regex("""data-sl\s*=\s*["']([^"']+)["']""").find(html)
+            ?.groupValues?.getOrNull(1)?.trim()?.takeIf { it.isNotBlank() }
+            ?: slugOf(pageUrl)
+        if (slug.isBlank()) return emptyList()
+        val prefijo = listOf("/ver/", "/episodio/", "/episode/", "/capitulo/")
+            .firstOrNull { html.contains(it) } ?: "/ver/"
+
+        val salida = mutableListOf<Episode>()
+        for (elemento in arreglo) {
+            val partes = when (elemento) {
+                is JsonArray -> elemento.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+                is JsonPrimitive -> listOfNotNull(elemento.contentOrNull)
+                else -> emptyList()
+            }
+            val numero = partes.firstOrNull()?.trim()?.toIntOrNull() ?: continue
+            val codigo = partes.getOrNull(2)?.trim().orEmpty()
+            val ruta = "$prefijo$slug-$numero" + if (codigo.isNotBlank()) "-$codigo" else ""
+            val url = absoluteFrom(pageUrl, ruta) ?: continue
+            salida += Episode(
+                id = url.hashCode().toString(),
+                title = "Episodio $numero",
+                seasonNumber = 1,
+                episodeNumber = numero,
+                url = url
+            )
+        }
+        return salida.distinctBy { it.url }
+            .distinctBy { it.episodeNumber }
+            .sortedBy { it.episodeNumber }
+    }
+
     private fun normalizarEpisodios(
         lista: List<Episode>,
         spec: SpecModule,
