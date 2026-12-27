@@ -688,13 +688,14 @@ class SpecEngine(
             .firstOrNull { html.contains(it) } ?: "/ver/"
 
         val salida = mutableListOf<Episode>()
+        var entradasConNumeros = 0
         for (elemento in arreglo) {
-            val partes = when (elemento) {
-                is JsonArray -> elemento.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
-                is JsonPrimitive -> listOfNotNull(elemento.contentOrNull)
-                else -> emptyList()
-            }
+            // Sólo [[n, img, cod], …]: los arrays planos ([4,3,2,1]) no dicen cómo se arma la URL.
+            val partes = (elemento as? JsonArray)
+                ?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+                ?: continue
             val numero = partes.firstOrNull()?.trim()?.toIntOrNull() ?: continue
+            entradasConNumeros++
             val codigo = partes.getOrNull(2)?.trim().orEmpty()
             val ruta = "$prefijo$slug-$numero" + if (codigo.isNotBlank()) "-$codigo" else ""
             val url = absoluteFrom(pageUrl, ruta) ?: continue
@@ -706,6 +707,7 @@ class SpecEngine(
                 url = url
             )
         }
+        if (entradasConNumeros == 0) return emptyList()
         return salida.distinctBy { it.url }
             .distinctBy { it.episodeNumber }
             .sortedBy { it.episodeNumber }

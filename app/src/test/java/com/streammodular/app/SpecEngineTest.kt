@@ -104,7 +104,7 @@ class SpecEngineTest {
             caps.first().url
         )
         assertEquals(
-            "https://vww.animeflv.one/ver/dragon-ball-super-beerus-6-33",
+            "https://vww.animeflv.one/ver/dragon-ball-super-beerus-6",
             caps.first { it.episodeNumber == 6 }.url
         )
         assertEquals("Episodio 12", caps.last().title)
