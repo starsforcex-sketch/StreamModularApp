@@ -10,6 +10,7 @@ import com.streammodular.app.model.VideoServer
 import com.streammodular.app.extractor.HostExtractors
 import com.streammodular.app.extractor.MoonGetterBridge
 import com.streammodular.app.network.WebViewFetcher
+import com.streammodular.app.scanner.StreamUrlUtils
 import com.streammodular.app.scanner.UrlScanner
 import com.streammodular.app.script.ScriptMapping
 import com.streammodular.app.script.ScriptSandbox
@@ -300,6 +301,7 @@ class ProviderManager(
 
         var intentosResolvers = 0
         var intentosExtractores = 0
+        var intentosCaptura = 0
         val output = mutableListOf<VideoServer>()
 
         for (server in servers) {
@@ -331,7 +333,33 @@ class ProviderManager(
                 }
             }
 
-            // 3) Sin enlace directo: se conserva el embed (WebView interna).
+            // 3) Se reproduce el embed en una WebView oculta y se captura el video real.
+            //    Funciona aunque el enlace esté ofuscado: el propio player lo pide.
+            if (intentosCaptura < MAX_CAPTURAS) {
+                intentosCaptura++
+                val capturados = runCatching {
+                    WebViewFetcher(appContext).capturarStreams(server.url)
+                }.getOrDefault(emptyList())
+                if (capturados.isNotEmpty()) {
+                    output.addAll(
+                        capturados.map { captura ->
+                            VideoServer(
+                                name = server.name.ifBlank { "Video" },
+                                url = captura.url,
+                                quality = StreamUrlUtils.detectQuality(captura.url),
+                                streamType = StreamUrlUtils.detectStreamType(captura.url),
+                                headers = mapOf(
+                                    "Referer" to captura.referer,
+                                    "User-Agent" to captura.userAgent
+                                )
+                            )
+                        }
+                    )
+                    continue
+                }
+            }
+
+            // 4) Sin enlace directo: se conserva el embed (WebView interna).
             output.add(server)
         }
         return output.distinctBy { it.url }
@@ -393,6 +421,9 @@ class ProviderManager(
 
         /** Tope de extracciones por hosting en una misma página, para no demorar la ficha. */
         private const val MAX_EXTRACTORES = 4
+
+        /** Intentos de captura con WebView por extracción (cada uno tarda unos segundos). */
+        private const val MAX_CAPTURAS = 3
 
         /** Id del catálogo demo que traían las versiones viejas (se limpia al cargar). */
         private const val ID_DEMO_VIEJO = "demo_public"

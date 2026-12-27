@@ -87,6 +87,16 @@ class WebViewFetcher(context: Context) {
             if (cont.isActive) cont.resume(resultado)
         }
 
+        /** Corta en cuanto aparece un m3u8 (o sigue esperando). */
+        fun buscar() {
+            if (cerrado) return
+            if (hallados.keys.any { esListaDeReproduccion(it) }) {
+                terminar()
+            } else {
+                manejador.postDelayed({ buscar() }, 1_200L)
+            }
+        }
+
         runCatching {
             vista.settings.apply {
                 javaScriptEnabled = true
@@ -194,6 +204,160 @@ class WebViewFetcher(context: Context) {
         }
     }
 
+    /** Video real capturado mientras el reproductor del sitio se ejecuta. */
+    data class CapturaVideo(val url: String, val referer: String, val userAgent: String)
+
+    /**
+     * Abre un reproductor embed en una WebView oculta, **deja que el sitio cargue su propio
+     * player** y captura la dirección real del video (m3u8 / mp4 / mpd / m4s).
+     *
+     * Es el extractor universal: funciona aunque el enlace esté cifrado, ofuscado o armado
+     * por JavaScript, porque no buscamos el enlace: esperamos a que el player lo pida.
+     */
+    suspend fun capturarStreams(url: String, esperaMs: Long = 9000L): List<CapturaVideo> {
+        if (url.isBlank()) return emptyList()
+        return withContext(Dispatchers.Main.immediate) {
+            runCatching {
+                suspendCancellableCoroutine { cont -> capturar(url, esperaMs, cont) }
+            }.getOrDefault(emptyList())
+        }
+    }
+
+    private fun capturar(
+        url: String,
+        esperaMs: Long,
+        cont: CancellableContinuation<List<CapturaVideo>>
+    ) {
+        val vista = runCatching { WebView(appContext) }.getOrNull()
+        if (vista == null) {
+            if (cont.isActive) cont.resume(emptyList())
+            return
+        }
+        var cerrado = false
+        val hallados = linkedMapOf<String, CapturaVideo>()
+
+        fun terminar() {
+            if (cerrado) return
+            cerrado = true
+            runCatching { manejador.removeCallbacksAndMessages(null) }
+            runCatching {
+                vista.stopLoading()
+                (vista.parent as? ViewGroup)?.removeView(vista)
+                vista.destroy()
+            }
+            runCatching {
+                val caja = contenedor
+                contenedor = null
+                if (caja != null) (caja.parent as? ViewGroup)?.removeView(caja)
+            }
+            if (cont.isActive) cont.resume(ordenarCapturas(hallados.values.toList()))
+        }
+
+        fun anotar(destino: String, cabeceras: Map<String, String>?) {
+            if (!esMedio(destino) || hallados.containsKey(destino)) return
+            val referer = cabeceras?.entries?.firstOrNull { it.key.equals("Referer", true) }?.value
+                ?: cabeceras?.entries?.firstOrNull { it.key.equals("Origin", true) }?.value
+                ?: url
+            val agente = cabeceras?.entries?.firstOrNull { it.key.equals("User-Agent", true) }?.value
+                ?: USER_AGENT_ESCRITORIO
+            hallados[destino] = CapturaVideo(destino, referer, agente)
+        }
+
+        runCatching {
+            vista.settings.apply {
+                javaScriptEnabled = true
+                domStorageEnabled = true
+                databaseEnabled = true
+                mediaPlaybackRequiresUserGesture = false
+                loadsImagesAutomatically = false
+                blockNetworkImage = true
+                cacheMode = WebSettings.LOAD_NO_CACHE
+                userAgentString = USER_AGENT_ESCRITORIO
+            }
+            CookieManager.getInstance().setAcceptCookie(true)
+            CookieManager.getInstance().setAcceptThirdPartyCookies(vista, true)
+            vista.webViewClient = object : WebViewClient() {
+                override fun shouldInterceptRequest(
+                    view: WebView,
+                    request: WebResourceRequest
+                ): android.webkit.WebResourceResponse? {
+                    runCatching { anotar(request.url.toString(), request.requestHeaders) }
+                    return null
+                }
+
+                override fun onPageFinished(view: WebView, pageUrl: String) {
+                    // Se le pide al player que arranque (silencio) para que pida el video.
+                    manejador.postDelayed({
+                        if (cerrado) return@postDelayed
+                        runCatching { view.evaluateJavascript(JS_ARRANCAR_PLAYER) {} }
+                    }, 400)
+                    manejador.postDelayed({ if (!cerrado) buscar() }, esperaMs)
+                }
+            }
+            vista.webChromeClient = object : android.webkit.WebChromeClient() {
+                override fun onCreateWindow(
+                    view: WebView,
+                    isDialog: Boolean,
+                    isUserGesture: Boolean,
+                    resultMsg: android.os.Message
+                ): Boolean {
+                    runCatching {
+                        val hija = WebView(appContext)
+                        hija.settings.javaScriptEnabled = true
+                        hija.webViewClient = object : WebViewClient() {
+                            override fun shouldInterceptRequest(
+                                v: WebView?,
+                                request: WebResourceRequest?
+                            ): android.webkit.WebResourceResponse? {
+                                request?.url?.toString()?.let { anotar(it, request.requestHeaders) }
+                                return null
+                            }
+                        }
+                        (resultMsg.obj as WebView.WebViewTransport).webView = hija
+                        resultMsg.sendToTarget()
+                    }
+                    return true
+                }
+            }
+            adjuntar(vista)
+            vista.loadUrl(url, mapOf("Referer" to url))
+            // Tope duro.
+            manejador.postDelayed({ terminar() }, esperaMs + 6_000L)
+        }.onFailure { terminar() }
+
+        cont.invokeOnCancellation { terminar() }
+    }
+
+    /** m3u8 primero, después mpd, luego mp4. */
+    private fun ordenarCapturas(lista: List<CapturaVideo>): List<CapturaVideo> {
+        fun peso(u: String): Int = when {
+            u.contains(".m3u8") -> 0
+            u.contains(".mpd") -> 1
+            u.contains(".mp4") -> 2
+            else -> 3
+        }
+        return lista.distinctBy { it.url }.sortedBy { peso(it.url) }
+    }
+
+    private fun esListaDeReproduccion(url: String): Boolean {
+        val u = url.lowercase()
+        return u.contains(".m3u8") || (u.contains(".mpd") && !u.contains(".mp4"))
+    }
+
+    private fun esMedio(url: String): Boolean {
+        val u = url.lowercase()
+        if (u.endsWith(".jpg") || u.contains(".jpg?") || u.endsWith(".png") ||
+            u.contains(".webp") || u.contains(".gif") || u.contains(".css") ||
+            u.endsWith(".js") || u.contains(".js?") || u.contains(".svg") ||
+            u.contains(".woff") || u.contains(".ico")
+        ) {
+            return false
+        }
+        return u.contains(".m3u8") || u.contains(".mpd") || u.contains(".mp4") ||
+            u.contains(".m4s") || u.contains("/hls/") || u.contains("playlist") ||
+            u.contains("/manifest") || u.contains(".ism")
+    }
+
     /** evaluateJavascript devuelve un literal JSON: hay que desescaparlo. */
     private fun decodificar(valor: String?): String? {
         val texto = valor?.trim().orEmpty()
@@ -240,6 +404,24 @@ class WebViewFetcher(context: Context) {
                 if (el){ el.click(); return 'click'; }
               }catch(e){}
               return 'no';
+            })()
+        """.trimIndent()
+
+        /** Arranca el player sin sonido para que el sitio pida el video. */
+        private const val JS_ARRANCAR_PLAYER = """
+            (function(){
+              try{
+                var videos = document.querySelectorAll('video');
+                for (var i=0;i<videos.length;i++){
+                  try{ videos[i].muted = true; videos[i].play(); }catch(e){}
+                }
+                var botones = document.querySelectorAll(
+                  'button.vjs-big-play-button,.jw-icon-display,.play,.player-play,' +
+                  '[class*="big-play"],[class*="play-btn"],[class*="play-button"],' +
+                  '[aria-label*="play" i],[title*="play" i]'
+                );
+                for (var j=0;j<botones.length;j++){ try{ botones[j].click(); }catch(e){} }
+              }catch(e){}
             })()
         """.trimIndent()
 
