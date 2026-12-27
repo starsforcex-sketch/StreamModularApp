@@ -299,70 +299,68 @@ class ProviderManager(
     ): List<VideoServer> {
         if (servers.isEmpty()) return servers
 
-        var intentosResolvers = 0
-        var intentosExtractores = 0
-        var intentosCaptura = 0
-        val output = mutableListOf<VideoServer>()
-
-        for (server in servers) {
-            if (server.isDirectPlayable) {
-                output.add(server)
-                continue
-            }
-
-            // 1) Resolvers del usuario o de la planilla.
-            val resolver = if (intentosResolvers < maxAttempts) resolverFor(server.url) else null
-            if (resolver != null) {
-                intentosResolvers++
-                val resuelto = runCatching { runResolver(resolver, server, pageUrl) }
-                    .getOrDefault(emptyList())
-                if (resuelto.isNotEmpty()) {
-                    output.addAll(resuelto)
-                    continue
+        // Se resuelven en paralelo (de a 3) para que la lista no tarde una eternidad.
+        val cupo = kotlinx.coroutines.sync.Semaphore(3)
+        val capturasHechas = java.util.concurrent.atomic.AtomicInteger(0)
+        val salida = coroutineScope {
+            servers.map { server ->
+                async {
+                    cupo.withPermit { resolverUnServidor(server, pageUrl, capturasHechas) }
                 }
-            }
+            }.awaitAll()
+        }.flatten()
+        return salida.distinctBy { it.url }
+    }
 
-            // 2) Extractores propios por hosting: entregan el m3u8/mp4 directo.
-            if (intentosExtractores < MAX_EXTRACTORES) {
-                intentosExtractores++
-                val directo = runCatching { hostExtractors.resolve(server, pageUrl) }
-                    .getOrDefault(emptyList())
-                if (directo.isNotEmpty()) {
-                    output.addAll(directo)
-                    continue
-                }
-            }
+    /** Un servidor: planilla → extractor propio → captura con WebView → embed. */
+    private suspend fun resolverUnServidor(
+        server: VideoServer,
+        pageUrl: String,
+        capturasHechas: java.util.concurrent.atomic.AtomicInteger
+    ): List<VideoServer> {
+        if (server.isDirectPlayable) return listOf(server)
 
-            // 3) Se reproduce el embed en una WebView oculta y se captura el video real.
-            //    Funciona aunque el enlace esté ofuscado: el propio player lo pide.
-            if (intentosCaptura < MAX_CAPTURAS) {
-                intentosCaptura++
-                val capturados = runCatching {
+        // 1) Resolvers de la planilla o del usuario.
+        runCatching {
+            resolverFor(server.url)?.let { resolver ->
+                kotlinx.coroutines.withTimeoutOrNull(20_000L) {
+                    runResolver(resolver, server, pageUrl)
+                }.orEmpty()
+            }
+        }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { return it }
+
+        // 2) Extractores propios (incluye los de MoonGetter para hostings conocidos).
+        runCatching {
+            kotlinx.coroutines.withTimeoutOrNull(25_000L) {
+                hostExtractors.resolve(server, pageUrl)
+            }.orEmpty()
+        }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { return it }
+
+        // 3) Captura del video real reproduciendo el embed en una WebView oculta.
+        if (capturasHechas.get() < MAX_CAPTURAS && capturasHechas.incrementAndGet() <= MAX_CAPTURAS) {
+            val capturados = runCatching {
+                kotlinx.coroutines.withTimeoutOrNull(20_000L) {
                     WebViewFetcher(appContext).capturarStreams(server.url)
-                }.getOrDefault(emptyList())
-                if (capturados.isNotEmpty()) {
-                    output.addAll(
-                        capturados.map { captura ->
-                            VideoServer(
-                                name = server.name.ifBlank { "Video" },
-                                url = captura.url,
-                                quality = StreamUrlUtils.detectQuality(captura.url),
-                                streamType = StreamUrlUtils.detectStreamType(captura.url),
-                                headers = mapOf(
-                                    "Referer" to captura.referer,
-                                    "User-Agent" to captura.userAgent
-                                )
-                            )
-                        }
+                }.orEmpty()
+            }.getOrDefault(emptyList())
+            if (capturados.isNotEmpty()) {
+                return capturados.map { captura ->
+                    VideoServer(
+                        name = server.name.ifBlank { "Video" },
+                        url = captura.url,
+                        quality = StreamUrlUtils.detectQuality(captura.url),
+                        streamType = StreamUrlUtils.detectStreamType(captura.url),
+                        headers = mapOf(
+                            "Referer" to captura.referer,
+                            "User-Agent" to captura.userAgent
+                        )
                     )
-                    continue
                 }
             }
-
-            // 4) Sin enlace directo: se conserva el embed (WebView interna).
-            output.add(server)
         }
-        return output.distinctBy { it.url }
+
+        // 4) Sin enlace directo: se conserva el embed (WebView interna).
+        return listOf(server)
     }
 
     /** Busca en todos los módulos de planilla activos. */

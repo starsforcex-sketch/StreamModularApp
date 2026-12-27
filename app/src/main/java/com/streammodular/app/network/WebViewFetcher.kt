@@ -204,7 +204,7 @@ class WebViewFetcher(context: Context) {
      * Es el extractor universal: funciona aunque el enlace esté cifrado, ofuscado o armado
      * por JavaScript, porque no buscamos el enlace: esperamos a que el player lo pida.
      */
-    suspend fun capturarStreams(url: String, esperaMs: Long = 9000L): List<CapturaVideo> {
+    suspend fun capturarStreams(url: String, esperaMs: Long = 6500L): List<CapturaVideo> {
         if (url.isBlank()) return emptyList()
         return withContext(Dispatchers.Main.immediate) {
             runCatching {
@@ -291,7 +291,8 @@ class WebViewFetcher(context: Context) {
                         if (cerrado) return@postDelayed
                         runCatching { view.evaluateJavascript(JS_ARRANCAR_PLAYER) {} }
                     }, 400)
-                    manejador.postDelayed({ if (!cerrado) buscar() }, esperaMs)
+                    // Se revisa enseguida y cada segundo: normalmente el video aparece en 2-3 s.
+                    manejador.postDelayed({ if (!cerrado) buscar() }, 1_500L)
                 }
             }
             vista.webChromeClient = object : android.webkit.WebChromeClient() {
@@ -322,7 +323,7 @@ class WebViewFetcher(context: Context) {
             adjuntar(vista)
             vista.loadUrl(url, mapOf("Referer" to url))
             // Tope duro.
-            manejador.postDelayed({ terminar() }, esperaMs + 6_000L)
+            manejador.postDelayed({ terminar() }, esperaMs + 4_000L)
         }.onFailure { terminar() }
 
         cont.invokeOnCancellation { terminar() }

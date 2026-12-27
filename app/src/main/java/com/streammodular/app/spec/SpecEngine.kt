@@ -362,8 +362,11 @@ class SpecEngine(
         agregar(serversDesdeDataDwn(pageUrl, fuente))
         tokenDeCapitulo(fuente)?.let { agregar(pedirServidoresDeLaApi(spec, pageUrl, it)) }
 
-        if (salida.isEmpty()) {
-            // Página protegida o dibujada por JavaScript: se pide a la WebView.
+        // Sólo se paga el costo de la WebView si la página parece de esta plantilla:
+        // sin respuesta, o con los marcadores data-dwn / data-encrypt.
+        val valeLaWebView = html.isBlank() ||
+            html.contains("data-dwn", true) || html.contains("data-encrypt", true)
+        if (salida.isEmpty() && valeLaWebView) {
             val renderizado = fetchRenderizado(pageUrl)
             if (renderizado.isNotBlank()) {
                 fuente = renderizado
@@ -1053,8 +1056,11 @@ class SpecEngine(
             return buildServer(name.ifBlank { "Servidor ${index + 1}" }, url, pageUrl)
         }
         val obj = element as? JsonObject ?: return null
-        val name = obj.stringOf("server", "name", "label", "title", "servidor", "host") ?: "Servidor ${index + 1}"
+        val campoHost = obj.stringOf("server", "name", "label", "title", "servidor", "host")
+        val name = campoHost?.takeIf { !it.startsWith("http") } ?: "Servidor ${index + 1}"
         val raw = obj.stringOf("url", "file", "link", "embed", "src", "video")
+            // Muchos sitios (TioAnime y clones) ponen la URL directamente en "server".
+            ?: campoHost?.takeIf { it.startsWith("http") || it.startsWith("//") }
             // Los sitios tipo AnimeFLV publican sólo el código: {server: "filemoon", code: "abc"}
             ?: obj.stringOf("code", "codigo", "file_id", "fileid", "hash", "slug", "id")
                 ?.let { codigo -> embedDesdeCodigo(name, codigo) }
