@@ -1,7 +1,7 @@
 ### Errores de compilación
 
 ### Resumen de Gradle
-BUILD SUCCESSFUL in 1m 50s
+BUILD SUCCESSFUL in 1m 39s
 22 actionable tasks: 22 executed
 > Task :app:checkKotlinGradlePluginConfigurationErrors SKIPPED
 > Task :app:preBuild UP-TO-DATE
@@ -13,7 +13,7 @@ BUILD SUCCESSFUL in 1m 50s
 > Task :app:packageReleaseResources
 > Task :app:createReleaseCompatibleScreenManifests
 --
-BUILD SUCCESSFUL in 3m 8s
+BUILD SUCCESSFUL in 2m 53s
 50 actionable tasks: 50 executed
 APK final (release, R8)
 
@@ -61,6 +61,7 @@ testcase name="lee los enlaces de descarga de data-dwn"
 testcase name="usa la meta descripcion cuando el selector de sinopsis no coincide"
 testcase name="tioanime - catalogo con article anime"
 testcase name="limpia el relleno seo de la sinopsis"
+testcase name="el resolutor de mixdrop arma el enlace directo"
 testcase name="servidores desde var videos con solo codigo"
 testcase name="descarta imagenes y enlaces del propio sitio"
 testcase name="lee sinopsis total de capitulos y episodios desde json-ld"
@@ -77,7 +78,6 @@ testcase name="los patrones estaticos del motor compilan"
 testcase name="el array js con objetos comas finales y llaves se limpia sin regex"
 testcase name="descodifica el id escondido en hexadecimal"
 testcase name="el resolver puede usar selector y atributo"
-testcase name="el resolver saca el m3u8 desde el html del embed usando el patron"
 
 ### Últimas líneas
 WARNING: R8: An error occurred when parsing kotlin metadata. This normally happens when using a newer version of kotlin than the kotlin version released when this version of R8 was created. To find compatible kotlin versions, please see: https://developer.android.com/studio/build/kotlin-d8-r8-versions
@@ -155,8 +155,8 @@ WARNING: R8: An error occurred when parsing kotlin metadata. This normally happe
 > Task :app:packageRelease
 > Task :app:createReleaseApkListingFileRedirect
 > Task :app:assembleRelease
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1798401115885.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1798401897851.json
 
-BUILD SUCCESSFUL in 3m 8s
+BUILD SUCCESSFUL in 2m 53s
 50 actionable tasks: 50 executed
 APK final (release, R8)
