@@ -1,19 +1,19 @@
 ### Errores de compilación
 
 ### Resumen de Gradle
-BUILD SUCCESSFUL in 1m 50s
+BUILD SUCCESSFUL in 2m 18s
 22 actionable tasks: 22 executed
 > Task :app:checkKotlinGradlePluginConfigurationErrors SKIPPED
 > Task :app:preBuild UP-TO-DATE
 > Task :app:preReleaseBuild UP-TO-DATE
-> Task :app:generateReleaseResValues
 > Task :app:checkReleaseAarMetadata
+> Task :app:generateReleaseResValues
 > Task :app:mapReleaseSourceSetPaths
 > Task :app:generateReleaseResources
 > Task :app:packageReleaseResources
 > Task :app:createReleaseCompatibleScreenManifests
 --
-BUILD SUCCESSFUL in 3m 12s
+BUILD SUCCESSFUL in 3m 48s
 50 actionable tasks: 50 executed
 APK final (release, R8)
 
@@ -43,6 +43,7 @@ testcase name="sin servidores el capitulo se abre en la web interna"
 testcase name="el resolver de netu saca el m3u8 cuando la pagina lo expone"
 testcase name="extrae capitulos desde la variable javascript con comas finales y comillas simples"
 testcase name="coincide solo con los hosts del resolver"
+testcase name="numera bien y sin repetir con la planilla de enlaces"
 testcase name="descarta los capitulos de otras series"
 testcase name="deduce los servidores de iframes y del javascript de la pagina"
 testcase name="la ficha del anime no inventa un reproductor"
@@ -77,7 +78,6 @@ testcase name="el resolver saca el m3u8 desde el html del embed usando el patron
 testcase name="servidores desde data-server y data-code"
 testcase name="la planilla del ejemplo es valida"
 testcase name="scanUrl detects direct m3u8 stream without network"
-testcase name="parseHtmlResponse extracts video tags, script streams, iframes, and episodes"
 
 ### Últimas líneas
 WARNING: R8: An error occurred when parsing kotlin metadata. This normally happens when using a newer version of kotlin than the kotlin version released when this version of R8 was created. To find compatible kotlin versions, please see: https://developer.android.com/studio/build/kotlin-d8-r8-versions
@@ -155,8 +155,8 @@ WARNING: R8: An error occurred when parsing kotlin metadata. This normally happe
 > Task :app:packageRelease
 > Task :app:createReleaseApkListingFileRedirect
 > Task :app:assembleRelease
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1798397249834.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1798398174918.json
 
-BUILD SUCCESSFUL in 3m 12s
+BUILD SUCCESSFUL in 3m 48s
 50 actionable tasks: 50 executed
 APK final (release, R8)
