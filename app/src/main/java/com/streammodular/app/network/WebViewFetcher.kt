@@ -346,6 +346,8 @@ class WebViewFetcher(context: Context) {
     }
 
     private fun esMedio(url: String): Boolean {
+        // Los anuncios se sirven como `.mp4` igual que un video: fuera.
+        if (com.streammodular.app.extractor.FiltroServidores.esAnuncio(url)) return false
         val u = url.lowercase()
         if (u.endsWith(".jpg") || u.contains(".jpg?") || u.endsWith(".png") ||
             u.contains(".webp") || u.contains(".gif") || u.contains(".css") ||

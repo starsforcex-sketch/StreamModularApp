@@ -482,13 +482,26 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
         val spec = SpecModule.parse(rawJson) ?: return
-        // Volver a pegar la planilla del mismo sitio actualiza el módulo, no lo duplica.
-        providerManager.getAllModules()
-            .firstOrNull {
-                it.moduleType == ModuleType.SPEC &&
-                    it.baseUrl.trimEnd('/').equals(spec.baseUrl.trimEnd('/'), ignoreCase = true)
+        // Volver a pegar la planilla del mismo sitio actualiza el módulo (mismo id):
+        // así no se rompen las fichas ni los episodios que ya estaban abiertos.
+        val existente = providerManager.getAllModules().firstOrNull {
+            it.moduleType == ModuleType.SPEC &&
+                it.baseUrl.trimEnd('/').equals(spec.baseUrl.trimEnd('/'), ignoreCase = true)
+        }
+        if (existente != null) {
+            providerManager.updatingSpecModule(existente.id, spec.nombre, spec.baseUrl, rawJson)
+            providerManager.activateOnlyModule(existente.id)
+            _uiState.update {
+                it.copy(
+                    modules = providerManager.getAllModules(),
+                    catalogSections = emptyList(),
+                    isLoadingCatalogs = true,
+                    statusMessage = "Activo: ${spec.nombre} (planilla actualizada)"
+                )
             }
-            ?.let { providerManager.removeModule(it.id) }
+            loadCatalogs()
+            return
+        }
         val creado = providerManager.addModule(
             name = spec.nombre,
             baseUrl = spec.baseUrl,

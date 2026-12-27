@@ -43,9 +43,12 @@ data class VideoServer(
     val isDirectPlayable: Boolean
         get() = streamType in DIRECT_PLAYABLE_TYPES
 
-    /** Servidores EMBED se reproducen en la WebView interna, no con ExoPlayer. */
+    /**
+     * Servidores EMBED (y los de tipo desconocido) se reproducen en la WebView interna,
+     * nunca en un navegador externo: el usuario no debe salir de la app.
+     */
     val isEmbedPlayable: Boolean
-        get() = streamType == StreamType.EMBED
+        get() = streamType == StreamType.EMBED || streamType == StreamType.UNKNOWN
 
     /** Cualquier servidor que la app puede reproducir sin salir a un navegador externo. */
     val canPlayInApp: Boolean

@@ -39,7 +39,6 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Movie
-import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
@@ -83,7 +82,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -842,7 +840,7 @@ fun MediaDetailScreen(
     onExtractAllEpisodes: () -> Unit,
     onPlayServer: (VideoServer, String) -> Unit
 ) {
-    val uriHandler = LocalUriHandler.current
+    var mostrarDiagnostico by remember { mutableStateOf(false) }
     val seasons = remember(media.episodes) {
         media.episodes.map { it.seasonNumber }.distinct().sorted()
     }
@@ -1001,12 +999,18 @@ fun MediaDetailScreen(
 
             if (servers.isNotEmpty() && media.episodes.isEmpty()) {
                 item {
-                    Text(
-                        text = "Servidores de Video (${servers.size})",
-                        color = Color.White,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = "Servidores de Video (${servers.size})",
+                            color = Color.White,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(onClick = { mostrarDiagnostico = true }) {
+                            Text("Diagnóstico", color = TextMuted)
+                        }
+                    }
                 }
                 items(servers) { server ->
                     ServerCard(
@@ -1056,8 +1060,23 @@ fun MediaDetailScreen(
                             TextButton(onClick = onReload) {
                                 Text("Reintentar", color = AccentPurple)
                             }
-                            TextButton(onClick = { uriHandler.openUri(media.url) }) {
-                                Text("Abrir en navegador", color = TextMuted)
+                            TextButton(
+                                onClick = {
+                                    onPlayServer(
+                                        VideoServer(
+                                            name = "Reproductor del sitio",
+                                            url = media.url,
+                                            streamType = StreamType.EMBED,
+                                            headers = mapOf("Referer" to media.url)
+                                        ),
+                                        media.title
+                                    )
+                                }
+                            ) {
+                                Text("Ver en la app", color = AccentPurple)
+                            }
+                            TextButton(onClick = { mostrarDiagnostico = true }) {
+                                Text("Diagnóstico", color = TextMuted)
                             }
                         }
                     }
@@ -1122,6 +1141,38 @@ fun MediaDetailScreen(
             }
         }
     }
+
+    if (mostrarDiagnostico) {
+        AlertDialog(
+            onDismissRequest = { mostrarDiagnostico = false },
+            title = { Text("Diagnóstico de la extracción") },
+            text = {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    val informe = com.streammodular.app.spec.Diagnostico.ultimo
+                    Text(
+                        text = informe.ifBlank { "Todavía no se extrajo ningún servidor." },
+                        style = MaterialTheme.typography.bodySmall,
+                        fontFamily = FontFamily.Monospace,
+                        color = TextMuted
+                    )
+                    if (!media.diagnostic.isNullOrBlank()) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = "Ficha: ${media.diagnostic}",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontFamily = FontFamily.Monospace,
+                            color = TextMuted
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { mostrarDiagnostico = false }) {
+                    Text("Cerrar")
+                }
+            }
+        )
+    }
 }
 
 @Composable
@@ -1129,8 +1180,6 @@ fun ServerCard(
     server: VideoServer,
     onPlay: () -> Unit
 ) {
-    val uriHandler = LocalUriHandler.current
-
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = CardDark),
@@ -1163,21 +1212,14 @@ fun ServerCard(
                 )
             }
             Spacer(modifier = Modifier.width(8.dp))
-            if (server.canPlayInApp) {
-                Button(
-                    onClick = onPlay,
-                    colors = ButtonDefaults.buttonColors(containerColor = AccentPurpleDeep)
-                ) {
-                    Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Ver")
-                }
-            } else {
-                OutlinedButton(onClick = { runCatching { uriHandler.openUri(server.url) } }) {
-                    Icon(Icons.Default.OpenInBrowser, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Abrir")
-                }
+            // Todo se reproduce dentro de la app: nunca se abre Chrome.
+            Button(
+                onClick = onPlay,
+                colors = ButtonDefaults.buttonColors(containerColor = AccentPurpleDeep)
+            ) {
+                Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(4.dp))
+                Text("Ver")
             }
         }
     }

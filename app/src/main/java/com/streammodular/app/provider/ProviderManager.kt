@@ -7,6 +7,7 @@ import com.streammodular.app.model.ModuleType
 import com.streammodular.app.model.ResolverConfig
 import com.streammodular.app.model.UrlModuleConfig
 import com.streammodular.app.model.VideoServer
+import com.streammodular.app.extractor.FiltroServidores
 import com.streammodular.app.extractor.HostExtractors
 import com.streammodular.app.extractor.MoonGetterBridge
 import com.streammodular.app.network.WebViewFetcher
@@ -172,8 +173,15 @@ class ProviderManager(
         saveModules()
     }
 
+    /**
+     * Provider del módulo pedido. Si ese id ya no existe (se volvió a pegar la planilla,
+     * se apagó el módulo, se abrió algo guardado en Favoritos…), se usa el módulo activo:
+     * antes caía en un "Universal URL" vacío y la lista de servidores salía siempre vacía.
+     */
     fun getProvider(providerId: String): StreamProvider {
         val config = modules.firstOrNull { it.id == providerId }
+            ?: modules.firstOrNull { it.enabled }
+            ?: modules.firstOrNull()
         return if (config != null) {
             providerFor(config)
         } else {
@@ -186,6 +194,27 @@ class ProviderManager(
                 scanner
             )
         }
+    }
+
+    /** Vuelve a pegar la planilla del mismo sitio: se actualiza sin cambiar el id. */
+    fun updatingSpecModule(
+        id: String,
+        name: String,
+        baseUrl: String,
+        specJson: String
+    ): UrlModuleConfig? {
+        val index = modules.indexOfFirst { it.id == id }
+        if (index == -1) return null
+        invalidarCatalogo()
+        modules[index] = modules[index].copy(
+            name = name.trim().ifBlank { modules[index].name },
+            baseUrl = baseUrl.trim().ifBlank { modules[index].baseUrl },
+            moduleType = ModuleType.SPEC,
+            specJson = specJson.trim(),
+            enabled = true
+        )
+        saveModules()
+        return modules[index]
     }
 
     private fun providerFor(config: UrlModuleConfig): StreamProvider = when (config.moduleType) {
@@ -329,7 +358,8 @@ class ProviderManager(
             }
             resultados.forEach { salida += it }
         }
-        return salida.distinctBy { it.url }
+        // Sin basura (anuncios, analítica) ni el mismo hosting repetido seis veces.
+        return if (salida.isEmpty()) emptyList() else FiltroServidores.limpiar(salida)
     }
 
     /** Un servidor: planilla → extractor propio → captura con WebView → embed. */
@@ -363,8 +393,10 @@ class ProviderManager(
                     WebViewFetcher(appContext).capturarStreams(server.url)
                 }.orEmpty()
             }.getOrDefault(emptyList())
-            if (capturados.isNotEmpty()) {
-                return capturados.map { captura ->
+            // Los anuncios también se sirven como `.mp4`: sólo se aceptan capturas creíbles.
+            val utiles = capturados.filter { captura -> FiltroServidores.capturaCreible(server.url, captura.url) }
+            if (utiles.isNotEmpty()) {
+                return utiles.take(3).map { captura ->
                     VideoServer(
                         name = server.name.ifBlank { "Video" },
                         url = captura.url,

@@ -965,4 +965,26 @@ class SpecEngineTest {
         assertTrue(engine.parecePlantillaFlv(tioanime, """<ul class="opt"><li>FILEMOON</li></ul>"""))
         assertTrue(!engine.parecePlantillaFlv(tioanime, "<html><div class='anime'>TioAnime</div></html>"))
     }
+
+    @Test
+    fun `los servidores en objetos JSON salen con cualquier nombre de variable`() {
+        val pagina = "https://tioanime.com/ver/dragon-ball-super-2"
+        val html = """
+            <script>
+              var videos = [
+                {server: "Okru", url: "https://ok.ru/videoembed/123456"},
+                {"server": "Streamtape", "url": "https://streamtape.com/e/AbCdEf"},
+                {server: "filemoon", code: "xyz789"}
+              ];
+            </script>
+        """.trimIndent()
+
+        val servidores = engine.serversDesdeObjetosJson(pagina, html)
+
+        assertEquals(3, servidores.size)
+        assertEquals("https://ok.ru/videoembed/123456", servidores[0].url)
+        assertEquals("Okru", servidores[0].name)
+        assertEquals("https://streamtape.com/e/AbCdEf", servidores[1].url)
+        assertEquals("https://filemoon.sx/e/xyz789", servidores[2].url)
+    }
 }
