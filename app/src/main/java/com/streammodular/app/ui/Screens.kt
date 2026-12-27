@@ -70,6 +70,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -131,6 +132,13 @@ fun CatalogScreen(
                 uiState.searchQuery.isBlank() ||
                     item.title.contains(uiState.searchQuery, ignoreCase = true)
             }
+    }
+
+    val buscando = uiState.searchQuery.isNotBlank()
+
+    // Al escribir se muestra una sola lista de resultados (sin pestañas): siempre en la página 1.
+    LaunchedEffect(buscando) {
+        if (buscando && pagerState.currentPage != 0) pagerState.scrollToPage(0)
     }
 
     val haySeparacion = remember(allItems) {
@@ -217,8 +225,9 @@ fun CatalogScreen(
             )
         }
 
-        // Pestañas Películas | Series con indicador morado brillante (soporta tap y swipe)
-        Row(
+        // Pestañas Películas | Series con indicador morado brillante (soporta tap y swipe).
+        // Mientras se busca no hay pestañas: los resultados van en una sola lista.
+        if (!buscando) Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceEvenly
         ) {
@@ -273,14 +282,21 @@ fun CatalogScreen(
             reverseLayout = true,
             modifier = Modifier.fillMaxSize()
         ) { page ->
-            val pageItems = if (page == 0) movies else series
-            val emptyMsg = if (page == 0) {
+            val pageItems = when {
+                buscando && page == 0 -> allItems
+                buscando -> emptyList()
+                page == 0 -> movies
+                else -> series
+            }
+            val emptyMsg = if (buscando) {
+                "Sin resultados para '${uiState.searchQuery}'."
+            } else if (page == 0) {
                 "Todavía no hay nada en Inicio. Pegá la planilla JSON de un sitio en Módulos y aparece acá."
             } else {
                 "Todavía no hay series. Si el sitio las tiene, vas a verlas acá."
             }
 
-            if (pageItems.isEmpty() && !uiState.isLoadingCatalogs) {
+            if (pageItems.isEmpty() && !uiState.isLoadingCatalogs && !uiState.isSearchingRemote) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()

@@ -371,7 +371,7 @@ class SpecEngine(
                 tokenDeCapitulo(fuente)?.let { agregar(pedirServidoresDeLaApi(spec, pageUrl, it)) }
             }
         }
-        return salida.values.toList()
+        return salida.values.filter { esServidorDeVideo(it.url, pageUrl) }
     }
 
     /** Id del capítulo escondido en `data-encrypt` (viene en hexadecimal). */
@@ -448,7 +448,9 @@ class SpecEngine(
                 .replace("&#34;", "\"")
                 .replace("\\/", "/")
             for (url in Regex("""https?://[^"'\s,<>]+""").findAll(contenido)) {
-                buildServer(nombreDeHost(url.value), url.value, pageUrl)?.let { salida += it }
+                if (!esServidorDeVideo(url.value, pageUrl)) continue
+                val reproducible = urlDeReproduccion(url.value)
+                buildServer(nombreDeHost(reproducible), reproducible, pageUrl)?.let { salida += it }
             }
         }
         if (salida.isNotEmpty()) return salida.distinctBy { it.url }
@@ -460,9 +462,65 @@ class SpecEngine(
         val limpio = bloque.replace("&quot;", "\"").replace("&#34;", "\"").replace("\\/", "/")
         return Regex("""https?://[^"'\s,<>]+""").findAll(limpio)
             .map { it.value }
+            .filter { esServidorDeVideo(it, pageUrl) }
+            .map { urlDeReproduccion(it) }
             .distinct()
             .mapNotNull { buildServer(nombreDeHost(it), it, pageUrl) }
             .toList()
+    }
+
+    /** Extensiones que nunca son un reproductor (imágenes, estilos, scripts…). */
+    private val EXTENSIONES_NO_VIDEO = setOf(
+        "jpg", "jpeg", "png", "gif", "webp", "svg", "ico", "bmp", "css", "js",
+        "woff", "woff2", "ttf", "eot", "json", "xml", "txt", "map"
+    )
+
+    /**
+     * Descarta lo que no es un servidor de video: imágenes del propio sitio (VWW, cdn…),
+     * CSS, scripts y enlaces internos que no son de reproducción.
+     */
+    fun esServidorDeVideo(url: String, pageUrl: String): Boolean {
+        if (!url.startsWith("http")) return false
+        val extension = url.substringBefore('?').substringBefore('#')
+            .substringAfterLast('.', "").lowercase()
+        if (extension in EXTENSIONES_NO_VIDEO) return false
+        val host = runCatching { java.net.URI(url).host.orEmpty().lowercase() }.getOrDefault("")
+        val hostPagina = runCatching { java.net.URI(pageUrl).host.orEmpty().lowercase() }
+            .getOrDefault("")
+        if (host.isBlank()) return false
+        val mismoSitio = hostPagina.isNotBlank() &&
+            (host == hostPagina || host.endsWith(".$hostPagina") || hostPagina.endsWith(".$host"))
+        if (!mismoSitio) return true
+        val ruta = url.substringAfter(host, "").lowercase()
+        if (ruta.contains("/cdn/") || ruta.contains("/img/") || ruta.contains("/css/")) return false
+        return listOf("/ver/", "/e/", "/embed/", "/player/", "/v/", "/f/", "/d/")
+            .any { ruta.contains(it) }
+    }
+
+    /**
+     * Los enlaces de "Descargar" de estos sitios apuntan a la página de descarga
+     * (`/d/`, `/f/`); para reproducir hay que usar la del reproductor (`/e/`).
+     */
+    fun urlDeReproduccion(url: String): String {
+        val host = runCatching { java.net.URI(url).host.orEmpty().lowercase() }.getOrDefault("")
+        if (host.isBlank()) return url
+        return when {
+            host.contains("mp4upload") -> {
+                if (url.contains("/embed-")) {
+                    url
+                } else {
+                    val codigo = url.substringAfterLast('/').substringBefore('.').substringBefore('?')
+                    if (codigo.isBlank()) url else "https://www.mp4upload.com/embed-$codigo.html"
+                }
+            }
+            host.contains("dood") || host.contains("ds2play") || host.contains("d000d") ||
+                host.contains("byse") || host.contains("filemoon") || host.contains("dhcplay") ||
+                host.contains("streamwish") || host.contains("movearnpre") || host.contains("vidhide") ||
+                host.contains("luluvdo") || host.contains("lulustream") || host.contains("mixdrop") ||
+                host.contains("voe") ->
+                url.replace("/d/", "/e/").replace("/f/", "/e/")
+            else -> url
+        }
     }
 
     /** Nombre legible del hosting a partir de su dominio. */

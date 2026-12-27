@@ -6,6 +6,7 @@ import com.streammodular.app.spec.SpecEngine
 import com.streammodular.app.spec.SpecModule
 import com.streammodular.app.spec.SpecResolver
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -177,6 +178,35 @@ class SpecEngineTest {
     fun `descodifica el id escondido en hexadecimal`() {
         assertEquals("7394-1", engine.hexATexto("373339342d31"))
         assertNull(engine.hexATexto("zz"))
+    }
+
+    @Test
+    fun `descarta imagenes y enlaces del propio sitio`() {
+        assertTrue(engine.esServidorDeVideo("https://voe.sx/e/abc", "https://vww.animeflv.one/ver/x-1"))
+        assertTrue(
+            engine.esServidorDeVideo(
+                "https://vww.animeflv.one/ver/otra-serie-2",
+                "https://vww.animeflv.one/ver/x-1"
+            )
+        )
+        assertFalse(
+            engine.esServidorDeVideo(
+                "https://vww.animeflv.one/cdn/img/anime/x.webp?t=0.1.1",
+                "https://vww.animeflv.one/ver/x-1"
+            )
+        )
+        assertFalse(engine.esServidorDeVideo("https://i.imgur.com/PvwSl0m.png", "https://vww.animeflv.one/x"))
+    }
+
+    @Test
+    fun `los enlaces de descarga se convierten en reproductor`() {
+        assertEquals("https://bysesukior.com/e/stwoh9i0a9yu", engine.urlDeReproduccion("https://bysesukior.com/d/stwoh9i0a9yu"))
+        assertEquals("https://dhcplay.com/e/3o2f8a5y08ne", engine.urlDeReproduccion("https://dhcplay.com/f/3o2f8a5y08ne"))
+        assertEquals("https://doodstream.com/e/2vcvie6fn57e", engine.urlDeReproduccion("https://doodstream.com/d/2vcvie6fn57e"))
+        assertEquals(
+            "https://www.mp4upload.com/embed-6ia7fy6o85no.html",
+            engine.urlDeReproduccion("https://www.mp4upload.com/6ia7fy6o85no")
+        )
     }
 
     @Test
