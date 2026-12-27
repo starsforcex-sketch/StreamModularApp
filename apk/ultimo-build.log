@@ -1,19 +1,19 @@
 ### Errores de compilación
 
 ### Resumen de Gradle
-BUILD SUCCESSFUL in 1m 54s
+BUILD SUCCESSFUL in 1m 44s
 22 actionable tasks: 22 executed
 > Task :app:checkKotlinGradlePluginConfigurationErrors SKIPPED
 > Task :app:preBuild UP-TO-DATE
 > Task :app:preReleaseBuild UP-TO-DATE
-> Task :app:generateReleaseResValues
 > Task :app:checkReleaseAarMetadata
+> Task :app:generateReleaseResValues
 > Task :app:mapReleaseSourceSetPaths
 > Task :app:generateReleaseResources
 > Task :app:packageReleaseResources
 > Task :app:createReleaseCompatibleScreenManifests
 --
-BUILD SUCCESSFUL in 3m 41s
+BUILD SUCCESSFUL in 2m 33s
 50 actionable tasks: 50 executed
 APK final (release, R8)
 
@@ -58,7 +58,9 @@ testcase name="detecta planillas invalidas"
 testcase name="encuentra el par con el codigo primero"
 testcase name="deduce los capitulos de los enlaces ver cuando la planilla no los define"
 testcase name="lee los enlaces de descarga de data-dwn"
+testcase name="la plantilla flv se reconoce y la de TioAnime no pide WebView"
 testcase name="usa la meta descripcion cuando el selector de sinopsis no coincide"
+testcase name="los servidores en hexadecimal del capitulo se decodifican"
 testcase name="tioanime - catalogo con article anime"
 testcase name="limpia el relleno seo de la sinopsis"
 testcase name="el resolutor de mixdrop arma el enlace directo"
@@ -76,8 +78,6 @@ testcase name="normaliza capitulos sin temporadas inventadas"
 testcase name="tioanime - ficha con sinopsis generos y episodios numericos"
 testcase name="los patrones estaticos del motor compilan"
 testcase name="el array js con objetos comas finales y llaves se limpia sin regex"
-testcase name="descodifica el id escondido en hexadecimal"
-testcase name="el resolver puede usar selector y atributo"
 
 ### Últimas líneas
 WARNING: R8: An error occurred when parsing kotlin metadata. This normally happens when using a newer version of kotlin than the kotlin version released when this version of R8 was created. To find compatible kotlin versions, please see: https://developer.android.com/studio/build/kotlin-d8-r8-versions
@@ -155,8 +155,8 @@ WARNING: R8: An error occurred when parsing kotlin metadata. This normally happe
 > Task :app:packageRelease
 > Task :app:createReleaseApkListingFileRedirect
 > Task :app:assembleRelease
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1798404344224.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1798405470918.json
 
-BUILD SUCCESSFUL in 3m 41s
+BUILD SUCCESSFUL in 2m 33s
 50 actionable tasks: 50 executed
 APK final (release, R8)
