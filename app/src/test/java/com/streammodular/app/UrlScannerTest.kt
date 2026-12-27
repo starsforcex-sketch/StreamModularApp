@@ -49,8 +49,11 @@ class UrlScannerTest {
         assertFalse(hls.isEmbedPlayable)
         assertTrue(hls.canPlayInApp)
 
+        // Un servidor de tipo desconocido se abre en la WebView interna: la app nunca
+        // manda al usuario a Chrome.
         val unknown = VideoServer(name = "Página", url = "https://ejemplo.com/pagina")
-        assertFalse(unknown.canPlayInApp)
+        assertTrue(unknown.isEmbedPlayable)
+        assertTrue(unknown.canPlayInApp)
     }
 
     @Test
