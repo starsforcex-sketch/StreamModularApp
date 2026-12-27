@@ -359,7 +359,12 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
                     activeServers = servers,
                     playingTitle = episode.title,
                     extractingEpisodeIds = state.extractingEpisodeIds - episode.id,
-                    statusMessage = if (servers.isEmpty()) "No se encontraron servidores en ${episode.title}" else null
+                    statusMessage = when {
+                        servers.isEmpty() -> "No se encontraron servidores en ${episode.title}"
+                        servidoresSonSoloRespaldo(servers, episode.url) ->
+                            "${episode.title}: el sitio no publica sus servidores; se abre su reproductor"
+                        else -> null
+                    }
                 )
             }
         }
@@ -597,6 +602,13 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
             }
         }
     }
+
+        /** true si lo único que se pudo leer es el respaldo "reproductor del sitio". */
+        private fun servidoresSonSoloRespaldo(
+            servers: List<VideoServer>,
+            episodeUrl: String
+        ): Boolean = servers.isEmpty() ||
+            (servers.size == 1 && servers.first().url == episodeUrl)
 
         private suspend fun applyResolversSafely(
         pageUrl: String,

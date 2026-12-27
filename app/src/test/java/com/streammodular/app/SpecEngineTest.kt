@@ -152,6 +152,13 @@ class SpecEngineTest {
     }
 
     @Test
+    fun `saca el id del capitulo de data-encrypt`() {
+        val html = """<ul class="opt" data-encrypt="373339342d31"></ul>"""
+        assertEquals("7394-1", engine.tokenDeCapitulo(html))
+        assertNull(engine.tokenDeCapitulo("<ul class=\"opt\"></ul>"))
+    }
+
+    @Test
     fun `lee los servidores de la api interna del sitio`() {
         val respuesta = "<li encrypt=\"68747470733a2f2f6279736573756b696f722e636f6d2f652f616263\">FILMOON 1</li>"
         val servidores = engine.parseServidoresPlantilla("https://sitio.com/ver/x-1", respuesta)

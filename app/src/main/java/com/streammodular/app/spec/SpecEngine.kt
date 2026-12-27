@@ -336,38 +336,66 @@ class SpecEngine(
 
     /**
      * Servidores de sitios con plantilla compartida (AnimeFLV.one y clones):
-     *  - `data-dwn="[...]"`: lista de enlaces de descarga en el propio HTML.
+     *  - `data-dwn="[...]"`: lista de enlaces de descarga publicada en el propio HTML.
      *  - `data-encrypt="<hex>"`: el id del capítulo se pide por POST a `./flv` con
      *    `acc=opt&i=<id>` y vuelve una lista `<li encrypt="<hex url>">NOMBRE</li>`.
+     * Si el HTML llega vacío o sin esos datos, se rehace con la WebView y se reintenta.
      */
     suspend fun serversDelSitio(spec: SpecModule, pageUrl: String, html: String): List<VideoServer> {
-        if (html.isBlank()) return emptyList()
-        val salida = mutableListOf<VideoServer>()
-        salida += serversDesdeDataDwn(pageUrl, html)
-        val token = Regex("""data-encrypt\s*=\s*["']([0-9a-fA-F]{2,64})["']""").find(html)
-            ?.groupValues?.getOrNull(1)
-        if (token != null) {
-            val id = hexATexto(token) ?: token
-            val base = spec.baseUrl.trimEnd('/')
-            val candidatos = listOf("$base/flv", urlDeLaPagina(pageUrl))
-            for (endpoint in candidatos) {
-                val respuesta = runCatching {
-                    httpClient.postForm(
-                        endpoint,
-                        mapOf("acc" to "opt", "i" to id),
-                        mapOf("Referer" to pageUrl, "Origin" to base)
-                    ).body
-                }.getOrDefault("")
-                if (respuesta.isNotBlank()) {
-                    val lista = parseServidoresPlantilla(pageUrl, respuesta)
-                    if (lista.isNotEmpty()) {
-                        salida += lista
-                        break
-                    }
-                }
+        val salida = linkedMapOf<String, VideoServer>()
+        fun agregar(lista: List<VideoServer>) {
+            lista.forEach { if (it.url.isNotBlank()) salida[it.url] = it }
+        }
+
+        var fuente = html
+        agregar(serversDesdeDataDwn(pageUrl, fuente))
+        tokenDeCapitulo(fuente)?.let { agregar(pedirServidoresDeLaApi(spec, pageUrl, it)) }
+
+        if (salida.isEmpty()) {
+            // Página protegida o dibujada por JavaScript: se pide a la WebView.
+            val renderizado = fetchRenderizado(pageUrl)
+            if (renderizado.isNotBlank()) {
+                fuente = renderizado
+                agregar(serversDesdeDataDwn(pageUrl, fuente))
+                tokenDeCapitulo(fuente)?.let { agregar(pedirServidoresDeLaApi(spec, pageUrl, it)) }
             }
         }
-        return salida.distinctBy { it.url }
+        return salida.values.toList()
+    }
+
+    /** Id del capítulo escondido en `data-encrypt` (viene en hexadecimal). */
+    fun tokenDeCapitulo(html: String): String? {
+        if (html.isBlank()) return null
+        val hex = Regex("""data-encrypt\s*=\s*["']([0-9a-fA-F]{2,64})["']""")
+            .find(html)?.groupValues?.getOrNull(1) ?: return null
+        return hexATexto(hex) ?: hex
+    }
+
+    /** Pide la lista real de servidores a la API interna del sitio. */
+    private suspend fun pedirServidoresDeLaApi(
+        spec: SpecModule,
+        pageUrl: String,
+        id: String
+    ): List<VideoServer> {
+        val base = spec.baseUrl.trimEnd('/')
+        val endpoints = listOf("$base/flv", urlDeLaPagina(pageUrl))
+        for (endpoint in endpoints) {
+            val respuesta = runCatching {
+                httpClient.postForm(
+                    endpoint,
+                    mapOf("acc" to "opt", "i" to id),
+                    mapOf(
+                        "Referer" to pageUrl,
+                        "Origin" to base,
+                        "Accept" to "text/html, */*; q=0.01"
+                    )
+                ).body
+            }.getOrDefault("")
+            if (respuesta.isBlank()) continue
+            val lista = parseServidoresPlantilla(pageUrl, respuesta)
+            if (lista.isNotEmpty()) return lista
+        }
+        return emptyList()
     }
 
     /** Lee `<li encrypt="hex">NOMBRE</li>` (o el mismo HTML dentro de un JSON). */
@@ -393,42 +421,34 @@ class SpecEngine(
         return salida.distinctBy { it.url }
     }
 
-    /** Enlaces publicados en atributos `data-*` con lista JSON de URLs (p. ej. `data-dwn`). */
+    /**
+     * Enlaces publicados en atributos `data-*` con lista de URLs (p. ej. `data-dwn`).
+     * Se lee por texto plano, sin parsear JSON: es el dato más frágil de estos sitios.
+     */
     fun serversDesdeDataDwn(pageUrl: String, html: String): List<VideoServer> {
         if (html.isBlank()) return emptyList()
         val salida = mutableListOf<VideoServer>()
-        // 1) Cualquier atributo data-* cuyo valor sea un array JSON de URLs.
-        runCatching {
-            val doc = Jsoup.parse(html, pageUrl)
-            for (elemento in doc.allElements) {
-                for (atributo in elemento.attributes()) {
-                    if (!atributo.key.startsWith("data-")) continue
-                    val contenido = atributo.value.trim()
-                    if (!contenido.startsWith("[")) continue
-                    val limpio = contenido.replace("\\/", "/")
-                    val urls = runCatching {
-                        (json.parseToJsonElement(limpio) as JsonArray)
-                            .mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
-                    }.getOrNull() ?: continue
-                    for (url in urls) {
-                        if (!url.startsWith("http")) continue
-                        buildServer(nombreDeHost(url), url, pageUrl)?.let { salida += it }
-                    }
-                }
+
+        // 1) Cualquier atributo data-* que traiga URLs (escapadas con \/ o no).
+        for (atributo in Regex("""data-[a-zA-Z0-9_-]+\s*=\s*"([^"]*http[^"]*)"""")
+            .findAll(html)) {
+            val contenido = atributo.groupValues.getOrNull(1).orEmpty()
+                .replace("&quot;", "\"")
+                .replace("&#34;", "\"")
+                .replace("\\/", "/")
+            for (url in Regex("""https?://[^"'\s,<>]+""").findAll(contenido)) {
+                buildServer(nombreDeHost(url.value), url.value, pageUrl)?.let { salida += it }
             }
         }
         if (salida.isNotEmpty()) return salida.distinctBy { it.url }
-        // 2) Respaldo por texto: el atributo data-dwn tal cual viene en el HTML.
-        val valor = Regex("""data-dwn\s*=\s*"([^"]+)"""").find(html)?.groupValues?.getOrNull(1)
+
+        // 2) Respaldo: el atributo data-dwn tal cual, aunque el sitio lo escape distinto.
+        val bloque = Regex("""data-dwn\s*=\s*"([^"]*)"""")
+            .find(html)?.groupValues?.getOrNull(1)
             ?: return emptyList()
-        val limpio = valor.replace("&quot;", "\"").replace("&#34;", "\"").replace("\\/", "/")
-        val urls = runCatching {
-            (json.parseToJsonElement(limpio) as JsonArray)
-                .mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
-        }.getOrElse {
-            Regex("""https?://[^"'\s,]+""").findAll(limpio).map { it.value }.toList()
-        }
-        return urls.filter { it.startsWith("http") }
+        val limpio = bloque.replace("&quot;", "\"").replace("&#34;", "\"").replace("\\/", "/")
+        return Regex("""https?://[^"'\s,<>]+""").findAll(limpio)
+            .map { it.value }
             .distinct()
             .mapNotNull { buildServer(nombreDeHost(it), it, pageUrl) }
     }
