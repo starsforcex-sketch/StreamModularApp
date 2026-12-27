@@ -84,6 +84,31 @@ class SpecEngineTest {
     }
 
     @Test
+    fun `descodifica el id escondido en hexadecimal`() {
+        assertEquals("7394-1", engine.hexATexto("373339342d31"))
+        assertNull(engine.hexATexto("zz"))
+    }
+
+    @Test
+    fun `lee los servidores de la api interna del sitio`() {
+        val respuesta = "<li encrypt=\"68747470733a2f2f6279736573756b696f722e636f6d2f652f616263\">FILMOON 1</li>"
+        val servidores = engine.parseServidoresPlantilla("https://sitio.com/ver/x-1", respuesta)
+        assertEquals(1, servidores.size)
+        assertEquals("FILMOON 1", servidores.first().name)
+        assertEquals("https://bysesukior.com/e/abc", servidores.first().url)
+    }
+
+    @Test
+    fun `lee los enlaces de descarga de data-dwn`() {
+        val html = "<div class=\"dwn\" data-dwn=\"[&quot;https:\/\/voe.sx\/yblnnlvhmxfe&quot;," +
+            "&quot;https:\/\/mixdrop.ag\/f\/1nndq7n3ugoo7v&quot;]\"></div>"
+        val servidores = engine.serversDesdeDataDwn("https://sitio.com/ver/x-1", html)
+        assertEquals(2, servidores.size)
+        assertEquals("https://voe.sx/yblnnlvhmxfe", servidores.first().url)
+        assertEquals("Voe", servidores.first().name)
+    }
+
+    @Test
     fun `servidores desde data-server y data-code`() {
         val spec = SpecModule.parse(planillaAnime)!!
         val html = """

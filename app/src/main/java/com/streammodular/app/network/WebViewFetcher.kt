@@ -216,7 +216,7 @@ class WebViewFetcher(context: Context) {
         private val JS_TOCAR_SERVIDOR = """
             (function(){
               try{
-                var candidatos = ['li[data-server]','[data-code]','[data-src]','.servers li',
+                var candidatos = ['li[data-server]','[data-code]','[data-src]','.opt li','.servers li',
                   '.ListServers li','#servers li','ul.Servers li','.server','.btn-server',
                   '.opciones li','.options li','.player-options li','a.server'];
                 var el = null;

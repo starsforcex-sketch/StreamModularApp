@@ -66,7 +66,7 @@ class HostExtractors(
             }
             host.contains("streamwish") || host.contains("vidhide") || host.contains("filelions") ||
                 host.contains("streamhide") || host.contains("hglink") || host.contains("smoothpre") ||
-                host.contains("vadbam") -> {
+                host.contains("vadbam") || host.contains("dhcplay") || host.contains("movearnpre") -> {
                 val html = descargar(server.url, referer)
                 (fuenteFilemoon(html) ?: generico(html))
                     ?.let { listOf(crear(server.name.ifBlank { "Streamwish" }, it, server.url)) } ?: emptyList()

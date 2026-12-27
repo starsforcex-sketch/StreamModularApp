@@ -309,8 +309,16 @@ class SpecEngine(
             "endpoint" -> loadServersFromEndpoint(spec, pageUrl)
             else -> parseServers(spec, pageUrl, html)
         }
-        // Si sólo quedó el respaldo "reproductor del sitio", la lista real viene por JavaScript.
-        val soloRespaldo = raw.isEmpty() || (raw.size == 1 && raw.first().url == pageUrl)
+        // Si sólo quedó el respaldo "reproductor del sitio", la lista real viene por JavaScript
+        // o por la API interna del sitio (POST a ./flv con el id del capítulo).
+        var soloRespaldo = raw.isEmpty() || (raw.size == 1 && raw.first().url == pageUrl)
+        if (soloRespaldo) {
+            val delSitio = runCatching { serversDelSitio(spec, pageUrl, html) }.getOrDefault(emptyList())
+            if (delSitio.isNotEmpty()) {
+                raw = delSitio
+                soloRespaldo = false
+            }
+        }
         if (soloRespaldo) {
             val renderizado = fetchRenderizado(pageUrl, interactuar = true)
             if (renderizado.isNotBlank()) {
@@ -321,6 +329,120 @@ class SpecEngine(
             }
         }
         return resolveServers(spec, raw)
+    }
+
+    /**
+     * Servidores de sitios con plantilla compartida (AnimeFLV.one y clones):
+     *  - `data-dwn="[...]"`: lista de enlaces de descarga en el propio HTML.
+     *  - `data-encrypt="<hex>"`: el id del capítulo se pide por POST a `./flv` con
+     *    `acc=opt&i=<id>` y vuelve una lista `<li encrypt="<hex url>">NOMBRE</li>`.
+     */
+    suspend fun serversDelSitio(spec: SpecModule, pageUrl: String, html: String): List<VideoServer> {
+        if (html.isBlank()) return emptyList()
+        val salida = mutableListOf<VideoServer>()
+        salida += serversDesdeDataDwn(pageUrl, html)
+        val token = Regex("""data-encrypt\s*=\s*["']([0-9a-fA-F]{2,64})["']""").find(html)
+            ?.groupValues?.getOrNull(1)
+        if (token != null) {
+            val id = hexATexto(token) ?: token
+            val base = spec.baseUrl.trimEnd('/')
+            val candidatos = listOf("$base/flv", urlDeLaPagina(pageUrl))
+            for (endpoint in candidatos) {
+                val respuesta = runCatching {
+                    httpClient.postForm(
+                        endpoint,
+                        mapOf("acc" to "opt", "i" to id),
+                        mapOf("Referer" to pageUrl, "Origin" to base)
+                    ).body
+                }.getOrDefault("")
+                if (respuesta.isNotBlank()) {
+                    val lista = parseServidoresPlantilla(pageUrl, respuesta)
+                    if (lista.isNotEmpty()) {
+                        salida += lista
+                        break
+                    }
+                }
+            }
+        }
+        return salida.distinctBy { it.url }
+    }
+
+    /** Lee `<li encrypt="hex">NOMBRE</li>` (o el mismo HTML dentro de un JSON). */
+    fun parseServidoresPlantilla(pageUrl: String, respuesta: String): List<VideoServer> {
+        if (respuesta.isBlank()) return emptyList()
+        val cuerpo = runCatching {
+            val elemento = json.parseToJsonElement(respuesta)
+            val objeto = elemento as? JsonObject ?: return@runCatching respuesta
+            (objeto["html"] as? JsonPrimitive)?.contentOrNull
+                ?: (objeto["data"] as? JsonPrimitive)?.contentOrNull
+                ?: respuesta
+        }.getOrDefault(respuesta)
+        val doc = Jsoup.parse(cuerpo, pageUrl)
+        val salida = mutableListOf<VideoServer>()
+        for (elemento in doc.select("[encrypt]")) {
+            val codigo = elemento.attr("encrypt").trim()
+            val url = hexATexto(codigo) ?: continue
+            if (!url.startsWith("http")) continue
+            val nombre = elemento.text().trim().substringBefore("opción").substringBefore("opcion")
+                .trim().ifBlank { nombreDeHost(url) }
+            buildServer(nombre, url, pageUrl)?.let { salida += it }
+        }
+        return salida.distinctBy { it.url }
+    }
+
+    /** Enlaces publicados en el atributo `data-dwn` (lista JSON de URLs). */
+    fun serversDesdeDataDwn(pageUrl: String, html: String): List<VideoServer> {
+        if (html.isBlank()) return emptyList()
+        val valor = Regex("""data-dwn\s*=\s*"([^"]+)""").find(html)?.groupValues?.getOrNull(1)
+            ?: return emptyList()
+        val limpio = valor.replace("&quot;", "\"").replace("&#34;", "\"").replace("\\/", "/")
+        val urls = runCatching {
+            (json.parseToJsonElement(limpio) as JsonArray).mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+        }.getOrElse {
+            Regex("""https?://[^"'\s,]+"""").findAll(limpio).map { it.value }.toList()
+        }
+        return urls.filter { it.startsWith("http") }
+            .distinct()
+            .mapNotNull { buildServer(nombreDeHost(it), it, pageUrl) }
+    }
+
+    /** Nombre legible del hosting a partir de su dominio. */
+    fun nombreDeHost(url: String): String {
+        val host = runCatching { java.net.URI(url).host.orEmpty().lowercase() }.getOrDefault("")
+        val alias = listOf(
+            "bysesukior" to "Filemoon", "byse" to "Filemoon", "filemoon" to "Filemoon",
+            "dhcplay" to "StreamWish", "streamwish" to "StreamWish", "movearnpre" to "Vidhide",
+            "vidhide" to "Vidhide", "luluvdo" to "Lulustream", "lulustream" to "Lulustream",
+            "listeamed" to "Vidguard", "vidguard" to "Vidguard", "rpmvip" to "RpmShare",
+            "doodstream" to "Doodstream", "voe.sx" to "Voe", "mixdrop" to "Mixdrop",
+            "mp4upload" to "Mp4upload", "uqload" to "Uqload", "streamtape" to "Streamtape",
+            "savefiles" to "SaveFiles", "hexload" to "Hexload", "1cloudfile" to "1CloudFile"
+        )
+        alias.firstOrNull { host.contains(it.first) }?.let { return it.second }
+        return host.substringBefore('.').replaceFirstChar { it.uppercase() }.ifBlank { "Servidor" }
+    }
+
+    /** "373339342d31" → "7394-1" (así esconden el id del capítulo). */
+    fun hexATexto(hex: String): String? {
+        val limpio = hex.trim()
+        if (limpio.length < 2 || limpio.length % 2 != 0) return null
+        if (!limpio.all { it.isDigit() || it in 'a'..'f' || it in 'A'..'F' }) return null
+        val salida = StringBuilder()
+        var i = 0
+        while (i < limpio.length) {
+            val valor = limpio.substring(i, i + 2).toInt(16)
+            salida.append(valor.toChar())
+            i += 2
+        }
+        val texto = salida.toString()
+        if (texto.any { it.code < 32 || it.code > 126 }) return null
+        return texto
+    }
+
+    private fun urlDeLaPagina(pageUrl: String): String {
+        val limpio = pageUrl.substringBefore('?').substringBefore('#')
+        val base = limpio.substringBeforeLast('/', "")
+        return if (base.isEmpty()) limpio else base + "/flv"
     }
 
     /** Aplica los resolvers de la planilla a cada servidor embed. */
