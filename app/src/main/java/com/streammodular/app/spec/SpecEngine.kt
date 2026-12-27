@@ -1096,8 +1096,17 @@ class SpecEngine(
 
         val selectorCandidate = candidate
         val patternCandidate = if (resolver.patron.isNotBlank()) {
-            val regex = runCatching { Regex(resolver.patron) }.getOrNull()
-            regex?.find(html)?.groupValues?.getOrNull(1)?.takeIf { it.isNotBlank() }
+            val regex = runCatching { Regex(resolver.patron, RegexOption.IGNORE_CASE) }.getOrNull()
+            if (regex == null) {
+                null
+            } else {
+                // Muchos hostings esconden el enlace dentro de JavaScript empaquetado (eval + base62).
+                val fuente = regex.find(html)?.groupValues?.getOrNull(1)?.takeIf { it.isNotBlank() }
+                    ?: com.streammodular.app.extractor.JsUnpacker.unpackAndCombine(html).let { texto ->
+                        regex.find(texto)?.groupValues?.getOrNull(1)?.takeIf { it.isNotBlank() }
+                    }
+                fuente
+            }
         } else {
             null
         }

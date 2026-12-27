@@ -181,6 +181,52 @@ class SpecEngineTest {
     }
 
     @Test
+    fun `mixdrop saca el wurl en sus distintas formas`() {
+        val extractores = com.streammodular.app.extractor.HostExtractors()
+        val comun = extractores.fuenteMixdrop(
+            """<script>MDCore.wurl="//dokicloud.xyz/abc/def.mp4";</script>"""
+        )
+        assertEquals("https://dokicloud.xyz/abc/def.mp4", comun)
+
+        val conComillasSimples = extractores.fuenteMixdrop(
+            """<script>MDCore.wurl = 'https://dokicloud.xyz/abc/ghi.mp4';</script>"""
+        )
+        assertEquals("https://dokicloud.xyz/abc/ghi.mp4", conComillasSimples)
+
+        assertNull(extractores.fuenteMixdrop("<html>sin player</html>"))
+    }
+
+    @Test
+    fun `el resolutor de mixdrop arma el enlace directo`() {
+        val planilla = """
+            {
+              "modulo": { "nombre": "Mix", "baseUrl": "https://sitio.com" },
+              "inicio": { "peliculas": "/" },
+              "resolvers": [
+                {
+                  "nombre": "Mixdrop",
+                  "coincide": "mixdrop.ag,mixdrop.co,mixdrop.to,mixdrop.sx",
+                  "patron": "wurl\\s*[=:]\\s*[\"']((?://|https?://)[^\"']+)[\"']"
+                }
+              ]
+            }
+        """.trimIndent()
+        val spec = SpecModule.parse(planilla)!!
+        val resolver = spec.resolvers.first()
+        assertTrue(resolver.matches("https://mixdrop.ag/e/1nndq7n3ugoo7v"))
+        assertFalse(resolver.matches("https://voe.sx/e/abc"))
+
+        val server = engine.resolveEmbed(
+            resolver,
+            "https://mixdrop.ag/e/1nndq7n3ugoo7v",
+            """<script>MDCore.wurl="//dokicloud.xyz/v/1nndq7n3ugoo7v.mp4";</script>"""
+        )
+        assertNotNull(server)
+        assertEquals("https://dokicloud.xyz/v/1nndq7n3ugoo7v.mp4", server!!.url)
+        assertTrue(server.isDirectPlayable)
+    }
+
+    @Test
     fun `descarta imagenes y enlaces del propio sitio`() {
         assertTrue(engine.esServidorDeVideo("https://voe.sx/e/abc", "https://vww.animeflv.one/ver/x-1"))
         assertTrue(

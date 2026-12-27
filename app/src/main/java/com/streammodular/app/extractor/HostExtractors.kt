@@ -250,11 +250,25 @@ class HostExtractors(
 
     fun fuenteMixdrop(html: String): String? {
         if (html.isBlank()) return null
-        val desempaquetado = JsUnpacker.unpackAndCombine(html)
-        val wurl = Regex("""wurl="?(.*?)";""").find(desempaquetado)?.groupValues?.getOrNull(1)
-            ?.trim().orEmpty()
-        if (wurl.isBlank()) return null
-        return if (wurl.startsWith("//")) "https:$wurl" else wurl
+        val textos = listOf(html, JsUnpacker.unpackAndCombine(html))
+        val patrones = listOf(
+            Regex("""(?i)\bwurl\b\s*[=:]\s*["'](//[^"']+|https?://[^"']+)["']"""),
+            Regex("""(?i)\bwurl\b\s*[=:]\s*["']([^"']+)["']"""),
+            Regex("""(?i)\bwurl\b\s*[=:]\s*(//[^\s;"'<>]+|https?://[^\s;"'<>]+)""")
+        )
+        for (texto in textos) {
+            for (patron in patrones) {
+                val valor = patron.find(texto)?.groupValues?.getOrNull(1)
+                    ?.replace("\\/", "/")?.trim().orEmpty()
+                if (valor.isBlank()) continue
+                return when {
+                    valor.startsWith("//") -> "https:$valor"
+                    valor.startsWith("http") -> valor
+                    else -> null
+                }
+            }
+        }
+        return null
     }
 
     // ---------------- Okru ----------------
