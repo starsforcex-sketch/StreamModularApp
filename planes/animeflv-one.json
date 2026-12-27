@@ -3,35 +3,34 @@
   "modulo": {
     "nombre": "AnimeFLV",
     "baseUrl": "https://vww.animeflv.one",
-    "version": 1
+    "version": 2
   },
   "inicio": {
     "peliculas": "",
     "series": "/animes",
-    "tarjeta": "ul.ListAnimes li, article.Anime, a[href*='/anime/']",
-    "titulo": "h3",
+    "tarjeta": "article.li, ul.ListAnimes li, a[href*='/anime/']",
+    "titulo": "h3 a, h3, .h a",
     "poster": "img"
   },
   "buscador": {
     "ruta": "/animes?buscar={q}",
-    "tarjeta": "ul.ListAnimes li, article.Anime, a[href*='/anime/']"
+    "tarjeta": "article.li, ul.ListAnimes li, a[href*='/anime/']"
   },
   "ficha": {
-    "sinopsis": "div.Description p",
-    "generos": "nav.Nvgnrs a",
-    "portada": "div.AnimeCover img"
+    "sinopsis": "div.Description p, .info-r .tx p, .tx p",
+    "generos": "nav.Nvgnrs a, .info-r .gn a",
+    "portada": "div.AnimeCover img, .info-l .i img"
   },
   "temporadas": {
     "bloque": "NO_APLICA"
   },
   "capitulos": {
     "tipo": "dom",
-    "enlace": ""
+    "enlace": "a[href*='/ver/']"
   },
   "servidores": {
-    "tipo": "javascript",
-    "variable": "var videos =",
-    "selector": ""
+    "tipo": "dom",
+    "selector": ".opt li, [encrypt]"
   },
   "resolvers": []
 }
