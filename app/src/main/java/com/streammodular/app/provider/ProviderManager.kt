@@ -299,16 +299,17 @@ class ProviderManager(
     ): List<VideoServer> {
         if (servers.isEmpty()) return servers
 
-        // Se resuelven en paralelo (de a 3) para que la lista no tarde una eternidad.
-        val cupo = kotlinx.coroutines.sync.Semaphore(3)
+        // Se resuelven de a 3 en paralelo para que la lista no tarde una eternidad.
         val capturasHechas = java.util.concurrent.atomic.AtomicInteger(0)
-        val salida = coroutineScope {
-            servers.map { server ->
-                async {
-                    cupo.withPermit { resolverUnServidor(server, pageUrl, capturasHechas) }
-                }
-            }.awaitAll()
-        }.flatten()
+        val salida = mutableListOf<VideoServer>()
+        for (grupo in servers.chunked(3)) {
+            val resultados = coroutineScope {
+                grupo.map { server ->
+                    async { resolverUnServidor(server, pageUrl, capturasHechas) }
+                }.awaitAll()
+            }
+            resultados.forEach { salida += it }
+        }
         return salida.distinctBy { it.url }
     }
 
