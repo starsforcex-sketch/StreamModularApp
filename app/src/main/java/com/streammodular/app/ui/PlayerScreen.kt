@@ -91,6 +91,7 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.streammodular.app.model.StreamType
 import com.streammodular.app.model.VideoServer
+import com.streammodular.app.network.WebViewFetcher
 import kotlinx.coroutines.delay
 
 private const val MOBILE_USER_AGENT =
@@ -709,10 +710,18 @@ private fun createEmbedWebView(
 
             override fun onPageFinished(view: WebView, url: String) {
                 super.onPageFinished(view, url)
-                // Muchos embeds muestran su botón de play y esperan un toque:
-                // se dispara el video y los botones de play conocidos.
-                view.evaluateJavascript(LIMPIAR_PAGINA_JS, null)
-                view.evaluateJavascript(AUTOPLAY_JS, null)
+                // Muchos embeds muestran su botón de play y esperan un toque; además los
+                // carteles de publicidad aparecen a los pocos segundos, así que se limpian
+                // y se reintenta el play varias veces.
+                for (retraso in listOf(0L, 700L, 1500L, 2400L, 3600L, 5200L)) {
+                    view.postDelayed({
+                        runCatching {
+                            view.evaluateJavascript(WebViewFetcher.JS_MATAR_ANUNCIOS, null)
+                        }
+                        runCatching { view.evaluateJavascript(LIMPIAR_PAGINA_JS, null) }
+                        runCatching { view.evaluateJavascript(AUTOPLAY_JS, null) }
+                    }, retraso)
+                }
             }
         })
 
@@ -809,6 +818,7 @@ private const val LIMPIAR_PAGINA_JS = """
 ');
     document.head.appendChild(estilos);
 
+    if (document.getElementById('__soloVideo')) { return; }
     var videos = document.getElementsByTagName('video');
     if (videos.length > 0) {
       // Sólo el video: se saca de la página y se clava a pantalla completa, así no se ve

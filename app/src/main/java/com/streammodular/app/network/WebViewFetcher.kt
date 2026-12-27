@@ -246,7 +246,7 @@ class WebViewFetcher(context: Context) {
      * Es el extractor universal: funciona aunque el enlace esté cifrado, ofuscado o armado
      * por JavaScript, porque no buscamos el enlace: esperamos a que el player lo pida.
      */
-    suspend fun capturarStreams(url: String, esperaMs: Long = 6500L): List<CapturaVideo> {
+    suspend fun capturarStreams(url: String, esperaMs: Long = 9000L): List<CapturaVideo> {
         if (url.isBlank()) return emptyList()
         return withContext(Dispatchers.Main.immediate) {
             runCatching {
@@ -343,11 +343,15 @@ class WebViewFetcher(context: Context) {
                 }
 
                 override fun onPageFinished(view: WebView, pageUrl: String) {
-                    // Se le pide al player que arranque (silencio) para que pida el video.
-                    manejador.postDelayed({
-                        if (cerrado) return@postDelayed
-                        runCatching { view.evaluateJavascript(JS_ARRANCAR_PLAYER) {} }
-                    }, 400)
+                    // Varios empujones: primero se cierran los carteles de publicidad y
+                    // recién después el player puede arrancar (si no, todo queda tapado).
+                    for (retraso in listOf(300L, 900L, 1600L, 2400L, 3400L, 4600L)) {
+                        manejador.postDelayed({
+                            if (cerrado) return@postDelayed
+                            runCatching { view.evaluateJavascript(JS_MATAR_ANUNCIOS) {} }
+                            runCatching { view.evaluateJavascript(JS_ARRANCAR_PLAYER) {} }
+                        }, retraso)
+                    }
                     // Se revisa enseguida y cada segundo: normalmente el video aparece en 2-3 s.
                     manejador.postDelayed({ if (!cerrado) buscar() }, 1_500L)
                 }
@@ -470,6 +474,46 @@ class WebViewFetcher(context: Context) {
         """.trimIndent()
 
         /** Arranca el player sin sonido para que el sitio pida el video. */
+        /**
+         * Cierra cortinillas de consentimiento y esconde las capas de publicidad que tapan
+         * el video. Los sitios de estos hostings muestran carteles a pantalla completa
+         * ("¿Lista para una aventura sexy?") que impiden que el player arranque solo.
+         */
+        internal val JS_MATAR_ANUNCIOS = """
+            (function(){
+              try{
+                var textos = ['de acuerdo','aceptar','acepto','ok','entendido','continuar',
+                  'cerrar','close','permitir','allow','got it','i agree','agree','no gracias',
+                  'continuar al video','ver video','reproducir'];
+                var nodos = document.querySelectorAll('a,button,div[role="button"],span[role="button"]');
+                for (var i=0;i<nodos.length && i<200;i++){
+                  try{
+                    var t=(nodos[i].innerText||'').trim().toLowerCase();
+                    if (t.length>0 && t.length<25 && textos.indexOf(t)>=0){
+                      nodos[i].dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true}));
+                      nodos[i].click();
+                    }
+                  }catch(e){}
+                }
+                var area = window.innerWidth*window.innerHeight;
+                var todos = document.querySelectorAll('div,section,ins,aside');
+                for (var j=0;j<todos.length && j<400;j++){
+                  try{
+                    var el=todos[j];
+                    var st=getComputedStyle(el);
+                    if (st.position!=='fixed' && st.position!=='absolute') continue;
+                    var z=parseInt(st.zIndex||'0',10);
+                    if (isNaN(z) || z<100) continue;
+                    var r=el.getBoundingClientRect();
+                    if (r.width*r.height < area*0.35) continue;
+                    if (el.querySelector('video,iframe[src*="player"],iframe[src*="embed"]')) continue;
+                    el.style.display='none';
+                  }catch(e){}
+                }
+              }catch(e){}
+            })()
+        """.trimIndent()
+
         private val JS_ARRANCAR_PLAYER = """
             (function(){
               try{

@@ -41,11 +41,7 @@ class HostExtractors(
                 netu(server.url, referer)
             host.contains("dood") || host.contains("ds2play") || host.contains("d000d") ->
                 doodstream(server.url, referer)
-            host.contains("mixdrop") -> {
-                val html = descargar(server.url, referer)
-                (fuenteMixdrop(html) ?: fuentesDePlayer(html).firstOrNull())
-                    ?.let { listOf(crear("Mixdrop", it, server.url)) } ?: emptyList()
-            }
+            host.contains("mixdrop") -> mixdrop(server.url, referer)
             host.contains("ok.ru") || host.contains("okru") -> {
                 val html = descargar(server.url, referer)
                 val delJson = fuentesOkru(html).map { (calidad, url) ->
@@ -223,13 +219,29 @@ class HostExtractors(
 
     /** Descarga el embed y devuelve todos los videos que publique su player. */
     private suspend fun desdePlayer(embed: String, referer: String, nombre: String): List<VideoServer> {
-        val html = descargar(embed, referer)
-        if (html.isBlank()) return emptyList()
-        val urls = fuentesDePlayer(html)
-        if (urls.isEmpty()) return emptyList()
-        return urls.take(4).map { url ->
-            crear(nombre.ifBlank { "Video" }, url, embed)
-        }.distinctBy { it.url }
+        // Primero como lo abriría el navegador (Referer del propio hosting) y, si no hay
+        // nada, con el Referer de la página de anime.
+        for (propio in listOf(true, false)) {
+            val html = descargar(embed, referer, propio)
+            if (html.isBlank()) continue
+            val urls = fuentesDePlayer(html)
+            if (urls.isEmpty()) continue
+            return urls.take(4).map { url ->
+                crear(nombre.ifBlank { "Video" }, url, embed)
+            }.distinctBy { it.url }
+        }
+        return emptyList()
+    }
+
+    /** Mixdrop publica el mp4 en `MDCore.wurl`; algunos espejos usan `file` o un `<video>`. */
+    private suspend fun mixdrop(embed: String, referer: String): List<VideoServer> {
+        for (propio in listOf(true, false)) {
+            val html = descargar(embed, referer, propio)
+            if (html.isBlank()) continue
+            fuenteMixdrop(html)?.let { return listOf(crear("Mixdrop", it, embed)) }
+            fuentesDePlayer(html).firstOrNull()?.let { return listOf(crear("Mixdrop", it, embed)) }
+        }
+        return emptyList()
     }
 
     /** Último recurso: cualquier m3u8/mp4 que aparezca en el HTML o en su JS empaquetado. */
@@ -322,6 +334,7 @@ class HostExtractors(
         val patrones = listOf(
             Regex("""(?i)\bwurl\b\s*[=:]\s*["'](//[^"']+|https?://[^"']+)["']"""),
             Regex("""(?i)\bwurl\b\s*[=:]\s*["']([^"']+)["']"""),
+            Regex("""(?i)\b(?:vdel|file|src)\b\s*[=:]\s*["'](//[^"']+\.(?:mp4|m3u8)[^"']*|https?://[^"']+)["']"""),
             Regex("""(?i)\bwurl\b\s*[=:]\s*(//[^\s;"'<>]+|https?://[^\s;"'<>]+)""")
         )
         for (texto in textos) {
@@ -396,16 +409,26 @@ class HostExtractors(
 
     // ---------------- utilidades ----------------
 
-    private suspend fun descargar(url: String, referer: String): String = runCatching {
-        http.fetchText(
-            url,
-            buildMap {
-                if (referer.isNotBlank()) put("Referer", referer)
-                put("Origin", originOf(referer).ifBlank { originOf(url) })
-                put("User-Agent", UA_ESCRITORIO)
-            }
-        ).body
-    }.getOrDefault("")
+    /**
+     * Descarga el embed.
+     *
+     * [propio] en `true` manda el `Referer`/`Origin` del **propio hosting** (lo que hace el
+     * navegador cuando abrís el enlace directo). Mandar el `Referer` del sitio de anime hace
+     * que Mixdrop, Filemoon y compañía devuelvan una página de publicidad en vez del player.
+     */
+    private suspend fun descargar(url: String, referer: String, propio: Boolean = true): String =
+        runCatching {
+            val referencia = if (propio) originOf(url) else referer
+            http.fetchText(
+                url,
+                buildMap {
+                    if (referencia.isNotBlank()) put("Referer", referencia + "/")
+                    put("Origin", originOf(referencia).ifBlank { originOf(url) })
+                    put("User-Agent", UA_ESCRITORIO)
+                    put("Accept-Language", "es-ES,es;q=0.9,en;q=0.8")
+                }
+            ).body
+        }.getOrDefault("")
 
     private fun crear(nombre: String, url: String, embed: String): VideoServer {
         val tipo = StreamUrlUtils.detectStreamType(url).let {
