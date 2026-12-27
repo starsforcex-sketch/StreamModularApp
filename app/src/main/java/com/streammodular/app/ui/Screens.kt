@@ -98,6 +98,7 @@ import com.streammodular.app.model.ResolverConfig
 import com.streammodular.app.model.UrlModuleConfig
 import com.streammodular.app.model.WatchedEntry
 import com.streammodular.app.spec.SpecModule
+import com.streammodular.app.model.StreamType
 import com.streammodular.app.model.VideoServer
 import kotlinx.coroutines.launch
 
