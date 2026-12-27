@@ -87,16 +87,6 @@ class WebViewFetcher(context: Context) {
             if (cont.isActive) cont.resume(resultado)
         }
 
-        /** Corta en cuanto aparece un m3u8 (o sigue esperando). */
-        fun buscar() {
-            if (cerrado) return
-            if (hallados.keys.any { esListaDeReproduccion(it) }) {
-                terminar()
-            } else {
-                manejador.postDelayed({ buscar() }, 1_200L)
-            }
-        }
-
         runCatching {
             vista.settings.apply {
                 javaScriptEnabled = true
@@ -263,6 +253,16 @@ class WebViewFetcher(context: Context) {
             hallados[destino] = CapturaVideo(destino, referer, agente)
         }
 
+        /** Corta en cuanto aparece un m3u8 (o sigue esperando). */
+        fun buscar() {
+            if (cerrado) return
+            if (hallados.keys.any { esListaDeReproduccion(it) }) {
+                terminar()
+            } else {
+                manejador.postDelayed({ buscar() }, 1_200L)
+            }
+        }
+
         runCatching {
             vista.settings.apply {
                 javaScriptEnabled = true
@@ -408,7 +408,7 @@ class WebViewFetcher(context: Context) {
         """.trimIndent()
 
         /** Arranca el player sin sonido para que el sitio pida el video. */
-        private const val JS_ARRANCAR_PLAYER = """
+        private val JS_ARRANCAR_PLAYER = """
             (function(){
               try{
                 var videos = document.querySelectorAll('video');
