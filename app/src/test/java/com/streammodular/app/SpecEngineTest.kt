@@ -924,4 +924,45 @@ class SpecEngineTest {
         assertNotNull(resuelto)
         assertEquals("https://s12.hqq.tv/videos/abc.mp4/index.m3u8", resuelto!!.url)
     }
+
+    @Test
+    fun `los servidores en hexadecimal del capitulo se decodifican`() {
+        val pagina = "https://vww.animeflv.one/ver/dragon-ball-super-12"
+        // 68747470733a2f2f6279736573756b696f722e636f6d2f652f6162633132 = https://bysesukior.com/e/abc12
+        val html = """
+            <ul class="opt" data-encrypt="37333934">
+              <li encrypt="68747470733a2f2f6279736573756b696f722e636f6d2f652f6162633132">FILEMOON 1</li>
+              <li data-encrypt="68747470733a2f2f6d697864726f702e61672f652f7a7a7a">MIXDROP</li>
+            </ul>
+        """.trimIndent()
+
+        val servidores = engine.serversDesdeEncrypt(pagina, html)
+
+        // El id del capítulo (data-encrypt del ul) no es una URL y no debe colarse.
+        assertEquals(2, servidores.size)
+        assertEquals("https://bysesukior.com/e/abc12", servidores[0].url)
+        assertEquals("FILEMOON 1", servidores[0].name)
+        assertEquals("https://mixdrop.ag/e/zzz", servidores[1].url)
+    }
+
+    @Test
+    fun `la plantilla flv se reconoce y la de TioAnime no pide WebView`() {
+        val animeflv = SpecModule.parse(
+            """
+            {"formato":"streamer-modular/2","modulo":{"nombre":"AnimeFLV","baseUrl":"https://vww.animeflv.one"},
+             "servidores":{"tipo":"dom","selector":".opt li, [encrypt]"}}
+            """.trimIndent()
+        )!!
+        val tioanime = SpecModule.parse(
+            """
+            {"formato":"streamer-modular/2","modulo":{"nombre":"TioAnime","baseUrl":"https://tioanime.com"},
+             "servidores":{"tipo":"javascript","variable":"var videos ="}}
+            """.trimIndent()
+        )!!
+
+        assertTrue(engine.parecePlantillaFlv(animeflv, "<html><body>hola</body></html>"))
+        assertTrue(engine.parecePlantillaFlv(animeflv, ""))
+        assertTrue(engine.parecePlantillaFlv(tioanime, """<ul class="opt"><li>FILEMOON</li></ul>"""))
+        assertTrue(!engine.parecePlantillaFlv(tioanime, "<html><div class='anime'>TioAnime</div></html>"))
+    }
 }

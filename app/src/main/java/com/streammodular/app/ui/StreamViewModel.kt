@@ -206,9 +206,23 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun toggleModule(id: String) {
+        // Un solo módulo activo: encender éste apaga el que estaba encendido.
         providerManager.toggleModule(id)
         providerManager.invalidarCatalogo()
-        _uiState.update { it.copy(modules = providerManager.getAllModules()) }
+        val modulos = providerManager.getAllModules()
+        val activo = modulos.firstOrNull { it.enabled }
+        _uiState.update {
+            it.copy(
+                modules = modulos,
+                catalogSections = emptyList(),
+                isLoadingCatalogs = activo != null,
+                statusMessage = if (activo != null) {
+                    "Activo: ${activo.name} · los demás quedan apagados"
+                } else {
+                    null
+                }
+            )
+        }
         loadCatalogs()
     }
 
@@ -468,6 +482,13 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
         val spec = SpecModule.parse(rawJson) ?: return
+        // Volver a pegar la planilla del mismo sitio actualiza el módulo, no lo duplica.
+        providerManager.getAllModules()
+            .firstOrNull {
+                it.moduleType == ModuleType.SPEC &&
+                    it.baseUrl.trimEnd('/').equals(spec.baseUrl.trimEnd('/'), ignoreCase = true)
+            }
+            ?.let { providerManager.removeModule(it.id) }
         val creado = providerManager.addModule(
             name = spec.nombre,
             baseUrl = spec.baseUrl,
@@ -481,7 +502,7 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
             it.copy(
                 modules = providerManager.getAllModules(),
                 isLoadingCatalogs = true,
-                statusMessage = "Módulo '${spec.nombre}' agregado"
+                statusMessage = "Activo: ${spec.nombre}"
             )
         }
         loadCatalogs()

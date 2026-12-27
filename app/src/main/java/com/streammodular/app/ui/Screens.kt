@@ -582,9 +582,15 @@ fun ModulesScreen(
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "${uiState.modules.size} agregados · ${uiState.modules.count { it.enabled }} activos",
+                        text = "${uiState.modules.size} agregados · ${uiState.modules.count { it.enabled }} activo " +
+                            "(de a uno)",
                         style = MaterialTheme.typography.bodySmall,
                         color = TextMuted
+                    )
+                    Text(
+                        text = "Sólo uno trabaja a la vez: al encender otro, el anterior se apaga.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextMuted.copy(alpha = 0.8f)
                     )
                 }
                 Button(

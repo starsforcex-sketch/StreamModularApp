@@ -306,41 +306,53 @@ class SpecEngine(
     suspend fun loadServers(spec: SpecModule, pageUrl: String): List<VideoServer> {
         val report = fetchReport(pageUrl, mapOf("Referer" to spec.baseUrl))
         val html = report.body
-        // Primero la vía propia de estos sitios: lista en data-dwn y API interna ./flv.
+        // Primero la vía propia de estos sitios: lista en data-dwn / [encrypt] y API interna ./flv.
+        // Es una sola pasada: si dibuja la página, no se vuelve a dibujar más abajo.
         val deLaPlantilla = runCatching { serversDelSitio(spec, pageUrl, html) }.getOrDefault(emptyList())
         if (deLaPlantilla.isNotEmpty()) return resolveServers(spec, deLaPlantilla)
+
         var raw = when (spec.servidores.tipoNormalizado) {
             "endpoint" -> loadServersFromEndpoint(spec, pageUrl)
             else -> parseServers(spec, pageUrl, html)
         }
-        // Si sólo quedó el respaldo "reproductor del sitio", la lista real viene por JavaScript
-        // o por la API interna del sitio (POST a ./flv con el id del capítulo).
-        var soloRespaldo = raw.isEmpty() || (raw.size == 1 && raw.first().url == pageUrl)
-        if (soloRespaldo) {
-            val delSitio = runCatching { serversDelSitio(spec, pageUrl, html) }.getOrDefault(emptyList())
-            if (delSitio.isNotEmpty()) {
-                raw = delSitio
-                soloRespaldo = false
-            }
-        }
-        if (soloRespaldo) {
+        fun sirveLaLista(lista: List<VideoServer>) =
+            lista.isNotEmpty() && !(lista.size == 1 && lista.first().url == pageUrl)
+
+        // La lista real puede llegar por JavaScript: se dibuja la página una vez y se relee.
+        if (!sirveLaLista(raw)) {
             val renderizado = fetchRenderizado(pageUrl, interactuar = true)
             if (renderizado.isNotBlank()) {
-                val otro = parseServers(spec, pageUrl, renderizado)
-                if (otro.isNotEmpty() && !(otro.size == 1 && otro.first().url == pageUrl)) {
-                    raw = otro
+                val dibujada = parseServers(spec, pageUrl, renderizado)
+                if (sirveLaLista(dibujada)) {
+                    raw = dibujada
+                } else {
+                    val delSitioDibujado = runCatching {
+                        serversDelSitio(spec, pageUrl, renderizado, dibujar = false)
+                    }.getOrDefault(emptyList())
+                    if (sirveLaLista(delSitioDibujado)) raw = delSitioDibujado
                 }
             }
         }
-        // Si sólo queda el respaldo, se anota el código y el tamaño para poder diagnosticar.
-        if (raw.size == 1 && raw.first().url == pageUrl) {
-            val kb = report.body.length / 1024
-            val nota = if (report.body.isBlank()) {
-                "sin respuesta (HTTP ${report.statusCode})"
-            } else {
-                "HTTP ${report.statusCode} · $kb KB"
-            }
-            raw = listOf(raw.first().copy(name = "Reproductor del sitio · $nota"))
+
+        // El motivo del fallo se deja a la vista en el nombre del respaldo.
+        val kb = report.body.length / 1024
+        val nota = if (report.body.isBlank()) {
+            "sin respuesta (HTTP ${report.statusCode})"
+        } else {
+            "HTTP ${report.statusCode} · $kb KB"
+        }
+        raw = when {
+            raw.isEmpty() -> listOf(
+                VideoServer(
+                    name = "Reproductor del sitio · $nota",
+                    url = pageUrl,
+                    streamType = StreamType.EMBED,
+                    headers = mapOf("Referer" to spec.baseUrl)
+                )
+            )
+            raw.size == 1 && raw.first().url == pageUrl ->
+                listOf(raw.first().copy(name = "Reproductor del sitio · $nota"))
+            else -> raw
         }
         return resolveServers(spec, raw)
     }
@@ -352,29 +364,84 @@ class SpecEngine(
      *    `acc=opt&i=<id>` y vuelve una lista `<li encrypt="<hex url>">NOMBRE</li>`.
      * Si el HTML llega vacío o sin esos datos, se rehace con la WebView y se reintenta.
      */
-    suspend fun serversDelSitio(spec: SpecModule, pageUrl: String, html: String): List<VideoServer> {
+    suspend fun serversDelSitio(
+        spec: SpecModule,
+        pageUrl: String,
+        html: String,
+        dibujar: Boolean = true
+    ): List<VideoServer> {
         val salida = linkedMapOf<String, VideoServer>()
         fun agregar(lista: List<VideoServer>) {
             lista.forEach { if (it.url.isNotBlank()) salida[it.url] = it }
         }
+        suspend fun leer(fuente: String) {
+            agregar(serversDesdeEncrypt(pageUrl, fuente))
+            agregar(serversDesdeDataDwn(pageUrl, fuente))
+            tokenDeCapitulo(fuente)?.let { agregar(pedirServidoresDeLaApi(spec, pageUrl, it)) }
+        }
 
         var fuente = html
-        agregar(serversDesdeDataDwn(pageUrl, fuente))
-        tokenDeCapitulo(fuente)?.let { agregar(pedirServidoresDeLaApi(spec, pageUrl, it)) }
+        leer(fuente)
 
-        // Sólo se paga el costo de la WebView si la página parece de esta plantilla:
-        // sin respuesta, o con los marcadores data-dwn / data-encrypt.
-        val valeLaWebView = html.isBlank() ||
-            html.contains("data-dwn", true) || html.contains("data-encrypt", true)
-        if (salida.isEmpty() && valeLaWebView) {
+        // Estos sitios sueltan la lista de servidores con JavaScript: si el HTML crudo no
+        // traía nada, se dibuja la página una vez y se vuelve a leer (incluidos los
+        // `<li encrypt="…">`, que es la lista real del reproductor).
+        if (salida.isEmpty() && dibujar && parecePlantillaFlv(spec, html)) {
             val renderizado = fetchRenderizado(pageUrl)
             if (renderizado.isNotBlank()) {
                 fuente = renderizado
-                agregar(serversDesdeDataDwn(pageUrl, fuente))
-                tokenDeCapitulo(fuente)?.let { agregar(pedirServidoresDeLaApi(spec, pageUrl, it)) }
+                leer(fuente)
             }
         }
         return salida.values.filter { esServidorDeVideo(it.url, pageUrl) }
+    }
+
+    /**
+     * ¿La página es de la familia AnimeFLV (y clones)? Ahí los servidores los escribe el
+     * JavaScript del capítulo; sin dibujar la página no hay lista.
+     * Las planillas que publican los servidores en su JS (TioAnime y similares) no pasan
+     * por acá, así que no pagan el costo de la WebView.
+     */
+    fun parecePlantillaFlv(spec: SpecModule, html: String): Boolean {
+        if (html.isBlank()) return true
+        if (html.contains("data-dwn", true) || html.contains("data-encrypt", true)) return true
+        if (Regex("""class\s*=\s*["'][^"']*\bopt\b""").containsMatchIn(html)) return true
+        if (html.contains("epsd(", true) || html.contains("var eps", true)) return true
+        if (Regex("""\.post\(\s*['"]\.?/?flv""", RegexOption.IGNORE_CASE).containsMatchIn(html)) return true
+        val planilla = (spec.servidores.selector + " " + spec.servidores.endpoint).lowercase()
+        return planilla.contains("opt") || planilla.contains("encrypt")
+    }
+
+    /**
+     * Servidores escondidos en hexadecimal: `<li encrypt="68747470…">FILEMOON 1</li>`
+     * (también `data-encrypt` / `data-server`). El mismo atributo en el contenedor
+     * guarda el id del capítulo, así que sólo se acepta lo que decodifica a una URL.
+     */
+    fun serversDesdeEncrypt(pageUrl: String, html: String): List<VideoServer> {
+        if (html.isBlank()) return emptyList()
+        val salida = mutableListOf<VideoServer>()
+        val conAtributo: List<Element> = runCatching {
+            Jsoup.parse(html, pageUrl).select("[encrypt], [data-encrypt], [data-server]").toList()
+        }.getOrDefault(emptyList())
+        for (elemento in conAtributo) {
+            val candidatos = mutableListOf<String>()
+            for (atributo in listOf("encrypt", "data-encrypt", "data-server")) {
+                val valor = elemento.attr(atributo).trim()
+                if (valor.isNotEmpty()) candidatos += valor
+            }
+            elemento.selectFirst("a[href]")?.attr("href")?.trim()?.let { candidatos += it }
+            for (candidato in candidatos) {
+                val decodificado = hexATexto(candidato) ?: candidato
+                val limpio = decodificado.replace("\\/", "/").trim()
+                if (!limpio.startsWith("http")) continue
+                val nombre = elemento.text().trim()
+                    .substringBefore(" opción").substringBefore(" opcion").trim()
+                    .ifBlank { nombreDeHost(limpio) }
+                val reproducible = urlDeReproduccion(limpio)
+                buildServer(nombre, reproducible, pageUrl)?.let { salida += it }
+            }
+        }
+        return salida.distinctBy { it.url }
     }
 
     /** Id del capítulo escondido en `data-encrypt` (viene en hexadecimal). */

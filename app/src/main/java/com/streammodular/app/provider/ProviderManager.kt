@@ -72,6 +72,16 @@ class ProviderManager(
             modules.addAll(sinDemo)
             saveModules()
         }
+        // Un solo módulo activo a la vez: si quedaron varios de versiones anteriores,
+        // se respeta el más reciente y se apagan los demás.
+        val activos = modules.filter { it.enabled }
+        if (activos.size > 1) {
+            val elegido = activos.first().id
+            for (i in modules.indices) {
+                modules[i] = modules[i].copy(enabled = modules[i].id == elegido)
+            }
+            saveModules()
+        }
     }
 
     private fun saveModules() {
@@ -138,12 +148,21 @@ class ProviderManager(
         saveModules()
     }
 
+    /**
+     * Encender un módulo apaga el resto: la app trabaja con un único sitio a la vez.
+     * Antes se podían quedar dos encendidos y los catálogos se mezclaban con fichas
+     * que no se podían abrir. Apagar el que estaba encendido deja la app sin módulo.
+     */
     fun toggleModule(id: String) {
-        val index = modules.indexOfFirst { it.id == id }
-        if (index != -1) {
-            invalidarCatalogo()
-            modules[index] = modules[index].copy(enabled = !modules[index].enabled)
+        val actual = modules.firstOrNull { it.id == id } ?: return
+        invalidarCatalogo()
+        if (actual.enabled) {
+            for (i in modules.indices) {
+                if (modules[i].id == id) modules[i] = modules[i].copy(enabled = false)
+            }
             saveModules()
+        } else {
+            activateOnlyModule(id)
         }
     }
 
@@ -367,7 +386,7 @@ class ProviderManager(
     /** Busca en todos los módulos de planilla activos. */
     suspend fun searchSpecModules(query: String): List<MediaItem> {
         if (query.isBlank()) return emptyList()
-        val active = modules.filter { it.enabled && it.moduleType == ModuleType.SPEC }
+        val active = modules.filter { it.enabled && it.moduleType == ModuleType.SPEC }.take(1)
         if (active.isEmpty()) return emptyList()
         val results = mutableListOf<MediaItem>()
         for (config in active) {
@@ -400,7 +419,8 @@ class ProviderManager(
 
     private suspend fun cargarTodosLosCatalogos(): List<CatalogSection> = coroutineScope {
         // Si hay planillas JSON activas, Inicio se llena sólo con ellas.
-        val enabled = modules.filter { it.enabled }
+        // Aunque haya quedado algo guardado de antes, se usa un solo módulo: el activo.
+        val enabled = modules.filter { it.enabled }.take(1)
         val active = if (enabled.any { it.moduleType == ModuleType.SPEC }) {
             enabled.filter { it.moduleType == ModuleType.SPEC }
         } else {
