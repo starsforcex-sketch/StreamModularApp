@@ -462,6 +462,15 @@ class ProviderManager(
     ): List<VideoServer> {
         if (server.isDirectPlayable) return listOf(server)
 
+        // 0) Resolver escrito en el JSON del módulo activo (campo "resolvers").
+        runCatching {
+            modules.filter { it.enabled && it.moduleType == ModuleType.SPEC }.take(1)
+                .mapNotNull { config -> providerFor(config) as? SpecProvider }
+                .firstOrNull()
+                ?.resolverConPlanilla(server)
+                .orEmpty()
+        }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { return it }
+
         // 1) Resolvers de la planilla o del usuario.
         runCatching {
             resolverFor(server.url)?.let { resolver ->
@@ -481,8 +490,8 @@ class ProviderManager(
         // 3) Captura del video real reproduciendo el embed en una WebView oculta.
         if (capturasHechas.get() < MAX_CAPTURAS && capturasHechas.incrementAndGet() <= MAX_CAPTURAS) {
             val capturados = runCatching {
-                kotlinx.coroutines.withTimeoutOrNull(18_000L) {
-                    WebViewFetcher(appContext).capturarStreams(server.url)
+                kotlinx.coroutines.withTimeoutOrNull(26_000L) {
+                    WebViewFetcher(appContext).capturarStreams(server.url, esperaMs = 20_000L)
                 }.orEmpty()
             }.getOrDefault(emptyList())
             // Los anuncios también se sirven como `.mp4`: sólo se aceptan capturas creíbles.

@@ -695,6 +695,24 @@ class SpecEngine(
         return output.distinctBy { it.url }
     }
 
+    /**
+     * Aplica **el resolver de la planilla JSON** a un solo servidor. Es el que usa el
+     * reproductor al tocar una tarjeta, para que lo que está escrito en el JSON del módulo
+     * (`resolvers`) valga también al abrir un capítulo y no sólo en la ficha.
+     */
+    suspend fun resolverUnServidor(
+        spec: SpecModule,
+        resolver: SpecResolver,
+        server: VideoServer
+    ): VideoServer? {
+        val referer = server.headers["Referer"].orEmpty().ifBlank { spec.baseUrl }
+        val html = fetch(server.url, mapOf("Referer" to referer))
+        if (html.isBlank()) return null
+        // Muchos players esconden el enlace dentro de JavaScript empaquetado.
+        val texto = html + "\n" + com.streammodular.app.extractor.JsUnpacker.unpackAndCombine(html)
+        return resolveEmbed(resolver, server.url, texto)?.copy(name = server.name)
+    }
+
     private suspend fun loadEpisodesFromEndpoint(spec: SpecModule, pageUrl: String): List<Episode> {
         val endpoint = spec.capitulos.endpoint
         if (endpoint.isBlank()) return emptyList()

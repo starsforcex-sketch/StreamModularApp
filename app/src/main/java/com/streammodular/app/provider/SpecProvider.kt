@@ -70,6 +70,19 @@ class SpecProvider(
             .ifEmpty { listOf(respaldoDelSitio(url, "el sitio no publicó su lista")) }
     }
 
+    /**
+     * Resolver definido en el JSON del módulo que corresponde a este host, aplicado al
+     * servidor tocado. Lista vacía si la planilla no trae uno para ese hosting.
+     */
+    suspend fun resolverConPlanilla(server: VideoServer): List<VideoServer> {
+        val current = spec ?: return emptyList()
+        if (current.resolvers.isEmpty()) return emptyList()
+        val resolver = current.resolvers.firstOrNull { it.matches(server.url) } ?: return emptyList()
+        val resuelto = runCatching { engine.resolverUnServidor(current, resolver, server) }
+            .getOrNull() ?: return emptyList()
+        return listOf(resuelto)
+    }
+
     /** Último recurso: la página del capítulo dentro de la app, con el motivo a la vista. */
     private fun respaldoDelSitio(url: String, motivo: String): VideoServer = VideoServer(
         name = "Reproductor del sitio · $motivo",

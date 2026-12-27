@@ -43,8 +43,11 @@ data class StreamUiState(
     val extractingEpisodeIds: Set<String> = emptySet(),
     val playingServer: VideoServer? = null,
     val playingTitle: String = "",
-    /** true mientras se busca el enlace directo del servidor tocado (antes de abrir su WebView). */
+    /** true mientras el motor busca el enlace del servidor tocado. */
     val isPreparingServer: Boolean = false,
+    /** Aviso cuando el servidor no entregó un enlace reproducible. */
+    val motorMensaje: String? = null,
+    val intentosMotor: Int = 0,
     val favoriteIds: Set<String> = emptySet(),
     val watched: List<WatchedEntry> = emptyList(),
     val isSearchingRemote: Boolean = false,
@@ -489,47 +492,77 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
                 timestamp = System.currentTimeMillis()
             )
         )
-        // Si el servidor ya trae el video, se reproduce al instante. La tarjeta de respaldo
-        // ("Reproductor del sitio") es el sitio mismo: no hay nada que extraer.
-        val esRespaldo = server.name.startsWith("Reproductor del sitio")
-        if (server.isDirectPlayable || esRespaldo) {
+        // Si el servidor ya trae el video, se reproduce al instante en el reproductor propio.
+        if (server.isDirectPlayable) {
             _uiState.update {
-                it.copy(playingServer = server, playingTitle = title, isPreparingServer = false)
+                it.copy(
+                    playingServer = server,
+                    playingTitle = title,
+                    isPreparingServer = false,
+                    motorMensaje = null
+                )
             }
             return
         }
 
-        // Si es un embed, primero se intenta sacar el video: la WebView es el último recurso.
+        // Si es un embed, se extrae el enlace y se reproduce con el ExoPlayer de la app.
+        // La WebView del sitio no se muestra nunca: como mucho trabaja de forma invisible.
         _uiState.update {
-            it.copy(playingServer = server, playingTitle = title, isPreparingServer = true)
+            it.copy(
+                playingServer = server,
+                playingTitle = title,
+                isPreparingServer = true,
+                motorMensaje = null,
+                intentosMotor = 0
+            )
         }
         val pageUrl = episode?.url ?: media?.url ?: server.url
-        viewModelScope.launch {
-            val directo = providerManager.resolverServidorDirecto(server, pageUrl)
-            _uiState.update { actual ->
-                // Si mientras tanto tocó otro servidor, este resultado ya no sirve.
-                if (actual.playingServer?.url != server.url) {
-                    actual
-                } else if (directo == null) {
-                    actual.copy(
-                        isPreparingServer = false,
-                        statusMessage = "Se abre el reproductor de ${server.name.ifBlank { "este servidor" }}"
-                    )
-                } else {
-                    actual.copy(
-                        isPreparingServer = false,
-                        playingServer = directo,
-                        activeServers = reemplazarServidor(actual.activeServers, server, directo),
-                        statusMessage = null
-                    )
-                }
-            }
-        }
+        viewModelScope.launch { buscarVideoDelServidor(server, pageUrl) }
     }
 
-    /** El usuario eligió ver el reproductor del propio sitio mientras se buscaba el video. */
-    fun usarReproductorDelSitio() {
-        _uiState.update { it.copy(isPreparingServer = false) }
+    /** Vuelve a intentar sacar el enlace del servidor que está sonando. */
+    fun reintentarServidor() {
+        val actual = _uiState.value
+        val server = actual.playingServer ?: return
+        if (actual.isPreparingServer) return
+        val media = actual.selectedMedia
+        val episodio = media?.episodes?.firstOrNull { it.id == actual.expandedEpisodeId }
+        val pageUrl = episodio?.url ?: media?.url ?: server.url
+        _uiState.update {
+            it.copy(
+                isPreparingServer = true,
+                motorMensaje = null,
+                intentosMotor = it.intentosMotor + 1
+            )
+        }
+        viewModelScope.launch { buscarVideoDelServidor(server, pageUrl) }
+    }
+
+    /**
+     * Cadena completa para un solo servidor: resolver del JSON → resolvers de la app →
+     * extractores por hosting → motor invisible que deja correr el player del sitio.
+     */
+    private suspend fun buscarVideoDelServidor(server: VideoServer, pageUrl: String) {
+        val directo = providerManager.resolverServidorDirecto(server, pageUrl)
+        _uiState.update { actual ->
+            // Si mientras tanto tocó otro servidor, este resultado ya no sirve.
+            if (actual.playingServer?.url != server.url) {
+                actual
+            } else if (directo == null) {
+                actual.copy(
+                    isPreparingServer = false,
+                    motorMensaje = "No se pudo sacar el video de " +
+                        "${server.name.ifBlank { "este servidor" }}. Probá otro servidor o reintentá."
+                )
+            } else {
+                actual.copy(
+                    isPreparingServer = false,
+                    motorMensaje = null,
+                    playingServer = directo,
+                    activeServers = reemplazarServidor(actual.activeServers, server, directo)
+                )
+            }
+        }
     }
 
     /**
@@ -660,7 +693,9 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun closePlayer() {
-        _uiState.update { it.copy(playingServer = null, isPreparingServer = false) }
+        _uiState.update {
+            it.copy(playingServer = null, isPreparingServer = false, motorMensaje = null)
+        }
     }
 
     // ---------------- Resolvers de video ----------------

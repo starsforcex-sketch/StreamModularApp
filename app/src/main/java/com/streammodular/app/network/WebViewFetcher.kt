@@ -352,6 +352,14 @@ class WebViewFetcher(context: Context) {
                             runCatching { view.evaluateJavascript(JS_ARRANCAR_PLAYER) {} }
                         }, retraso)
                     }
+                    // Toques reales sobre el motor: hay players que sólo arrancan con
+                    // gesto de usuario y no con `video.play()` por JavaScript.
+                    for (retraso in listOf(800L, 1_700L, 2_900L)) {
+                        manejador.postDelayed({
+                            if (cerrado) return@postDelayed
+                            tocarMotor(view, 0.5f)
+                        }, retraso)
+                    }
                     // Se revisa enseguida y cada segundo: normalmente el video aparece en 2-3 s.
                     manejador.postDelayed({ if (!cerrado) buscar() }, 1_500L)
                 }
@@ -390,6 +398,32 @@ class WebViewFetcher(context: Context) {
         }.onFailure { terminar() }
 
         cont.invokeOnCancellation { terminar() }
+    }
+
+    /**
+     * Toque real sobre la WebView del motor (invisible). Algunos reproductores exigen un
+     * gesto del usuario para arrancar; un `click()` desde JavaScript no los habilita.
+     */
+    private fun tocarMotor(vista: WebView, fraccionVertical: Float) {
+        val ancho = vista.width.coerceAtLeast(320)
+        val alto = vista.height.coerceAtLeast(240)
+        val x = ancho / 2f
+        val y = alto * fraccionVertical
+        val ahora = android.os.SystemClock.uptimeMillis()
+        val abajo = android.view.MotionEvent.obtain(
+            ahora, ahora, android.view.MotionEvent.ACTION_DOWN, x, y, 0
+        )
+        val arriba = android.view.MotionEvent.obtain(
+            ahora, ahora + 80L, android.view.MotionEvent.ACTION_UP, x, y, 0
+        )
+        runCatching {
+            vista.dispatchTouchEvent(abajo)
+            vista.dispatchTouchEvent(arriba)
+        }
+        runCatching {
+            abajo.recycle()
+            arriba.recycle()
+        }
     }
 
     /** m3u8 primero, después mpd, luego mp4. */

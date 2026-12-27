@@ -46,6 +46,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -73,6 +74,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -137,9 +139,10 @@ fun PlayerScreen(
     availableServers: List<VideoServer>,
     isResolving: Boolean = false,
     isPreparing: Boolean = false,
+    motorMensaje: String? = null,
     onResolve: () -> Unit = {},
     onSelectServer: (VideoServer) -> Unit,
-    onUseEmbed: () -> Unit = {},
+    onReintentar: () -> Unit = {},
     onBack: () -> Unit
 ) {
     val uriHandler = LocalUriHandler.current
@@ -280,19 +283,14 @@ fun PlayerScreen(
                 }
 
                 Box(modifier = modificadorVideo, contentAlignment = Alignment.Center) {
-                    if (currentServer.isEmbedPlayable && isPreparing) {
-                        // Todavía se está buscando el enlace del video: no se abre la WebView
-                        // del sitio hasta saber que no hay forma de reproducirlo directo.
+                    if (currentServer.isEmbedPlayable) {
+                        // Reproductor propio: mientras el enlace no esté listo, el motor
+                        // trabaja invisible. La WebView del sitio no se muestra nunca.
                         PreparandoVideo(
                             nombre = currentServer.name,
-                            onUsarEmbed = onUseEmbed
-                        )
-                    } else if (currentServer.isEmbedPlayable) {
-                        EmbedWebView(
-                            server = currentServer,
-                            isResolving = isResolving,
-                            onResolve = onResolve,
-                            ajuste = ajuste
+                            buscando = isPreparing,
+                            mensaje = motorMensaje,
+                            onReintentar = onReintentar
                         )
                     } else {
                         ExoPlayerSurface(
@@ -485,18 +483,24 @@ private fun ChipsFormato(formato: Float?, onFormato: (Float?) -> Unit) {
 }
 
 /**
- * Pantalla negra con aviso mientras se extrae el enlace del video del servidor tocado.
- * Pasados unos segundos ofrece el reproductor del propio sitio (siempre dentro de la app).
+ * Pantalla del reproductor propio mientras se consigue el enlace del video.
+ * Si el servidor no entrega nada, lo explica y ofrece reintentar (nunca abre la WebView
+ * del sitio: el video siempre se ve en el player de la app).
  */
 @Composable
 private fun PreparandoVideo(
     nombre: String,
-    onUsarEmbed: () -> Unit
+    buscando: Boolean,
+    mensaje: String?,
+    onReintentar: () -> Unit
 ) {
-    var conSalida by remember(nombre) { mutableStateOf(false) }
-    LaunchedEffect(nombre) {
-        delay(7000)
-        conSalida = true
+    var segundos by remember(nombre, buscando) { mutableIntStateOf(0) }
+    LaunchedEffect(nombre, buscando) {
+        segundos = 0
+        while (buscando) {
+            delay(1000)
+            segundos++
+        }
     }
     Column(
         modifier = Modifier
@@ -505,25 +509,47 @@ private fun PreparandoVideo(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        CircularProgressIndicator(color = AccentPurple, modifier = Modifier.size(46.dp))
-        Spacer(Modifier.height(18.dp))
-        Text(
-            text = "Buscando el video en ${nombre.ifBlank { "el servidor" }}…",
-            color = Color.White,
-            fontSize = 16.sp,
-            textAlign = TextAlign.Center
-        )
-        Spacer(Modifier.height(6.dp))
-        Text(
-            text = "Se reproduce dentro de la app, sin abrir el navegador.",
-            color = Color.White.copy(alpha = 0.65f),
-            fontSize = 13.sp,
-            textAlign = TextAlign.Center
-        )
-        if (conSalida) {
+        if (buscando) {
+            CircularProgressIndicator(color = AccentPurple, modifier = Modifier.size(46.dp))
             Spacer(Modifier.height(18.dp))
-            TextButton(onClick = onUsarEmbed) {
-                Text("Está tardando · usar el reproductor del sitio", color = AccentPurple)
+            Text(
+                text = "Buscando el video en ${nombre.ifBlank { "el servidor" }}…",
+                color = Color.White,
+                fontSize = 16.sp,
+                textAlign = TextAlign.Center
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = if (segundos <= 6) {
+                    "Sacando el enlace para verlo acá adentro, sin navegador."
+                } else {
+                    "Tarda un poco más: el servidor está protegiendo el video (${segundos}s)."
+                },
+                color = Color.White.copy(alpha = 0.65f),
+                fontSize = 13.sp,
+                textAlign = TextAlign.Center
+            )
+        } else {
+            Text(
+                text = "No se pudo reproducir acá",
+                color = Color.White,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = mensaje ?: "Ese servidor no entrega el enlace del video.",
+                color = Color.White.copy(alpha = 0.7f),
+                fontSize = 13.sp,
+                textAlign = TextAlign.Center
+            )
+            Spacer(Modifier.height(16.dp))
+            Button(
+                onClick = onReintentar,
+                colors = ButtonDefaults.buttonColors(containerColor = AccentPurpleDeep)
+            ) {
+                Text("Buscar de nuevo")
             }
         }
     }
@@ -541,8 +567,6 @@ private fun ExoPlayerSurface(
     ajuste: AjusteVideo
 ) {
     val context = LocalContext.current
-    // Si el enlace directo falla, se puede seguir con el player del propio servidor.
-    var usarEmbed by remember(server.url) { mutableStateOf(false) }
     var reloadKey by remember(server.url) { mutableIntStateOf(0) }
     var errorMessage by remember(server.url, reloadKey) { mutableStateOf<String?>(null) }
     var isBuffering by remember(server.url, reloadKey) { mutableStateOf(true) }
@@ -600,19 +624,6 @@ private fun ExoPlayerSurface(
             exoPlayer.removeListener(listener)
             exoPlayer.release()
         }
-    }
-
-    if (usarEmbed) {
-        EmbedWebView(
-            server = server.copy(
-                streamType = StreamType.EMBED,
-                url = server.embedUrl.ifBlank { server.url }
-            ),
-            isResolving = isResolving,
-            onResolve = onResolve,
-            ajuste = ajuste
-        )
-        return
     }
 
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

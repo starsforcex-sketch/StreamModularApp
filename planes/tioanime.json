@@ -3,7 +3,7 @@
   "modulo": {
     "nombre": "TioAnime",
     "baseUrl": "https://tioanime.com",
-    "version": 3
+    "version": 4
   },
   "inicio": {
     "peliculas": "",
@@ -52,6 +52,69 @@
       "nombre": "Streamwish",
       "coincide": "dhcplay.com,streamwish.to,streamwish.com",
       "patron": "(?:file|hls|src)\\s*[=:]\\s*[\"'](https?://[^\"']+\\.m3u8[^\"']*)[\"']",
+      "selector": "",
+      "atributo": ""
+    },
+    {
+      "nombre": "Filelions",
+      "coincide": "filelions.to,filelions.com,filelions.live,filelions.online,lionsfile.com,als4k.com",
+      "patron": "(?:file|hls|src)\\s*[=:]\\s*[\"'](https?://[^\"']+\\.m3u8[^\"']*)[\"']",
+      "selector": "",
+      "atributo": ""
+    },
+    {
+      "nombre": "Lulustream",
+      "coincide": "lulustream.com,luluvdo.com,lulu.st",
+      "patron": "(?:file|hls|src)\\s*[=:]\\s*[\"'](https?://[^\"']+\\.m3u8[^\"']*)[\"']",
+      "selector": "",
+      "atributo": ""
+    },
+    {
+      "nombre": "Streamhide",
+      "coincide": "streamhide.to,streamhide.com,guccihide.com,ahvsh.com,watchsb.com",
+      "patron": "(?:file|hls|src)\\s*[=:]\\s*[\"'](https?://[^\"']+\\.m3u8[^\"']*)[\"']",
+      "selector": "",
+      "atributo": ""
+    },
+    {
+      "nombre": "Netu / HQQ",
+      "coincide": "netu.tv,netu.ac,netu.host,hqq.tv,waaw.tv",
+      "patron": "(?:hls|file|src)\\s*[=:]\\s*[\"'](https?://[^\"']+\\.m3u8[^\"']*)[\"']",
+      "selector": "",
+      "atributo": ""
+    },
+    {
+      "nombre": "Vidguard / Listeamed",
+      "coincide": "vidguard.to,vidguard.com,vgembed.com,listeamed.net",
+      "patron": "(?:file|src|contentUrl)\\s*[=:]\\s*[\"'](https?://[^\"']+(?:m3u8|mp4)[^\"']*)[\"']",
+      "selector": "",
+      "atributo": ""
+    },
+    {
+      "nombre": "Vidoza",
+      "coincide": "vidoza.net,vidoza.co,vidoza.org",
+      "patron": "(?:src|file|source)\\s*[=:]\\s*[\"'](https?://[^\"']+\\.mp4[^\"']*)[\"']",
+      "selector": "",
+      "atributo": ""
+    },
+    {
+      "nombre": "Turbo",
+      "coincide": "turbo.vi,turboviplay.com,embturbotv.com,turbovip.net",
+      "patron": "(?:file|src)\\s*[:=]\\s*[\"'](https?://[^\"']+\\.(?:m3u8|mp4)[^\"']*)[\"']",
+      "selector": "",
+      "atributo": ""
+    },
+    {
+      "nombre": "Vidmoly",
+      "coincide": "vidmoly.to,vidmoly.me,vidmoly.net,vidmoly.biz",
+      "patron": "(?:file|src)\\s*[:=]\\s*[\"'](https?://[^\"']+\\.m3u8[^\"']*)[\"']",
+      "selector": "",
+      "atributo": ""
+    },
+    {
+      "nombre": "Waffle",
+      "coincide": "waffle.wtf,streamwaffle.com",
+      "patron": "(?:file|src)\\s*[:=]\\s*[\"'](https?://[^\"']+\\.m3u8[^\"']*)[\"']",
       "selector": "",
       "atributo": ""
     }
