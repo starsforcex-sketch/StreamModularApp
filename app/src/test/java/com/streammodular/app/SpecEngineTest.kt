@@ -51,6 +51,35 @@ class SpecEngineTest {
     }
 
     @Test
+    fun `descarta los capitulos de otras series`() {
+        val spec = SpecModule.parse(planillaAnime)!!
+        val html = """
+            <ul class="ep">
+              <li><a href="/ver/dragon-ball-super-beerus-1">Dragon Ball Super: BeerusEpisodio 1</a></li>
+              <li><a href="/ver/dragon-ball-super-beerus-2">Dragon Ball Super: BeerusEpisodio 2</a></li>
+            </ul>
+            <div class="ul lt">
+              <article class="li"><a href="/ver/hotel-inhumans-2nd-season-13">Hotel Inhumans 2nd SeasonEpisodio 13</a></article>
+              <article class="li"><a href="/ver/ghost-meets-gal-14">Ghost Meets Gal!Episodio 14</a></article>
+            </div>
+        """.trimIndent()
+        val caps = engine.parseEpisodes(spec, "https://sitio.com/anime/dragon-ball-super-beerus", html)
+        assertEquals(2, caps.size)
+        assertEquals(listOf(1, 2), caps.map { it.episodeNumber })
+        assertTrue(caps.all { it.url.contains("dragon-ball-super-beerus") })
+    }
+
+    @Test
+    fun `lee los seis servidores del atributo data-dwn real`() {
+        val html = """<div class="dwn" data-dwn="[&quot;https:\/\/bysesukior.com\/d\/stwoh9i0a9yu&quot;,&quot;https:\/\/doodstream.com\/d\/2vcvie6fn57e&quot;,&quot;https:\/\/dhcplay.com\/f\/3o2f8a5y08ne&quot;,&quot;https:\/\/voe.sx\/yblnnlvhmxfe&quot;,&quot;https:\/\/mixdrop.ag\/f\/1nndq7n3ugoo7v&quot;,&quot;https:\/\/www.mp4upload.com\/6ia7fy6o85no&quot;]"></div>"""
+        val servidores = engine.serversDesdeDataDwn("https://vww.animeflv.one/ver/x-1", html)
+        assertEquals(6, servidores.size)
+        assertTrue(servidores.any { it.name == "Filemoon" })
+        assertTrue(servidores.any { it.name == "StreamWish" })
+        assertTrue(servidores.any { it.url.contains("mp4upload") })
+    }
+
+    @Test
     fun `normaliza capitulos sin temporadas inventadas`() {
         val spec = SpecModule.parse(planillaAnime)!!
         val html = """

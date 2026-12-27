@@ -305,6 +305,9 @@ class SpecEngine(
 
     suspend fun loadServers(spec: SpecModule, pageUrl: String): List<VideoServer> {
         val html = fetch(pageUrl, mapOf("Referer" to spec.baseUrl))
+        // Primero la vía propia de estos sitios: lista en data-dwn y API interna ./flv.
+        val deLaPlantilla = runCatching { serversDelSitio(spec, pageUrl, html) }.getOrDefault(emptyList())
+        if (deLaPlantilla.isNotEmpty()) return resolveServers(spec, deLaPlantilla)
         var raw = when (spec.servidores.tipoNormalizado) {
             "endpoint" -> loadServersFromEndpoint(spec, pageUrl)
             else -> parseServers(spec, pageUrl, html)
@@ -390,16 +393,40 @@ class SpecEngine(
         return salida.distinctBy { it.url }
     }
 
-    /** Enlaces publicados en el atributo `data-dwn` (lista JSON de URLs). */
+    /** Enlaces publicados en atributos `data-*` con lista JSON de URLs (p. ej. `data-dwn`). */
     fun serversDesdeDataDwn(pageUrl: String, html: String): List<VideoServer> {
         if (html.isBlank()) return emptyList()
-        val valor = Regex("""data-dwn\s*=\s*"([^"]+)""").find(html)?.groupValues?.getOrNull(1)
+        val salida = mutableListOf<VideoServer>()
+        // 1) Cualquier atributo data-* cuyo valor sea un array JSON de URLs.
+        runCatching {
+            val doc = Jsoup.parse(html, pageUrl)
+            for (elemento in doc.allElements) {
+                for (atributo in elemento.attributes()) {
+                    if (!atributo.key.startsWith("data-")) continue
+                    val contenido = atributo.value.trim()
+                    if (!contenido.startsWith("[")) continue
+                    val limpio = contenido.replace("\\/", "/")
+                    val urls = runCatching {
+                        (json.parseToJsonElement(limpio) as JsonArray)
+                            .mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+                    }.getOrNull() ?: continue
+                    for (url in urls) {
+                        if (!url.startsWith("http")) continue
+                        buildServer(nombreDeHost(url), url, pageUrl)?.let { salida += it }
+                    }
+                }
+            }
+        }
+        if (salida.isNotEmpty()) return salida.distinctBy { it.url }
+        // 2) Respaldo por texto: el atributo data-dwn tal cual viene en el HTML.
+        val valor = Regex("""data-dwn\s*=\s*"([^"]+)"""").find(html)?.groupValues?.getOrNull(1)
             ?: return emptyList()
         val limpio = valor.replace("&quot;", "\"").replace("&#34;", "\"").replace("\\/", "/")
         val urls = runCatching {
-            (json.parseToJsonElement(limpio) as JsonArray).mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+            (json.parseToJsonElement(limpio) as JsonArray)
+                .mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
         }.getOrElse {
-            Regex("""https?://[^"'\s,]+"""").findAll(limpio).map { it.value }.toList()
+            Regex("""https?://[^"'\s,]+""").findAll(limpio).map { it.value }.toList()
         }
         return urls.filter { it.startsWith("http") }
             .distinct()
@@ -590,14 +617,15 @@ class SpecEngine(
     fun parseEpisodes(spec: SpecModule, pageUrl: String, html: String): List<Episode> {
         if (html.isBlank()) return emptyList()
         val planned = parseEpisodesPlanned(spec, pageUrl, html)
-        if (planned.isNotEmpty()) return normalizarEpisodios(planned, spec)
+        if (planned.isNotEmpty()) return normalizarEpisodios(planned, spec, pageUrl)
         // Si la planilla no acertó (selectores vacíos o variables distintas), se deduce de la página.
         val auto = autoEpisodes(pageUrl, html)
-        if (auto.isNotEmpty()) return normalizarEpisodios(auto, spec)
+        if (auto.isNotEmpty()) return normalizarEpisodios(auto, spec, pageUrl)
         // Último recurso: capítulos publicados en los datos embebidos de la página.
         return normalizarEpisodios(
             episodesFromHints(pageUrl, jsonHints(Jsoup.parse(html, pageUrl))),
-            spec
+            spec,
+            pageUrl
         )
     }
 
@@ -605,10 +633,14 @@ class SpecEngine(
      * Deja la lista de capítulos coherente: sin temporadas inventadas, sin repetidos,
      * sólo enlaces que realmente son capítulos y con títulos cortos ("Episodio 5").
      */
-    private fun normalizarEpisodios(lista: List<Episode>, spec: SpecModule): List<Episode> {
+    private fun normalizarEpisodios(
+        lista: List<Episode>,
+        spec: SpecModule,
+        pageUrl: String
+    ): List<Episode> {
         if (lista.isEmpty()) return lista
         val conRutaDeCapitulo = lista.filter { EPISODE_PATH_REGEX.containsMatchIn(it.url) }
-        val base = conRutaDeCapitulo.ifEmpty { lista }
+        val base = filtrarDeLaSerie(conRutaDeCapitulo.ifEmpty { lista }, pageUrl)
         val sinTemporadas = !spec.temporadas.activa
         return base
             .map { episodio ->
@@ -620,6 +652,28 @@ class SpecEngine(
             }
             .distinctBy { it.seasonNumber to it.episodeNumber }
             .sortedWith(compareBy({ it.seasonNumber }, { it.episodeNumber }))
+    }
+
+    /**
+     * Deja sólo los capítulos de la serie abierta. La ficha de estos sitios incluye barras
+     * laterales ("Animes más vistos", "Últimos episodios") con capítulos de OTRAS series,
+     * que antes se colaban en la lista.
+     */
+    private fun filtrarDeLaSerie(lista: List<Episode>, pageUrl: String): List<Episode> {
+        val ruta = pageUrl.substringBefore('?').substringBefore('#').trimEnd('/')
+        val slug = ruta.substringAfterLast('/')
+        if (slug.length < 3 || slug.all { it.isDigit() }) return lista
+        val variantes = listOf(
+            slug,
+            slug.substringBefore("-temporada"),
+            slug.substringBefore("-season"),
+            slug.substringBefore("-parte")
+        ).map { it.trim().lowercase() }.filter { it.length >= 3 }.distinct()
+        val propios = lista.filter { episodio ->
+            val url = episodio.url.lowercase()
+            variantes.any { url.contains(it) }
+        }
+        return propios.ifEmpty { lista }
     }
 
     /** "Dragon Ball Super: BeerusEpisodio 11" → "Episodio 11". */
