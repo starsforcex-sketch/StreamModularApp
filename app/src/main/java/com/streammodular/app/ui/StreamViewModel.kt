@@ -359,6 +359,9 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
             }
             val provider = providerManager.getProvider(providerId)
             val found = runCatching { provider.extractServers(episode.url) }.getOrDefault(emptyList())
+            // La lista se publica tal como llega: si la resolución de cada hosting tarda
+            // (yt-dlp, captura), el usuario ya ve los servidores en vez de una pantalla vacía.
+            if (found.isNotEmpty()) publicarServidores(episode, found)
             val servers = applyResolversSafely(episode.url, found)
             _uiState.update { state ->
                 val updatedMedia = state.selectedMedia?.let { media ->
@@ -384,6 +387,21 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
             // Se resuelven en silencio los primeros servidores que quedaron como embed:
             // cuando el usuario toca, el video directo ya está listo.
             prefetchServidores(episode, servers)
+        }
+    }
+
+    /** Muestra de inmediato los servidores del capítulo, sin esperar la resolución. */
+    private fun publicarServidores(episode: Episode, servers: List<VideoServer>) {
+        if (servers.isEmpty()) return
+        _uiState.update { state ->
+            val media = state.selectedMedia?.let { actual ->
+                actual.copy(
+                    episodes = actual.episodes.map { ep ->
+                        if (ep.id == episode.id) ep.copy(servers = servers) else ep
+                    }
+                )
+            }
+            state.copy(selectedMedia = media, activeServers = servers)
         }
     }
 

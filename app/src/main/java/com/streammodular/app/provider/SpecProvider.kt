@@ -3,6 +3,7 @@ package com.streammodular.app.provider
 import com.streammodular.app.model.CatalogSection
 import com.streammodular.app.model.MediaItem
 import com.streammodular.app.model.UrlModuleConfig
+import com.streammodular.app.model.StreamType
 import com.streammodular.app.model.VideoServer
 import com.streammodular.app.spec.SpecEngine
 import com.streammodular.app.spec.SpecModule
@@ -59,9 +60,23 @@ class SpecProvider(
     )
 
     override suspend fun extractServers(url: String): List<VideoServer> {
-        val current = spec ?: return emptyList()
-        return engine.loadServers(current, url)
+        // Nunca se devuelve una lista vacía: una planilla inválida o un fallo del sitio
+        // se mostraba como "no hay servidores", sin forma de reproducir nada.
+        val current = spec ?: return listOf(respaldoDelSitio(url, "revisá la planilla en Configuración"))
+        return runCatching { engine.loadServers(current, url) }
+            .getOrElse { error ->
+                listOf(respaldoDelSitio(url, "${error::class.simpleName}: ${error.message}"))
+            }
+            .ifEmpty { listOf(respaldoDelSitio(url, "el sitio no publicó su lista")) }
     }
+
+    /** Último recurso: la página del capítulo dentro de la app, con el motivo a la vista. */
+    private fun respaldoDelSitio(url: String, motivo: String): VideoServer = VideoServer(
+        name = "Reproductor del sitio · $motivo",
+        url = url,
+        streamType = StreamType.EMBED,
+        headers = mapOf("Referer" to config.baseUrl.ifBlank { url })
+    )
 
     /** Búsqueda remota usando la ruta del buscador de la planilla. */
     suspend fun search(query: String): List<MediaItem> {

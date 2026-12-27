@@ -73,8 +73,10 @@ class HostExtractors(
         // comunidad). Es el que resuelve Filemoon, Mixdrop, Streamwish, Vidhide y Netu
         // cuando el hosting cambia su JavaScript.
         if (YtDlpBridge.reconoce(server.url)) {
-            val deYtDlp = runCatching { YtDlpBridge.resolver(server.url) }
-                .getOrDefault(emptyList())
+            val deYtDlp = runCatching {
+                kotlinx.coroutines.withTimeoutOrNull(12_000L) { YtDlpBridge.resolver(server.url) }
+                    .orEmpty()
+            }.getOrDefault(emptyList())
             if (deYtDlp.isNotEmpty()) return deYtDlp
         }
 

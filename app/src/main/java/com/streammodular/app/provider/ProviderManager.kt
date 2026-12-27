@@ -418,7 +418,7 @@ class ProviderManager(
         // 1) Resolvers de la planilla o del usuario.
         runCatching {
             resolverFor(server.url)?.let { resolver ->
-                kotlinx.coroutines.withTimeoutOrNull(20_000L) {
+                kotlinx.coroutines.withTimeoutOrNull(10_000L) {
                     runResolver(resolver, server, pageUrl)
                 }.orEmpty()
             }
@@ -426,7 +426,7 @@ class ProviderManager(
 
         // 2) Extractores propios (incluye los de MoonGetter para hostings conocidos).
         runCatching {
-            kotlinx.coroutines.withTimeoutOrNull(25_000L) {
+            kotlinx.coroutines.withTimeoutOrNull(15_000L) {
                 hostExtractors.resolve(server, pageUrl)
             }.orEmpty()
         }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { return it }
@@ -434,7 +434,7 @@ class ProviderManager(
         // 3) Captura del video real reproduciendo el embed en una WebView oculta.
         if (capturasHechas.get() < MAX_CAPTURAS && capturasHechas.incrementAndGet() <= MAX_CAPTURAS) {
             val capturados = runCatching {
-                kotlinx.coroutines.withTimeoutOrNull(20_000L) {
+                kotlinx.coroutines.withTimeoutOrNull(18_000L) {
                     WebViewFetcher(appContext).capturarStreams(server.url)
                 }.orEmpty()
             }.getOrDefault(emptyList())

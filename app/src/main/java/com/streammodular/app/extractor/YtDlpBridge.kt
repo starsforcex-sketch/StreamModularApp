@@ -71,6 +71,9 @@ object YtDlpBridge {
         if (iniciando || listo) return
         iniciando = true
         Thread {
+            // Se espera a que la app termine de abrir: extraer Python tarda unos segundos
+            // y no debe competir con el arranque ni con el catálogo.
+            runCatching { Thread.sleep(6_000L) }
             val app = context.applicationContext
             val instancia = motor()
             if (instancia == null) {
@@ -115,6 +118,9 @@ object YtDlpBridge {
         kotlinx.coroutines.Dispatchers.IO
     ) {
         if (embedUrl.isBlank()) return@withContext emptyList()
+        // Mientras Python arranca o se actualiza, no se cuelga la extracción: se sigue
+        // con las demás capas y en la próxima se intenta.
+        if (!listo) return@withContext emptyList()
         cache[embedUrl]?.let { if (it.isNotEmpty()) return@withContext it }
 
         val salidaJson = ejecutar(embedUrl, listOf("-j", "--no-warnings", "--no-playlist"))
