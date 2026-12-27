@@ -51,6 +51,39 @@ class SpecEngineTest {
     }
 
     @Test
+    fun `numera bien y sin repetir con la planilla de enlaces`() {
+        val json = """
+            {
+              "formato": "streamer-modular/2",
+              "modulo": { "nombre": "AnimeFLV", "baseUrl": "https://sitio.com", "version": 2 },
+              "inicio": { "peliculas": "", "series": "/animes", "tarjeta": "article.li", "titulo": "h3", "poster": "img" },
+              "buscador": { "ruta": "/animes?buscar={q}", "tarjeta": "article.li" },
+              "ficha": { "sinopsis": "div.Description p", "generos": "nav.Nvgnrs a", "portada": "div.AnimeCover img" },
+              "temporadas": { "bloque": "NO_APLICA" },
+              "capitulos": { "tipo": "dom", "enlace": "a[href*='/ver/']" },
+              "servidores": { "tipo": "dom", "selector": ".opt li" }
+            }
+        """.trimIndent()
+        val spec = SpecModule.parse(json)!!
+        val html = """
+            <ul class="ep">
+              <li><a href="/ver/dragon-ball-super-beerus-1"><span><b>Dragon Ball Super: Beerus</b><i>Episodio 1</i></span></a></li>
+              <li><a href="/ver/dragon-ball-super-beerus-2"><span><b>Dragon Ball Super: Beerus</b><i>Episodio 2</i></span></a></li>
+              <li><a href="/ver/dragon-ball-super-beerus-3"><span><b>Dragon Ball Super: Beerus</b><i>Episodio 3</i></span></a></li>
+            </ul>
+            <div class="ul lt">
+              <article class="li"><a href="/ver/dragon-ball-super-beerus-3">Dragon Ball Super: BeerusEpisodio 3</a></article>
+              <article class="li"><a href="/ver/dragon-ball-super-beerus-2">Dragon Ball Super: BeerusEpisodio 2</a></article>
+              <article class="li"><a href="/ver/hotel-inhumans-2nd-season-13">Hotel InhumansEpisodio 13</a></article>
+            </div>
+        """.trimIndent()
+        val caps = engine.parseEpisodes(spec, "https://sitio.com/anime/dragon-ball-super-beerus", html)
+        assertEquals(3, caps.size)
+        assertEquals(listOf(1, 2, 3), caps.map { it.episodeNumber })
+        assertEquals(listOf("Episodio 1", "Episodio 2", "Episodio 3"), caps.map { it.title })
+    }
+
+    @Test
     fun `descarta los capitulos de otras series`() {
         val spec = SpecModule.parse(planillaAnime)!!
         val html = """

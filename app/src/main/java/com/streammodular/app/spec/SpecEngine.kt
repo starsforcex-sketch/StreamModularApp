@@ -650,6 +650,7 @@ class SpecEngine(
                     title = tituloDeEpisodio(episodio.title, numero)
                 )
             }
+            .distinctBy { it.url }
             .distinctBy { it.seasonNumber to it.episodeNumber }
             .sortedWith(compareBy({ it.seasonNumber }, { it.episodeNumber }))
     }
@@ -674,6 +675,18 @@ class SpecEngine(
             variantes.any { url.contains(it) }
         }
         return propios.ifEmpty { lista }
+    }
+
+    /**
+     * Número real del capítulo: primero la etiqueta ("Episodio 12"), después el final
+     * de la dirección (/ver/serie-12) y sólo si no hay datos, la posición en la lista.
+     */
+    private fun numeroDeEpisodio(url: String, etiqueta: String, porDefecto: Int): Int {
+        Regex("""(?i)(?:episodio|cap[ií]tulo|cap|episode|ep)\s*\.?\s*(\d{1,4})\b""")
+            .find(etiqueta)?.groupValues?.getOrNull(1)?.toIntOrNull()?.let { return it }
+        Regex("""(?:[-_/])(\d{1,4})(?:[^\d]|$)""").findAll(url).lastOrNull()
+            ?.groupValues?.getOrNull(1)?.toIntOrNull()?.let { return it }
+        return porDefecto
     }
 
     /** "Dragon Ball Super: BeerusEpisodio 11" → "Episodio 11". */
@@ -710,16 +723,17 @@ class SpecEngine(
                         block.select(spec.capitulos.enlace).forEachIndexed { index, element ->
                             val url = StreamUrlUtils.resolveUrl(pageUrl, element.attr("href"))
                                 ?: return@forEachIndexed
+                            val etiqueta = element.text().trim()
                             collected += Episode(
                                 id = url.hashCode().toString(),
-                                title = element.text().trim().ifBlank { "Episodio ${index + 1}" },
+                                title = etiqueta.ifBlank { "Episodio ${index + 1}" },
                                 seasonNumber = season,
-                                episodeNumber = index + 1,
+                                episodeNumber = numeroDeEpisodio(url, etiqueta, index + 1),
                                 url = url
                             )
                         }
                     }
-                    return collected.sortedWith(
+                    return collected.distinctBy { it.url }.sortedWith(
                         compareBy({ it.seasonNumber }, { it.episodeNumber })
                     )
                 }
@@ -728,14 +742,15 @@ class SpecEngine(
                 links.mapIndexedNotNull { index, element ->
                     val href = element.attr("href")
                     val url = StreamUrlUtils.resolveUrl(pageUrl, href) ?: return@mapIndexedNotNull null
+                    val etiqueta = element.text().trim()
                     Episode(
                         id = url.hashCode().toString(),
-                        title = element.text().trim().ifBlank { "Episodio ${index + 1}" },
+                        title = etiqueta.ifBlank { "Episodio ${index + 1}" },
                         seasonNumber = 1,
-                        episodeNumber = index + 1,
+                        episodeNumber = numeroDeEpisodio(url, etiqueta, index + 1),
                         url = url
                     )
-                }
+                }.distinctBy { it.url }
             }
             else -> emptyList()
         }
