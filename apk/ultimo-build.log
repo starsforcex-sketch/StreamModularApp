@@ -1,7 +1,7 @@
 ### Errores de compilación
 
 ### Resumen de Gradle
-BUILD SUCCESSFUL in 2m 17s
+BUILD SUCCESSFUL in 1m 36s
 23 actionable tasks: 23 executed
 > Task :app:checkKotlinGradlePluginConfigurationErrors SKIPPED
 > Task :app:copiarPlanillas UP-TO-DATE
@@ -13,7 +13,7 @@ BUILD SUCCESSFUL in 2m 17s
 > Task :app:generateReleaseResources
 > Task :app:packageReleaseResources
 --
-BUILD SUCCESSFUL in 2m 12s
+BUILD SUCCESSFUL in 1m 44s
 49 actionable tasks: 48 executed, 1 up-to-date
 APK final (release, R8)
 
@@ -83,9 +83,9 @@ testcase name="el array js con objetos comas finales y llaves se limpia sin rege
 > Task :app:compileDebugUnitTestJavaWithJavac NO-SOURCE
 > Task :app:processDebugUnitTestJavaRes
 > Task :app:testDebugUnitTest
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1798411853167.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1798412579232.json
 
-BUILD SUCCESSFUL in 2m 17s
+BUILD SUCCESSFUL in 1m 36s
 23 actionable tasks: 23 executed
 > Task :app:checkKotlinGradlePluginConfigurationErrors SKIPPED
 > Task :app:copiarPlanillas UP-TO-DATE
@@ -99,22 +99,19 @@ BUILD SUCCESSFUL in 2m 17s
 > Task :app:createReleaseCompatibleScreenManifests
 > Task :app:extractDeepLinksRelease
 > Task :app:parseReleaseLocalResources
-> Task :app:mergeReleaseResources
 > Task :app:processReleaseMainManifest
 > Task :app:processReleaseManifest
+> Task :app:mergeReleaseResources
 > Task :app:buildKotlinToolingMetadata
-> Task :app:processReleaseManifestForPackage
 > Task :app:javaPreCompileRelease
 > Task :app:extractProguardFiles
 > Task :app:mergeReleaseJniLibFolders
-> Task :app:mergeReleaseNativeLibs
+> Task :app:processReleaseManifestForPackage
 > Task :app:processReleaseResources
+> Task :app:mergeReleaseNativeLibs
 > Task :app:checkReleaseDuplicateClasses
 > Task :app:desugarReleaseFileDependencies
 > Task :app:mergeReleaseStartupProfile
-
-> Task :app:stripReleaseDebugSymbols
-Unable to strip the following libraries, packaging them as they are: libandroidx.graphics.path.so, libpython.so, libpython.zip.so.
 
 > Task :app:compileReleaseKotlin
 w: file:///home/runner/work/StreamModularApp/StreamModularApp/app/src/main/java/com/streammodular/app/network/WebViewFetcher.kt:94:17 'var databaseEnabled: Boolean' is deprecated. Deprecated in Java.
@@ -125,6 +122,9 @@ w: file:///home/runner/work/StreamModularApp/StreamModularApp/app/src/main/java/
 w: file:///home/runner/work/StreamModularApp/StreamModularApp/app/src/main/java/com/streammodular/app/ui/PlayerScreen.kt:652:18 'var databaseEnabled: Boolean' is deprecated. Deprecated in Java.
 w: file:///home/runner/work/StreamModularApp/StreamModularApp/app/src/main/java/com/streammodular/app/ui/PlayerScreen.kt:949:49 'val Icons.Filled.OpenInNew: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.OpenInNew.
 
+> Task :app:stripReleaseDebugSymbols
+Unable to strip the following libraries, packaging them as they are: libandroidx.graphics.path.so, libpython.so, libpython.zip.so.
+
 > Task :app:mergeExtDexRelease
 > Task :app:compileReleaseJavaWithJavac NO-SOURCE
 > Task :app:generateReleaseLintVitalReportModel
@@ -133,9 +133,9 @@ w: file:///home/runner/work/StreamModularApp/StreamModularApp/app/src/main/java/
 > Task :app:mergeReleaseNativeDebugMetadata NO-SOURCE
 > Task :app:mergeReleaseArtProfile
 > Task :app:mergeReleaseShaders
-> Task :app:mergeReleaseGlobalSynthetics
 > Task :app:compileReleaseShaders NO-SOURCE
 > Task :app:generateReleaseAssets UP-TO-DATE
+> Task :app:mergeReleaseGlobalSynthetics
 > Task :app:mergeReleaseAssets
 > Task :app:compressReleaseAssets
 > Task :app:extractReleaseVersionControlInfo
@@ -155,8 +155,8 @@ w: file:///home/runner/work/StreamModularApp/StreamModularApp/app/src/main/java/
 > Task :app:lintVitalReportRelease
 > Task :app:lintVitalRelease
 > Task :app:assembleRelease
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1798411986155.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1798412672430.json
 
-BUILD SUCCESSFUL in 2m 12s
+BUILD SUCCESSFUL in 1m 44s
 49 actionable tasks: 48 executed, 1 up-to-date
 APK final (release, R8)
