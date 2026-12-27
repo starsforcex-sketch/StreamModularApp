@@ -10,7 +10,6 @@ import com.streammodular.app.model.VideoServer
 import com.streammodular.app.extractor.FiltroServidores
 import com.streammodular.app.extractor.HostExtractors
 import com.streammodular.app.extractor.MoonGetterBridge
-import com.streammodular.app.extractor.YtDlpBridge
 import com.streammodular.app.network.WebViewFetcher
 import com.streammodular.app.scanner.StreamUrlUtils
 import com.streammodular.app.scanner.UrlScanner
@@ -58,8 +57,6 @@ class ProviderManager(
         loadResolvers()
         // MoonGetter, si está disponible, cubre los hostings que no tenemos portados.
         runCatching { MoonGetterBridge.iniciar(appContext) }
-        // yt-dlp arranca en segundo plano (Python + extractores por hosting).
-        runCatching { YtDlpBridge.iniciar(appContext) }
     }
 
     private fun loadModules() {
@@ -388,23 +385,50 @@ class ProviderManager(
     suspend fun applyResolvers(
         pageUrl: String,
         servers: List<VideoServer>,
-        maxAttempts: Int = 3
+        maxAttempts: Int = 3,
+        limiteMs: Long = 0L
     ): List<VideoServer> {
         if (servers.isEmpty()) return servers
 
-        // Se resuelven de a 3 en paralelo para que la lista no tarde una eternidad.
-        val capturasHechas = java.util.concurrent.atomic.AtomicInteger(0)
-        val salida = mutableListOf<VideoServer>()
-        for (grupo in servers.chunked(3)) {
-            val resultados = coroutineScope {
-                grupo.map { server ->
-                    async { resolverUnServidor(server, pageUrl, capturasHechas) }
-                }.awaitAll()
+        val trabajo: suspend () -> List<VideoServer> = trabajo@{
+            // Se resuelven de a 3 en paralelo para que la lista no tarde una eternidad.
+            val capturasHechas = java.util.concurrent.atomic.AtomicInteger(0)
+            val salida = mutableListOf<VideoServer>()
+            for (grupo in servers.chunked(3)) {
+                val resultados = coroutineScope {
+                    grupo.map { server ->
+                        async { resolverUnServidor(server, pageUrl, capturasHechas) }
+                    }.awaitAll()
+                }
+                resultados.forEach { salida += it }
             }
-            resultados.forEach { salida += it }
+            salida
+        }
+
+        // Con presupuesto: si el hosting tarda demasiado, se corta y se sigue con el embed.
+        val salida = if (limiteMs > 0L) {
+            kotlinx.coroutines.withTimeoutOrNull(limiteMs) { trabajo() }.orEmpty()
+        } else {
+            trabajo()
         }
         // Sin basura (anuncios, analítica) ni el mismo hosting repetido seis veces.
         return if (salida.isEmpty()) emptyList() else FiltroServidores.limpiar(salida)
+    }
+
+    /**
+     * Devuelve el enlace directo de UN servidor, con presupuesto de tiempo.
+     * null = ese hosting no entrega enlace reproducible y hay que usar su reproductor.
+     */
+    suspend fun resolverServidorDirecto(
+        server: VideoServer,
+        pageUrl: String,
+        limiteMs: Long = LIMITE_RESOLVER_UNO_MS
+    ): VideoServer? {
+        if (server.isDirectPlayable) return server
+        val salida = runCatching {
+            applyResolvers(pageUrl, listOf(server), limiteMs = limiteMs)
+        }.getOrDefault(emptyList())
+        return salida.firstOrNull { it.isDirectPlayable && it.url != server.url }
     }
 
     /** Un servidor: planilla → extractor propio → captura con WebView → embed. */
@@ -418,7 +442,7 @@ class ProviderManager(
         // 1) Resolvers de la planilla o del usuario.
         runCatching {
             resolverFor(server.url)?.let { resolver ->
-                kotlinx.coroutines.withTimeoutOrNull(10_000L) {
+                kotlinx.coroutines.withTimeoutOrNull(20_000L) {
                     runResolver(resolver, server, pageUrl)
                 }.orEmpty()
             }
@@ -426,7 +450,7 @@ class ProviderManager(
 
         // 2) Extractores propios (incluye los de MoonGetter para hostings conocidos).
         runCatching {
-            kotlinx.coroutines.withTimeoutOrNull(15_000L) {
+            kotlinx.coroutines.withTimeoutOrNull(25_000L) {
                 hostExtractors.resolve(server, pageUrl)
             }.orEmpty()
         }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { return it }
@@ -517,6 +541,8 @@ class ProviderManager(
     }
 
     companion object {
+        /** Tiempo máximo que se hace esperar al usuario al tocar un servidor. */
+        const val LIMITE_RESOLVER_UNO_MS = 30_000L
         private const val KEY_RESOLVERS = "video_resolvers_json"
 
         /** Tope de extracciones por hosting en una misma página, para no demorar la ficha. */

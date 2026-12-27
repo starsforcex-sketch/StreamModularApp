@@ -69,17 +69,6 @@ class HostExtractors(
 
         if (propios.isNotEmpty()) return propios
 
-        // Nivel 2: yt-dlp (extractores dedicados por hosting, actualizados por la
-        // comunidad). Es el que resuelve Filemoon, Mixdrop, Streamwish, Vidhide y Netu
-        // cuando el hosting cambia su JavaScript.
-        if (YtDlpBridge.reconoce(server.url)) {
-            val deYtDlp = runCatching {
-                kotlinx.coroutines.withTimeoutOrNull(12_000L) { YtDlpBridge.resolver(server.url) }
-                    .orEmpty()
-            }.getOrDefault(emptyList())
-            if (deYtDlp.isNotEmpty()) return deYtDlp
-        }
-
         // Último recurso: los extractores de MoonGetter (mp4upload, sendvid, hexload, 1cloudfile…).
         // Sólo si reconoce el hosting, para no colgar la ficha esperando un timeout inútil.
         if (!MoonGetterBridge.reconoce(server.url)) return emptyList()

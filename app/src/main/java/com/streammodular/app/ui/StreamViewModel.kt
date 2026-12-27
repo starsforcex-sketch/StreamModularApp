@@ -43,6 +43,8 @@ data class StreamUiState(
     val extractingEpisodeIds: Set<String> = emptySet(),
     val playingServer: VideoServer? = null,
     val playingTitle: String = "",
+    /** true mientras se busca el enlace directo del servidor tocado (antes de abrir su WebView). */
+    val isPreparingServer: Boolean = false,
     val favoriteIds: Set<String> = emptySet(),
     val watched: List<WatchedEntry> = emptyList(),
     val isSearchingRemote: Boolean = false,
@@ -487,12 +489,61 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
                 timestamp = System.currentTimeMillis()
             )
         )
-        _uiState.update {
-            it.copy(
-                playingServer = server,
-                playingTitle = title
-            )
+        // Si el servidor ya trae el video, se reproduce al instante. La tarjeta de respaldo
+        // ("Reproductor del sitio") es el sitio mismo: no hay nada que extraer.
+        val esRespaldo = server.name.startsWith("Reproductor del sitio")
+        if (server.isDirectPlayable || esRespaldo) {
+            _uiState.update {
+                it.copy(playingServer = server, playingTitle = title, isPreparingServer = false)
+            }
+            return
         }
+
+        // Si es un embed, primero se intenta sacar el video: la WebView es el último recurso.
+        _uiState.update {
+            it.copy(playingServer = server, playingTitle = title, isPreparingServer = true)
+        }
+        val pageUrl = episode?.url ?: media?.url ?: server.url
+        viewModelScope.launch {
+            val directo = providerManager.resolverServidorDirecto(server, pageUrl)
+            _uiState.update { actual ->
+                // Si mientras tanto tocó otro servidor, este resultado ya no sirve.
+                if (actual.playingServer?.url != server.url) {
+                    actual
+                } else if (directo == null) {
+                    actual.copy(
+                        isPreparingServer = false,
+                        statusMessage = "Se abre el reproductor de ${server.name.ifBlank { "este servidor" }}"
+                    )
+                } else {
+                    actual.copy(
+                        isPreparingServer = false,
+                        playingServer = directo,
+                        activeServers = reemplazarServidor(actual.activeServers, server, directo),
+                        statusMessage = null
+                    )
+                }
+            }
+        }
+    }
+
+    /** El usuario eligió ver el reproductor del propio sitio mientras se buscaba el video. */
+    fun usarReproductorDelSitio() {
+        _uiState.update { it.copy(isPreparingServer = false) }
+    }
+
+    /**
+     * Cambia la tarjeta del servidor por su enlace directo, en el mismo lugar de la lista
+     * (así el usuario reconoce dónde estaba) y sin repetir entradas.
+     */
+    private fun reemplazarServidor(
+        lista: List<VideoServer>,
+        original: VideoServer,
+        directo: VideoServer
+    ): List<VideoServer> {
+        val cambiada = lista.map { if (it.url == original.url) directo else it }
+        val conDirecto = if (cambiada.any { it.url == directo.url }) cambiada else cambiada + directo
+        return conDirecto.distinctBy { it.url }
     }
 
     private fun recordWatched(entry: WatchedEntry) {
@@ -609,7 +660,7 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun closePlayer() {
-        _uiState.update { it.copy(playingServer = null) }
+        _uiState.update { it.copy(playingServer = null, isPreparingServer = false) }
     }
 
     // ---------------- Resolvers de video ----------------

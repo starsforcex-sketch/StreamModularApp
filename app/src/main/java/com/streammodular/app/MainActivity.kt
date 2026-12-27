@@ -167,8 +167,10 @@ fun StreamModularAppRoot(
             currentServer = playingServer,
             availableServers = uiState.activeServers,
             isResolving = uiState.resolvingServerUrl != null,
+            isPreparing = uiState.isPreparingServer,
             onSelectServer = { viewModel.playServer(it, uiState.playingTitle) },
             onResolve = { viewModel.resolvePlayingServer() },
+            onUseEmbed = { viewModel.usarReproductorDelSitio() },
             onBack = { viewModel.closePlayer() }
         )
         return

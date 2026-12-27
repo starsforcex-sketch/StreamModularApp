@@ -55,6 +55,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -75,6 +76,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -134,8 +136,10 @@ fun PlayerScreen(
     currentServer: VideoServer,
     availableServers: List<VideoServer>,
     isResolving: Boolean = false,
+    isPreparing: Boolean = false,
     onResolve: () -> Unit = {},
     onSelectServer: (VideoServer) -> Unit,
+    onUseEmbed: () -> Unit = {},
     onBack: () -> Unit
 ) {
     val uriHandler = LocalUriHandler.current
@@ -276,7 +280,14 @@ fun PlayerScreen(
                 }
 
                 Box(modifier = modificadorVideo, contentAlignment = Alignment.Center) {
-                    if (currentServer.isEmbedPlayable) {
+                    if (currentServer.isEmbedPlayable && isPreparing) {
+                        // Todavía se está buscando el enlace del video: no se abre la WebView
+                        // del sitio hasta saber que no hay forma de reproducirlo directo.
+                        PreparandoVideo(
+                            nombre = currentServer.name,
+                            onUsarEmbed = onUseEmbed
+                        )
+                    } else if (currentServer.isEmbedPlayable) {
                         EmbedWebView(
                             server = currentServer,
                             isResolving = isResolving,
@@ -469,6 +480,51 @@ private fun ChipsFormato(formato: Float?, onFormato: (Float?) -> Unit) {
                 onClick = { onFormato(valor) },
                 label = { Text(etiqueta) }
             )
+        }
+    }
+}
+
+/**
+ * Pantalla negra con aviso mientras se extrae el enlace del video del servidor tocado.
+ * Pasados unos segundos ofrece el reproductor del propio sitio (siempre dentro de la app).
+ */
+@Composable
+private fun PreparandoVideo(
+    nombre: String,
+    onUsarEmbed: () -> Unit
+) {
+    var conSalida by remember(nombre) { mutableStateOf(false) }
+    LaunchedEffect(nombre) {
+        delay(7000)
+        conSalida = true
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        CircularProgressIndicator(color = AccentPurple, modifier = Modifier.size(46.dp))
+        Spacer(Modifier.height(18.dp))
+        Text(
+            text = "Buscando el video en ${nombre.ifBlank { "el servidor" }}…",
+            color = Color.White,
+            fontSize = 16.sp,
+            textAlign = TextAlign.Center
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = "Se reproduce dentro de la app, sin abrir el navegador.",
+            color = Color.White.copy(alpha = 0.65f),
+            fontSize = 13.sp,
+            textAlign = TextAlign.Center
+        )
+        if (conSalida) {
+            Spacer(Modifier.height(18.dp))
+            TextButton(onClick = onUsarEmbed) {
+                Text("Está tardando · usar el reproductor del sitio", color = AccentPurple)
+            }
         }
     }
 }
