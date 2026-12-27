@@ -194,8 +194,50 @@ class WebViewFetcher(context: Context) {
         }
     }
 
-    /** Video real capturado mientras el reproductor del sitio se ejecuta. */
-    data class CapturaVideo(val url: String, val referer: String, val userAgent: String)
+    /**
+     * Cuelga la WebView de captura en la ventana con tamaño de teléfono pero **transparente**:
+     * invisible para el usuario y con el tamaño que los players exigen para arrancar.
+     */
+    private var motorOculto: android.widget.FrameLayout? = null
+
+    private fun adjuntarMotor(vista: WebView) {
+        val pantalla = actividad ?: return
+        if (pantalla.isFinishing || pantalla.isDestroyed) return
+        runCatching {
+            val raiz = pantalla.window?.decorView as? ViewGroup ?: return
+            val caja = android.widget.FrameLayout(pantalla)
+            caja.alpha = 0.01f
+            caja.isClickable = false
+            caja.isFocusable = false
+            raiz.addView(caja, ViewGroup.LayoutParams(360, 640))
+            caja.addView(vista, ViewGroup.LayoutParams(360, 640))
+            motorOculto = caja
+        }
+    }
+
+    /** Respuesta vacía: corta anuncios sin romper la página. */
+    private fun respuestaVacia(): android.webkit.WebResourceResponse =
+        android.webkit.WebResourceResponse(
+            "text/plain",
+            "utf-8",
+            java.io.ByteArrayInputStream(ByteArray(0))
+        )
+
+    private fun esAnuncio(url: String): Boolean =
+        com.streammodular.app.extractor.FiltroServidores.esAnuncio(url)
+
+    /**
+     * Video real capturado mientras el reproductor del sitio se ejecuta.
+     * [headers] lleva lo que el CDN exige para servir el archivo: `Referer`, `Origin`,
+     * `User-Agent` y la **cookie de sesión** que dejó el embed. Sin eso, el mismo enlace
+     * que funciona en el navegador devuelve 403 desde ExoPlayer.
+     */
+    data class CapturaVideo(
+        val url: String,
+        val referer: String,
+        val userAgent: String,
+        val headers: Map<String, String> = emptyMap()
+    )
 
     /**
      * Abre un reproductor embed en una WebView oculta, **deja que el sitio cargue su propio
@@ -236,8 +278,8 @@ class WebViewFetcher(context: Context) {
                 vista.destroy()
             }
             runCatching {
-                val caja = contenedor
-                contenedor = null
+                val caja = motorOculto
+                motorOculto = null
                 if (caja != null) (caja.parent as? ViewGroup)?.removeView(caja)
             }
             if (cont.isActive) cont.resume(ordenarCapturas(hallados.values.toList()))
@@ -245,12 +287,24 @@ class WebViewFetcher(context: Context) {
 
         fun anotar(destino: String, cabeceras: Map<String, String>?) {
             if (!esMedio(destino) || hallados.containsKey(destino)) return
-            val referer = cabeceras?.entries?.firstOrNull { it.key.equals("Referer", true) }?.value
-                ?: cabeceras?.entries?.firstOrNull { it.key.equals("Origin", true) }?.value
+            // Cabeceras reales del pedido: el CDN exige el mismo Referer/Origin y, casi
+            // siempre, la cookie de sesión que dejó el embed.
+            val reales = buildMap {
+                cabeceras?.forEach { (clave, valor) -> if (valor.isNotBlank()) put(clave, valor) }
+                if (none { it.key.equals("Referer", true) }) put("Referer", url)
+                if (none { it.key.equals("User-Agent", true) }) put("User-Agent", USER_AGENT_ESCRITORIO)
+                if (none { it.key.equals("Cookie", true) }) {
+                    val galletas = runCatching { CookieManager.getInstance().getCookie(destino) }
+                        .getOrNull()
+                    if (!galletas.isNullOrBlank()) put("Cookie", galletas)
+                }
+            }
+            val referer = reales.entries.firstOrNull { it.key.equals("Referer", true) }?.value
+                ?: reales.entries.firstOrNull { it.key.equals("Origin", true) }?.value
                 ?: url
-            val agente = cabeceras?.entries?.firstOrNull { it.key.equals("User-Agent", true) }?.value
+            val agente = reales.entries.firstOrNull { it.key.equals("User-Agent", true) }?.value
                 ?: USER_AGENT_ESCRITORIO
-            hallados[destino] = CapturaVideo(destino, referer, agente)
+            hallados[destino] = CapturaVideo(destino, referer, agente, reales)
         }
 
         /** Corta en cuanto aparece un m3u8 (o sigue esperando). */
@@ -281,6 +335,9 @@ class WebViewFetcher(context: Context) {
                     view: WebView,
                     request: WebResourceRequest
                 ): android.webkit.WebResourceResponse? {
+                    // Anuncios y analítica: se cortan antes de descargarse, así el player
+                    // no se queda esperando cortinillas ni ventanas emergentes.
+                    if (esAnuncio(request.url.toString())) return respuestaVacia()
                     runCatching { anotar(request.url.toString(), request.requestHeaders) }
                     return null
                 }
@@ -310,7 +367,9 @@ class WebViewFetcher(context: Context) {
                                 v: WebView?,
                                 request: WebResourceRequest?
                             ): android.webkit.WebResourceResponse? {
-                                request?.url?.toString()?.let { anotar(it, request.requestHeaders) }
+                                val destino = request?.url?.toString().orEmpty()
+                                if (esAnuncio(destino)) return respuestaVacia()
+                                request?.let { anotar(destino, it.requestHeaders) }
                                 return null
                             }
                         }
@@ -320,7 +379,7 @@ class WebViewFetcher(context: Context) {
                     return true
                 }
             }
-            adjuntar(vista)
+            adjuntarMotor(vista)
             vista.loadUrl(url, mapOf("Referer" to url))
             // Tope duro.
             manejador.postDelayed({ terminar() }, esperaMs + 4_000L)
@@ -421,9 +480,27 @@ class WebViewFetcher(context: Context) {
                 var botones = document.querySelectorAll(
                   'button.vjs-big-play-button,.jw-icon-display,.play,.player-play,' +
                   '[class*="big-play"],[class*="play-btn"],[class*="play-button"],' +
-                  '[aria-label*="play" i],[title*="play" i]'
+                  '[class*="btn-play"],[class*="playicon"],[class*="overlay"],' +
+                  '[aria-label*="play" i],[title*="play" i],[id*="play" i]'
                 );
-                for (var j=0;j<botones.length;j++){ try{ botones[j].click(); }catch(e){} }
+                for (var j=0;j<botones.length;j++){
+                  try{
+                    var b = botones[j];
+                    b.dispatchEvent(new MouseEvent('click', {bubbles:true, cancelable:true}));
+                    b.click();
+                  }catch(e){}
+                }
+                // Cortinillas que tapan el video ("Continuar", "Cerrar", "Ver video").
+                var tapones = document.querySelectorAll('a,button,div[role="button"]');
+                for (var k=0;k<tapones.length && k<60;k++){
+                  try{
+                    var t = (tapones[k].innerText || '').trim().toLowerCase();
+                    if (t === 'continuar' || t === 'cerrar' || t === 'close' ||
+                        t === 'continuar al video' || t === 'ver video') {
+                      tapones[k].click();
+                    }
+                  }catch(e){}
+                }
               }catch(e){}
             })()
         """.trimIndent()

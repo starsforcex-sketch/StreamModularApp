@@ -34,7 +34,8 @@ class HostExtractors(
             host.contains("voe") -> voe(server.url, referer)
             host.contains("streamtape") -> {
                 val html = descargar(server.url, referer)
-                fuenteStreamtape(html)?.let { listOf(crear("Streamtape", it, server.url)) } ?: emptyList()
+                (fuenteStreamtape(html) ?: fuentesDePlayer(html).firstOrNull())
+                    ?.let { listOf(crear("Streamtape", it, server.url)) } ?: emptyList()
             }
             host.contains("netu") || host.contains("hqq") || host.contains("waaw") ->
                 netu(server.url, referer)
@@ -47,8 +48,11 @@ class HostExtractors(
             }
             host.contains("ok.ru") || host.contains("okru") -> {
                 val html = descargar(server.url, referer)
-                fuentesOkru(html).map { (calidad, url) ->
+                val delJson = fuentesOkru(html).map { (calidad, url) ->
                     crear("Okru", url, server.url).copy(quality = calidad)
+                }
+                delJson.ifEmpty {
+                    fuentesDePlayer(html).map { crear("Okru", it, server.url) }
                 }
             }
             host.contains("uqload") -> {

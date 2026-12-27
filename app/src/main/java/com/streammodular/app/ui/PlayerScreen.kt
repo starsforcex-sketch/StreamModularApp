@@ -810,7 +810,25 @@ private const val LIMPIAR_PAGINA_JS = """
     document.head.appendChild(estilos);
 
     var videos = document.getElementsByTagName('video');
-    if (videos.length > 0) { return; }
+    if (videos.length > 0) {
+      // Sólo el video: se saca de la página y se clava a pantalla completa, así no se ve
+      // la web del sitio ni sus carteles alrededor.
+      var v = videos[0];
+      try {
+        var marco = document.createElement('div');
+        marco.id = '__soloVideo';
+        marco.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:#000;' +
+          'display:flex;align-items:center;justify-content:center';
+        v.parentNode.insertBefore(marco, v);
+        marco.appendChild(v);
+        v.style.cssText = 'width:100%;height:100%;max-width:100vw;max-height:100vh;' +
+          'background:#000;object-fit:contain';
+        v.setAttribute('controls', 'controls');
+        v.setAttribute('playsinline', 'playsinline');
+        try { v.muted = false; v.play(); } catch (e) {}
+      } catch (e) {}
+      return;
+    }
 
     // Sin <video>: si hay un único iframe grande, es el player real.
     var iframes = document.querySelectorAll('iframe[src]');

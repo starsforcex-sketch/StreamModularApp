@@ -444,10 +444,14 @@ class ProviderManager(
                         url = captura.url,
                         quality = StreamUrlUtils.detectQuality(captura.url),
                         streamType = StreamUrlUtils.detectStreamType(captura.url),
-                        headers = mapOf(
-                            "Referer" to captura.referer,
-                            "User-Agent" to captura.userAgent
-                        )
+                        // Se reenvían las cabeceras del navegador tal cual: sin la cookie
+                        // de sesión el CDN responde 403 aunque el enlace sea correcto.
+                        headers = captura.headers.ifEmpty {
+                            mapOf(
+                                "Referer" to captura.referer,
+                                "User-Agent" to captura.userAgent
+                            )
+                        }
                     )
                 }
             }

@@ -1200,9 +1200,10 @@ fun ServerCard(
                     fontWeight = FontWeight.Medium
                 )
                 Text(
-                    text = "${server.streamType.name} • ${server.quality}",
+                    text = "${server.streamType.name} • ${server.quality} • " +
+                        if (server.isDirectPlayable) "Directo" else "En la app",
                     style = MaterialTheme.typography.labelSmall,
-                    color = AccentPurple
+                    color = if (server.isDirectPlayable) AccentPurple else TextMuted
                 )
                 Text(
                     text = server.url,

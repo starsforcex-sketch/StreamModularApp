@@ -381,6 +381,44 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
                     }
                 )
             }
+            // Se resuelven en silencio los primeros servidores que quedaron como embed:
+            // cuando el usuario toca, el video directo ya está listo.
+            prefetchServidores(episode, servers)
+        }
+    }
+
+    /**
+     * Deja listos (en segundo plano) los enlaces directos de los primeros servidores.
+     * Si la extracción falla, la tarjeta se queda como estaba: no se toca nada visible.
+     */
+    private fun prefetchServidores(episode: Episode, servidores: List<VideoServer>) {
+        val pendientes = servidores.filter { !it.isDirectPlayable }.take(2)
+        if (pendientes.isEmpty()) return
+        viewModelScope.launch {
+            for (server in pendientes) {
+                val resueltos = runCatching {
+                    providerManager.applyResolvers(episode.url, listOf(server))
+                }.getOrDefault(emptyList())
+                val directo = resueltos.firstOrNull {
+                    it.isDirectPlayable && it.url != server.url
+                } ?: continue
+                _uiState.update { state ->
+                    fun cambiar(lista: List<VideoServer>): List<VideoServer> = lista
+                        .map { if (it.url == server.url) directo else it }
+                        .distinctBy { it.url }
+                    val media = state.selectedMedia?.let { actual ->
+                        actual.copy(
+                            episodes = actual.episodes.map { ep ->
+                                if (ep.id == episode.id) ep.copy(servers = cambiar(ep.servers)) else ep
+                            }
+                        )
+                    }
+                    state.copy(
+                        selectedMedia = media,
+                        activeServers = cambiar(state.activeServers)
+                    )
+                }
+            }
         }
     }
 
