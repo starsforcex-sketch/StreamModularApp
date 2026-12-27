@@ -100,8 +100,7 @@ class SpecEngineTest {
 
     @Test
     fun `lee los enlaces de descarga de data-dwn`() {
-        val html = "<div class=\"dwn\" data-dwn=\"[&quot;https:\/\/voe.sx\/yblnnlvhmxfe&quot;," +
-            "&quot;https:\/\/mixdrop.ag\/f\/1nndq7n3ugoo7v&quot;]\"></div>"
+        val html = """<div class="dwn" data-dwn="[&quot;https:\/\/voe.sx\/yblnnlvhmxfe&quot;,&quot;https:\/\/mixdrop.ag\/f\/1nndq7n3ugoo7v&quot;]"></div>"""
         val servidores = engine.serversDesdeDataDwn("https://sitio.com/ver/x-1", html)
         assertEquals(2, servidores.size)
         assertEquals("https://voe.sx/yblnnlvhmxfe", servidores.first().url)
