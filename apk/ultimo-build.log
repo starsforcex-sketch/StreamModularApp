@@ -1,20 +1,20 @@
 ### Errores de compilación
 
 ### Resumen de Gradle
-BUILD SUCCESSFUL in 2m 15s
-22 actionable tasks: 22 executed
+BUILD SUCCESSFUL in 1m 30s
+23 actionable tasks: 23 executed
 > Task :app:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :app:copiarPlanillas UP-TO-DATE
 > Task :app:preBuild UP-TO-DATE
 > Task :app:preReleaseBuild UP-TO-DATE
-> Task :app:generateReleaseResValues
 > Task :app:checkReleaseAarMetadata
+> Task :app:generateReleaseResValues
 > Task :app:mapReleaseSourceSetPaths
 > Task :app:generateReleaseResources
 > Task :app:packageReleaseResources
-> Task :app:createReleaseCompatibleScreenManifests
 --
-BUILD SUCCESSFUL in 3m 50s
-50 actionable tasks: 50 executed
+BUILD SUCCESSFUL in 2m 32s
+51 actionable tasks: 50 executed, 1 up-to-date
 APK final (release, R8)
 
 ### Pruebas fallidas
@@ -22,15 +22,10 @@ testcase name="los reproductores de verdad se conservan"
 testcase name="los anuncios y la analitica no son servidores"
 testcase name="una captura de anuncio no se toma como video"
 testcase name="el mismo hosting repetido queda una sola vez"
-testcase name="mixdrop saca la url directa del wurl"
-testcase name="streamtape arma el enlace con el robotlink y el token"
-testcase name="uqload saca las fuentes del player"
-testcase name="okru lee las calidades de data-options"
-testcase name="el desempaquetador de js saca el m3u8"
-testcase name="base64 propio decodifica igual que el estandar"
-testcase name="streamtape tambien lee la variante ideoooolink con token partido"
-testcase name="doodstream obtiene el endpoint pass_md5 y el token"
-testcase name="voe decodifica el json ofuscado"
+testcase name="saca el m3u8 aunque venga empaquetado con eval"
+testcase name="no toma la publicidad ni las miniaturas como video"
+testcase name="saca el enlace de un atob en base64"
+testcase name="saca el m3u8 de un player con sources"
 testcase name="rechaza json sin hosts sin patron o roto"
 testcase name="lee un resolver suelto con regex"
 testcase name="lee un array de resolvers y una planilla completa"
@@ -78,6 +73,11 @@ testcase name="los servidores en objetos JSON salen con cualquier nombre de vari
 testcase name="auto arma los episodios desde el array JS si el sitio declara la ruta"
 testcase name="parsea la ficha con sinopsis generos y portada"
 testcase name="extrae servidores desde la variable javascript"
+testcase name="tioanime - servidores en pares nombre url"
+testcase name="normaliza capitulos sin temporadas inventadas"
+testcase name="tioanime - ficha con sinopsis generos y episodios numericos"
+testcase name="los patrones estaticos del motor compilan"
+testcase name="el array js con objetos comas finales y llaves se limpia sin regex"
 
 ### Últimas líneas
 WARNING: R8: An error occurred when parsing kotlin metadata. This normally happens when using a newer version of kotlin than the kotlin version released when this version of R8 was created. To find compatible kotlin versions, please see: https://developer.android.com/studio/build/kotlin-d8-r8-versions
@@ -155,8 +155,8 @@ WARNING: R8: An error occurred when parsing kotlin metadata. This normally happe
 > Task :app:packageRelease
 > Task :app:createReleaseApkListingFileRedirect
 > Task :app:assembleRelease
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1798407044182.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1798408518814.json
 
-BUILD SUCCESSFUL in 3m 50s
-50 actionable tasks: 50 executed
+BUILD SUCCESSFUL in 2m 32s
+51 actionable tasks: 50 executed, 1 up-to-date
 APK final (release, R8)
