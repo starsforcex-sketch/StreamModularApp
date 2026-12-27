@@ -21,9 +21,10 @@ android {
 
     buildTypes {
         release {
-            // APK final: R8 + recursos recortados (más liviano y arranque más rápido).
-            isMinifyEnabled = true
-            isShrinkResources = true
+            // R8 apagado: el runtime de Python de yt-dlp y el intérprete embebido no
+            // toleran el recorte de clases. Se recorta sólo cuando esté probado.
+            isMinifyEnabled = false
+            isShrinkResources = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -34,6 +35,10 @@ android {
     }
 
     packaging {
+        // El runtime de Python necesita las librerías nativas sin comprimir.
+        jniLibs {
+            useLegacyPackaging = true
+        }
         resources {
             excludes += setOf(
                 "META-INF/*.kotlin_module",
@@ -105,6 +110,10 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.navigation:navigation-compose:2.8.5")
+
+    // yt-dlp embebido (Python + extractores): mismos motores que usa Seal.
+    // Es la capa que resuelve Filemoon, Mixdrop, Streamwish, Vidhide y compañía.
+    implementation("io.github.junkfood02.youtubedl-android:library:0.17.2")
 
     // Media3 (ExoPlayer) para HLS (.m3u8), DASH (.mpd) y MP4
     implementation("androidx.media3:media3-exoplayer:1.5.0")

@@ -63,3 +63,11 @@
 -dontwarn javax.script.**
 -dontwarn org.mozilla.javascript.**
 -keep class org.mozilla.javascript.** { *; }
+
+# --- yt-dlp embebido (Python) ---
+-keep class com.yausername.** { *; }
+-keepclassmembers class com.yausername.** { *; }
+-dontwarn com.yausername.**
+-keep class org.python.** { *; }
+-keepclassmembers class org.python.** { *; }
+-dontwarn org.python.**

@@ -387,6 +387,8 @@ class SpecEngine(
             append("HTTP ").append(report.statusCode)
                 .append(" · ").append(report.body.length / 1024).append(" KB\n")
             append(pasos.joinToString("\n")).append('\n')
+            append("yt-dlp: ")
+                .append(com.streammodular.app.extractor.YtDlpBridge.estado).append('\n')
             append("descartados por basura: ").append(servidores.size - limpios.size).append('\n')
             append("servidores finales: ").append(resueltos.size).append('\n')
             resueltos.take(8).forEach { server ->

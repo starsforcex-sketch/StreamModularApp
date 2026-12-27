@@ -10,6 +10,7 @@ import com.streammodular.app.model.VideoServer
 import com.streammodular.app.extractor.FiltroServidores
 import com.streammodular.app.extractor.HostExtractors
 import com.streammodular.app.extractor.MoonGetterBridge
+import com.streammodular.app.extractor.YtDlpBridge
 import com.streammodular.app.network.WebViewFetcher
 import com.streammodular.app.scanner.StreamUrlUtils
 import com.streammodular.app.scanner.UrlScanner
@@ -57,6 +58,8 @@ class ProviderManager(
         loadResolvers()
         // MoonGetter, si está disponible, cubre los hostings que no tenemos portados.
         runCatching { MoonGetterBridge.iniciar(appContext) }
+        // yt-dlp arranca en segundo plano (Python + extractores por hosting).
+        runCatching { YtDlpBridge.iniciar(appContext) }
     }
 
     private fun loadModules() {
