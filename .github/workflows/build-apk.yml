@@ -69,14 +69,41 @@ jobs:
           git diff --cached --quiet || git commit -m "APK de prueba compilado [skip ci]"
           git push
 
-  # ---- SONDA TEMPORAL: consulta el sitio desde el runner y sube el resultado ----
+      - name: Publicar log de build (para depurar sin acceso a la UI)
+        if: always()
+        run: |
+          mkdir -p apk
+          {
+            echo "### Errores de compilación"
+            grep -E "^e: |^error:" "$BUILD_LOG" | head -n 300 || true
+            echo
+            echo "### Resumen de Gradle"
+            grep -E "^(> Task .*FAILED|FAILURE:|What went wrong|\\* What went wrong|BUILD )" -A 10 "$BUILD_LOG" | head -n 120 || true
+            echo
+            echo "### Pruebas fallidas"
+            grep -h -A 5 "<failure" app/build/test-results/testDebugUnitTest/*.xml 2>/dev/null | head -n 150 || true
+            grep -h -o 'testcase name="[^"]*"' app/build/test-results/testDebugUnitTest/*.xml 2>/dev/null | head -n 60 || true
+            echo
+            echo "### Últimas líneas"
+            tail -n 80 "$BUILD_LOG"
+          } > apk/ultimo-build.log
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add apk/ultimo-build.log
+          git diff --cached --quiet || git commit -m "log de build [skip ci]"
+          git push
+
+  # ---- SONDA: consulta el sitio desde el runner y deja el resultado en el repositorio ----
   sonda:
     runs-on: ubuntu-latest
     steps:
+      - name: Descargar el proyecto
+        uses: actions/checkout@v4
+
       - name: Consultar el sitio
         run: |
           python3 - <<'PY'
-          import urllib.request, urllib.parse, http.cookiejar, re
+          import urllib.request, urllib.parse, http.cookiejar, re, os
 
           UA = {
               "User-Agent": "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36",
@@ -103,7 +130,7 @@ jobs:
           ]
           marcas = ["div.card", "anime__item", "page_directorio", "card-title", "anime_pic",
                     "p.scroll", "anime_info", "var servers", "episodes-content", "csrf-token",
-                    "guardar-anime", "anime__pagination"]
+                    "guardar-anime", "anime__pagination", "hero__items", "trending"]
           salida = []
           ficha = ""
 
@@ -114,14 +141,14 @@ jobs:
                   salida.append("   " + " | ".join(f"{m}={cuerpo.count(m)}" for m in marcas))
                   if url.endswith("/dragon-ball/"):
                       ficha = cuerpo
-                  if url.endswith("/") is False or url in ("https://jkanime.net/directorio", "https://jkanime.net/buscar?q=naruto"):
+                  if "buscar" in url or "directorio" in url or url == "https://jkanime.net/":
                       i = cuerpo.find("page_directorio")
                       if i < 0:
                           i = cuerpo.find("anime__item")
                       if i < 0:
                           i = cuerpo.find("card-title")
                       if i > 0:
-                          salida.append("   MUESTRA:\n" + cuerpo[max(0, i - 300):i + 1500])
+                          salida.append("   MUESTRA:\n" + cuerpo[max(0, i - 400):i + 1800])
               except Exception as e:
                   salida.append(f"== {url} -> ERROR {type(e).__name__}: {e}")
 
@@ -135,45 +162,24 @@ jobs:
                       try:
                           estado, final, cuerpo = pedir(ruta, datos)
                           salida.append(f"== {modo} {ruta} -> HTTP {estado} · {len(cuerpo)} chars")
-                          salida.append("   " + cuerpo[:700].replace(chr(10), " "))
+                          salida.append("   " + cuerpo[:800].replace(chr(10), " "))
                       except Exception as e:
                           salida.append(f"== {modo} {ruta} -> ERROR {type(e).__name__}: {e}")
           except Exception as e:
               salida.append(f"== flujo de capitulos -> ERROR {type(e).__name__}: {e}")
 
           texto = "\n".join(salida)
-          print(texto[:12000])
-          open("sonda.log", "w", encoding="utf-8").write(texto)
+          print(texto[:14000])
+          os.makedirs("sonda", exist_ok=True)
+          open("sonda/resultado.log", "w", encoding="utf-8").write(texto)
           PY
 
-      - name: Subir el resultado
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: sonda-log
-          path: sonda.log
-          if-no-files-found: warn
-
-      - name: Publicar log de build (para depurar sin acceso a la UI)
+      - name: Guardar el resultado en el repositorio
         if: always()
         run: |
-          mkdir -p apk
-          {
-            echo "### Errores de compilación"
-            grep -E "^e: |^error:" "$BUILD_LOG" | head -n 300 || true
-            echo
-            echo "### Resumen de Gradle"
-            grep -E "^(> Task .*FAILED|FAILURE:|What went wrong|\\* What went wrong|BUILD )" -A 10 "$BUILD_LOG" | head -n 120 || true
-            echo
-            echo "### Pruebas fallidas"
-            grep -h -A 5 "<failure" app/build/test-results/testDebugUnitTest/*.xml 2>/dev/null | head -n 150 || true
-            grep -h -o 'testcase name="[^"]*"' app/build/test-results/testDebugUnitTest/*.xml 2>/dev/null | head -n 60 || true
-            echo
-            echo "### Últimas líneas"
-            tail -n 80 "$BUILD_LOG"
-          } > apk/ultimo-build.log
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add apk/ultimo-build.log
-          git diff --cached --quiet || git commit -m "log de build [skip ci]"
-          git push
+          git config user.name "sonda"
+          git config user.email "sonda@localhost"
+          git add sonda/resultado.log
+          git diff --cached --quiet || git commit -m "sonda: resultado [skip ci]"
+          git pull --rebase --autostash origin "${GITHUB_REF_NAME}" || true
+          git push origin HEAD:"${GITHUB_REF_NAME}" || true
