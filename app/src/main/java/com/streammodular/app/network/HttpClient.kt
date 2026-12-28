@@ -78,52 +78,13 @@ class HttpClient(
     }
 
     companion object {
-        /**
-         * Galletas compartidas por **todas** las peticiones del motor.
-         *
-         * Sin esto, un sitio que trabaja con sesión (se lee el token de la ficha y después se
-         * pide la lista por AJAX) contesta 419/403: el token pertenece a una sesión que se
-         * tiraba a la basura en la petición siguiente. Los reproductores también las usan
-         * para las capturas, así que se guardan por host.
-         */
-        val galletas: okhttp3.CookieJar = GalletasEnMemoria()
-
         fun defaultOkHttpClient(): OkHttpClient {
             return OkHttpClient.Builder()
                 .connectTimeout(15, TimeUnit.SECONDS)
                 .readTimeout(20, TimeUnit.SECONDS)
                 .followRedirects(true)
                 .followSslRedirects(true)
-                .cookieJar(galletas)
                 .build()
         }
-    }
-}
-
-/**
- * Tarro de galletas mínimo en memoria (el de OkHttp por defecto no guarda nada).
- * Guarda por host, respeta vencimiento y el camino de la galleta.
- */
-internal class GalletasEnMemoria : okhttp3.CookieJar {
-
-    private val porHost = java.util.concurrent.ConcurrentHashMap<String, List<okhttp3.Cookie>>()
-
-    override fun saveFromResponse(url: okhttp3.HttpUrl, cookies: List<okhttp3.Cookie>) {
-        if (cookies.isEmpty()) return
-        val previas = porHost[url.host].orEmpty().toMutableList()
-        for (nueva in cookies) {
-            previas.removeAll { it.name == nueva.name && it.path == nueva.path }
-            previas += nueva
-        }
-        // Un techo prudente: ningún sitio necesita miles de galletas.
-        porHost[url.host] = previas.takeLast(60)
-    }
-
-    override fun loadForRequest(url: okhttp3.HttpUrl): List<okhttp3.Cookie> {
-        val ahora = System.currentTimeMillis()
-        val vivas = porHost[url.host].orEmpty()
-            .filter { it.expiresAt > ahora && url.encodedPath.startsWith(it.path) }
-        if (vivas.isNotEmpty()) porHost[url.host] = vivas
-        return vivas
     }
 }

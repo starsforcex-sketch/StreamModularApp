@@ -1,6 +1,0 @@
-== https://jkanime.net/ -> ERROR HTTPError: HTTP Error 403: Forbidden
-== https://jkanime.net/directorio -> ERROR HTTPError: HTTP Error 403: Forbidden
-== https://jkanime.net/buscar?q=naruto -> ERROR HTTPError: HTTP Error 403: Forbidden
-== https://jkanime.net/dragon-ball/ -> ERROR HTTPError: HTTP Error 403: Forbidden
-== https://jkanime.net/dragon-ball/1/ -> ERROR HTTPError: HTTP Error 403: Forbidden
-== TOKEN: no · ID: no

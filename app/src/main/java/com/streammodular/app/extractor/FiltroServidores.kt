@@ -27,14 +27,6 @@ object FiltroServidores {
         "facebook.net", "fbcdn.net", "yandex.ru/ads", "amazon-adsystem"
     )
 
-    /**
-     * Hosts que sólo sirven para descargar (o cifran el video para su propia app): acá nunca
-     * van a reproducir, así que no se muestran como botón muerto.
-     */
-    private val HOSTS_SIN_REPRODUCCION = listOf(
-        "mediafire", "mega.nz", "mega.co.nz", "1fichier", "drive.google", "zippyshare", "racaty"
-    )
-
     /** Rutas que sí son la página de un reproductor (embed). */
     private val RUTAS_REPRODUCTOR = listOf(
         "/e/", "/embed", "/player", "/v/", "/d/", "/f/", "/watch", "/video",
@@ -68,7 +60,6 @@ object FiltroServidores {
         val url = server.url.trim()
         if (url.isBlank() || !url.startsWith("http")) return true
         if (esAnuncio(url)) return true
-        if (HOSTS_SIN_REPRODUCCION.any { hostDe(url).contains(it) }) return true
 
         val sinParametros = url.substringBefore('?').substringBefore('#')
         val extension = sinParametros.substringAfterLast('.', "").lowercase()

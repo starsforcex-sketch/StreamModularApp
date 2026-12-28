@@ -14,9 +14,6 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.contentOrNull
 import org.jsoup.Jsoup
@@ -138,64 +135,12 @@ class SpecEngine(
         val url = spec.absolute(route.replace("{q}", java.net.URLEncoder.encode(query, "UTF-8")))
         var html = fetch(url, mapOf("Referer" to spec.baseUrl))
         if (html.isBlank()) return emptyList()
-        // Algunos buscadores contestan JSON (el autocompletado del sitio) en vez de HTML.
-        val recortado = html.trimStart()
-        if (recortado.startsWith("[") || recortado.startsWith("{")) {
-            val delJson = itemsDesdeJson(html, url, MediaType.SERIES)
-            if (delJson.isNotEmpty()) return delJson
-        }
-        val cardSelector = spec.buscador.tarjeta.ifBlank { spec.inicio.tarjeta }
+        val cardSelector = spec.buscador.tarjeta.ifBlank { spec.inicio.tarjeta}
         if (parseCatalog(spec, url, html, MediaType.MOVIE, cardSelector).isEmpty()) {
             val renderizado = fetchRenderizado(url)
             if (renderizado.isNotBlank()) html = renderizado
         }
         return parseCatalog(spec, url, html, MediaType.MOVIE, cardSelector)
-    }
-
-    /**
-     * Resultados de búsqueda que llegan en JSON: se buscan los objetos que tengan un título y
-     * una dirección. Los nombres de las claves cambian en cada sitio, así que se prueban las
-     * habituales y se recorre el árbol entero (las listas suelen venir anidadas).
-     */
-    fun itemsDesdeJson(cuerpo: String, pageUrl: String, tipo: MediaType): List<MediaItem> {
-        val raiz = runCatching { json.parseToJsonElement(cuerpo) }.getOrNull() ?: return emptyList()
-        val salida = mutableListOf<MediaItem>()
-
-        fun recorrer(elemento: JsonElement, profundidad: Int) {
-            if (profundidad > 6) return
-            when (elemento) {
-                is JsonArray -> elemento.forEach { recorrer(it, profundidad + 1) }
-                is JsonObject -> {
-                    val titulo = elemento.stringOf("title", "name", "titulo", "nombre", "text")
-                        ?.trim().orEmpty()
-                    val enlace = elemento.stringOf("url", "link", "href", "slug", "enlace", "uri")
-                        ?.trim().orEmpty()
-                    if (titulo.length > 1 && enlace.isNotBlank()) {
-                        val absoluto = when {
-                            enlace.startsWith("http") -> enlace
-                            enlace.startsWith("/") -> StreamUrlUtils.resolveUrl(pageUrl, enlace)
-                            else -> StreamUrlUtils.resolveUrl(pageUrl, "/$enlace")
-                        }
-                        if (!absoluto.isNullOrBlank() && absoluto.startsWith("http")) {
-                            val poster = elemento.stringOf("image", "poster", "img", "thumbnail", "cover", "portada")
-                            salida += MediaItem(
-                                id = absoluto.hashCode().toString(),
-                                title = limpiarTitulo(titulo),
-                                url = absoluto,
-                                posterUrl = poster?.let { StreamUrlUtils.resolveUrl(pageUrl, it) },
-                                type = tipo,
-                                providerId = ""
-                            )
-                        }
-                    }
-                    elemento.values.forEach { recorrer(it, profundidad + 1) }
-                }
-                else -> Unit
-            }
-        }
-
-        recorrer(raiz, 0)
-        return salida.distinctBy { it.url }.take(60)
     }
 
     suspend fun loadDetails(spec: SpecModule, pageUrl: String): MediaItem {
@@ -214,7 +159,7 @@ class SpecEngine(
         }
         var episodes = runCatching {
             (when (spec.capitulos.tipoNormalizado) {
-                "endpoint" -> loadEpisodesFromEndpoint(spec, pageUrl, html)
+                "endpoint" -> loadEpisodesFromEndpoint(spec, pageUrl)
                 else -> fromHtml.episodes
             }).ifEmpty {
                 // Sin urlPatron no se pueden armar los enlaces (/ver/…): se prueban patrones típicos.
@@ -732,24 +677,22 @@ class SpecEngine(
     /** Aplica los resolvers de la planilla a cada servidor embed. */
     suspend fun resolveServers(spec: SpecModule, servers: List<VideoServer>): List<VideoServer> {
         if (servers.isEmpty() || spec.resolvers.isEmpty()) return servers
-
-        // Antes se resolvía de a uno: con 9 o 12 servidores la lista tardaba en aparecer.
-        // Ahora van todos a la vez y se conserva el orden original de las tarjetas.
-        val resueltos = coroutineScope {
-            servers.map { server ->
-                async {
-                    if (server.isDirectPlayable) return@async server
-                    val resolver = spec.resolvers.firstOrNull { it.matches(server.url) }
-                        ?: return@async server
-                    val html = runCatching {
-                        fetch(server.url, mapOf("Referer" to server.headers["Referer"].orEmpty()))
-                    }.getOrDefault("")
-                    val resolved = if (html.isBlank()) null else resolveEmbed(resolver, server.url, html)
-                    resolved ?: server
-                }
-            }.awaitAll()
+        val output = mutableListOf<VideoServer>()
+        for (server in servers) {
+            if (server.isDirectPlayable) {
+                output += server
+                continue
+            }
+            val resolver = spec.resolvers.firstOrNull { it.matches(server.url) }
+            if (resolver == null) {
+                output += server
+                continue
+            }
+            val html = fetch(server.url, mapOf("Referer" to server.headers["Referer"].orEmpty()))
+            val resolved = if (html.isBlank()) null else resolveEmbed(resolver, server.url, html)
+            if (resolved == null) output += server else output += resolved
         }
-        return resueltos.distinctBy { it.url }
+        return output.distinctBy { it.url }
     }
 
     /**
@@ -770,141 +713,18 @@ class SpecEngine(
         return resolveEmbed(resolver, server.url, texto)?.copy(name = server.name)
     }
 
-    /**
-     * Capítulos publicados por la API interna del sitio.
-     *
-     * Tres casos, todos opcionales para que las planillas viejas sigan igual:
-     *  - `metodo: "post"`: el endpoint exige POST con `_token` (plantillas tipo Laravel).
-     *  - `token` / `identificador`: se leen del HTML de la ficha con un selector CSS.
-     *  - `porPagina` + `{pagina}` + `total` + `lista`: el endpoint devuelve de a tandas y
-     *    hay que pedir el resto. Las páginas se piden **en paralelo**, nunca una por una.
-     */
-    private suspend fun loadEpisodesFromEndpoint(
-        spec: SpecModule,
-        pageUrl: String,
-        htmlEnCache: String = ""
-    ): List<Episode> {
-        val contrato = spec.capitulos
-        val plantilla = contrato.endpoint.trim()
-        if (plantilla.isBlank()) return emptyList()
-
-        // El token y el id de la serie viven en la ficha: se reusa el HTML ya descargado.
-        var html = htmlEnCache
-        if (html.isBlank() && (contrato.token.isNotBlank() || contrato.identificador.isNotBlank())) {
-            html = fetch(pageUrl, mapOf("Referer" to spec.baseUrl))
-        }
-        val token = if (contrato.token.isNotBlank()) valorPorSelector(html, contrato.token) else ""
-        val idSerie = if (contrato.identificador.isNotBlank()) {
-            valorPorSelector(html, contrato.identificador)
-        } else {
-            ""
-        }
-        val referer = pageUrl.ifBlank { spec.baseUrl }
-
-        fun destinoDe(pagina: Int): String {
-            var ruta = plantilla
-                .replace("{url}", pageUrl)
-                .replace("{slug}", slugOf(pageUrl))
-                .replace("{id}", idSerie)
-            if (ruta.contains("{pagina}")) ruta = ruta.replace("{pagina}", pagina.toString())
-            return spec.absolute(ruta)
-        }
-
-        suspend fun pedir(pagina: Int): String {
-            val destino = destinoDe(pagina)
-            val cabeceras = mutableMapOf(
-                "Referer" to referer,
-                "X-Requested-With" to "XMLHttpRequest"
-            )
-            // Laravel acepta el token por cabecera además del formulario: con las dos va seguro.
-            if (token.isNotBlank()) cabeceras["X-CSRF-TOKEN"] = token
-            if (!contrato.usaPost) return fetch(destino, cabeceras)
-            val formulario = linkedMapOf<String, String>()
-            if (token.isNotBlank()) formulario["_token"] = token
-            return runCatching { httpClient.postForm(destino, formulario, cabeceras).body }
-                .getOrDefault("")
-        }
-
-        var primera = pedir(1)
-        var items = episodiosDelJson(primera, contrato.lista)
-        // Si el POST no devolvió la lista (token vencido, ruta que sólo acepta GET…), se
-        // prueba la misma dirección por GET antes de darse por vencido.
-        if (items.isEmpty() && contrato.usaPost) {
-            val porGet = fetch(destinoDe(1), mapOf("Referer" to referer))
-            if (porGet.isNotBlank()) {
-                primera = porGet
-                items = episodiosDelJson(porGet, contrato.lista)
-            }
-        }
-        if (items.isEmpty()) return emptyList()
-
-        if (contrato.paginado) {
-            val total = totalDelJson(primera, contrato.total)
-            val paginas = if (total > 0) {
-                (total + contrato.porPagina - 1) / contrato.porPagina
-            } else {
-                0
-            }
-            if (paginas > 1) {
-                // Tope de seguridad: nunca más de 40 páginas por ficha.
-                val resto = coroutineScope {
-                    (2..paginas.coerceAtMost(40)).map { numero ->
-                        async {
-                            runCatching { episodiosDelJson(pedir(numero), contrato.lista) }
-                                .getOrDefault(emptyList())
-                        }
-                    }.awaitAll()
-                }
-                resto.forEach { items = items + it }
-            }
-        }
-
-        return items.mapIndexedNotNull { index, item ->
-            episodeFrom(item, index, slugOf(pageUrl), contrato.urlPatron, pageUrl, contrato.imagenBase)
-        }
-            .distinctBy { it.url }
-            .sortedWith(compareBy({ it.seasonNumber }, { it.episodeNumber }))
-    }
-
-    /** Lista de episodios dentro de la respuesta: la clave de la planilla o las de siempre. */
-    private fun episodiosDelJson(cuerpo: String, clave: String): List<JsonElement> {
-        val element = runCatching { json.parseToJsonElement(cuerpo) }.getOrNull() ?: return emptyList()
-        if (element is JsonArray) return element.toList()
-        val obj = element as? JsonObject ?: return emptyList()
-        val nombres = listOf(clave, "data", "episodes", "capitulos", "items")
-            .filter { it.isNotBlank() }
-        for (nombre in nombres) {
-            val array = obj[nombre] as? JsonArray ?: continue
-            return array.toList()
-        }
-        return emptyList()
-    }
-
-    /** Total de episodios que anuncia la respuesta (0 si no lo dice). */
-    private fun totalDelJson(cuerpo: String, clave: String): Int {
-        val obj = runCatching { json.parseToJsonElement(cuerpo) }.getOrNull() as? JsonObject
-            ?: return 0
-        for (nombre in listOf(clave, "total", "count", "totales").filter { it.isNotBlank() }) {
-            val valor = (obj[nombre] as? JsonPrimitive)?.contentOrNull?.trim() ?: continue
-            valor.toIntOrNull()?.let { return it }
-        }
-        return 0
-    }
-
-    /**
-     * Lee un dato del HTML con un selector CSS. Se prueban los atributos donde estos sitios
-     * guardan el token o el id (`content` del meta, `data-anime`, `data-id`…) y, si no hay
-     * ninguno, el texto del elemento.
-     */
-    fun valorPorSelector(html: String, selector: String): String {
-        if (html.isBlank() || selector.isBlank()) return ""
-        val doc = runCatching { Jsoup.parse(html) }.getOrNull() ?: return ""
-        val elemento = runCatching { doc.selectFirst(selector) }.getOrNull() ?: return ""
-        for (atributo in listOf("content", "data-anime", "data-id", "data-value", "value", "href")) {
-            val valor = elemento.attr(atributo).trim()
-            if (valor.isNotBlank()) return valor
-        }
-        return elemento.text().trim()
+    private suspend fun loadEpisodesFromEndpoint(spec: SpecModule, pageUrl: String): List<Episode> {
+        val endpoint = spec.capitulos.endpoint
+        if (endpoint.isBlank()) return emptyList()
+        val url = spec.absolute(endpoint.replace("{url}", pageUrl).replace("{slug}", slugOf(pageUrl)))
+        val body = fetch(url, mapOf("Referer" to pageUrl))
+        if (body.isBlank()) return emptyList()
+        val element = runCatching { json.parseToJsonElement(body) }.getOrNull() ?: return emptyList()
+        val array = element as? JsonArray ?: (element as? JsonObject)?.get("episodes") as? JsonArray
+            ?: return emptyList()
+        return array.mapIndexedNotNull { index, item ->
+            episodeFrom(item, index, slugOf(pageUrl), spec.capitulos.urlPatron, pageUrl)
+        }.sortedWith(compareBy({ it.seasonNumber }, { it.episodeNumber }))
     }
 
     private suspend fun loadServersFromEndpoint(spec: SpecModule, pageUrl: String): List<VideoServer> {
@@ -960,61 +780,7 @@ class SpecEngine(
                 providerId = spec.nombre
             )
         }
-        // Si los selectores de la planilla no encontraron ni una tarjeta, se buscan por su
-        // forma: Inicio y la búsqueda no pueden quedar vacíos porque el sitio cambió el HTML.
-        if (items.isEmpty()) return catalogoAutomatico(pageUrl, html, forcedType)
         return items.distinctBy { it.url }.take(150)
-    }
-
-    /**
-     * Catálogo de respaldo: reconoce tarjetas por su forma (un enlace que lleva una imagen y
-     * un título) sin depender de las clases del sitio. Se descartan las secciones del menú
-     * (géneros, estudio, horario, usuario…) para no llenar Inicio de enlaces que no son fichas.
-     */
-    fun catalogoAutomatico(pageUrl: String, html: String, forcedType: MediaType): List<MediaItem> {
-        if (html.isBlank()) return emptyList()
-        val doc = runCatching { Jsoup.parse(html, pageUrl) }.getOrNull() ?: return emptyList()
-        val descartes = listOf(
-            "/genero/", "/generos/", "/studio/", "/temporada/", "/idioma/", "/usuario/",
-            "/directorio", "/horario", "/comunidad", "/pedidos", "/aplicacion", "/estrenos",
-            "/top/", "/top?", "/buscar", "/ajax/", "/dash/", "/guardado", "/historial",
-            "/login", "/notificaciones", "/perfil", "/salir", "/rss", "/contacto", "/dmca"
-        )
-        val salida = mutableListOf<MediaItem>()
-        for (anchor in doc.select("a[href]").take(1500)) {
-            val href = anchor.attr("href").trim()
-            if (href.isBlank() || href.startsWith("#") || href.startsWith("javascript")) continue
-            val url = StreamUrlUtils.resolveUrl(pageUrl, href) ?: continue
-            if (!url.startsWith("http")) continue
-            val ruta = url.lowercase()
-            if (descartes.any { ruta.contains(it) }) continue
-
-            val imagen = anchor.selectFirst("img")
-            val fondo = anchor.selectFirst("[data-setbg]")
-            val poster = imagen?.let { imageUrl(it) }
-                ?: fondo?.attr("data-setbg")?.trim()?.takeIf { it.isNotBlank() }
-                ?: imageUrl(anchor)
-                ?: continue
-
-            val titulo = imagen?.attr("alt")?.trim().orEmpty()
-                .ifBlank { anchor.attr("title").trim() }
-                .ifBlank {
-                    anchor.selectFirst("h1, h2, h3, h4, h5, h6, .card-title, .title")
-                        ?.text()?.trim().orEmpty()
-                }
-                .ifBlank { anchor.text().trim() }
-            if (titulo.length < 2) continue
-
-            salida += MediaItem(
-                id = url.hashCode().toString(),
-                title = limpiarTitulo(titulo),
-                url = url,
-                posterUrl = StreamUrlUtils.resolveUrl(pageUrl, poster),
-                type = forcedType,
-                providerId = ""
-            )
-        }
-        return salida.distinctBy { it.url }.take(150)
     }
 
     // ---------------------------------------------------------------- ficha
@@ -1285,8 +1051,7 @@ class SpecEngine(
         index: Int,
         slug: String,
         urlTemplate: String,
-        pageUrl: String,
-        imagenBase: String = ""
+        pageUrl: String
     ): Episode? {
         if (element is JsonPrimitive) {
             val raw = element.contentOrNull?.trim().orEmpty()
@@ -1332,7 +1097,8 @@ class SpecEngine(
         }
 
         val title = obj.stringOf("title", "name", "titulo") ?: "Episodio $number"
-        val thumb = thumbnailDe(obj.stringOf("thumbnail", "image", "poster", "img"), pageUrl, imagenBase)
+        val thumb = obj.stringOf("thumbnail", "image", "poster", "img")
+            ?.let { StreamUrlUtils.resolveUrl(pageUrl, it) }
 
         return Episode(
             id = url.hashCode().toString(),
@@ -1344,53 +1110,12 @@ class SpecEngine(
         )
     }
 
-    /**
-     * Miniatura del capítulo. Algunos sitios publican sólo el nombre del
-     * archivo (`jkvideo_abc.jpg`): sin `imagenBase` no se puede armar la dirección y se
-     * prefiere la tarjeta sin imagen antes que una ruta inventada que no carga.
-     */
-    private fun thumbnailDe(raw: String?, pageUrl: String, imagenBase: String): String? {
-        val valor = raw?.trim().orEmpty()
-        if (valor.isEmpty()) return null
-        if (valor.contains("/")) return StreamUrlUtils.resolveUrl(pageUrl, valor)
-        if (imagenBase.isBlank()) return null
-        return imagenBase.trimEnd('/') + "/" + valor
-    }
-
-    /**
-     * Algunos sitios publican la dirección del servidor en base64
-     * (`remote: "aHR0cHM6Ly92b2Uuc3gvZS85eTNxbnR2dzJmeXY="`). Sólo se acepta si decodifica
-     * a una dirección http(s); en cualquier otro caso se deja el texto como estaba.
-     */
-    fun decodificarBase64SiEsUrl(texto: String): String {
-        val limpio = texto.trim()
-        if (limpio.length < 12 || limpio.startsWith("http")) return texto
-        val soloBase64 = limpio.all {
-            it.isLetterOrDigit() || it == '+' || it == '/' || it == '=' || it == '-' || it == '_'
-        }
-        if (!soloBase64) return texto
-        return decodificarBase64(limpio) ?: texto
-    }
-
-    private fun decodificarBase64(texto: String): String? {
-        val normal = texto.replace('-', '+').replace('_', '/').trim()
-        val relleno = normal + "=".repeat((4 - normal.length % 4) % 4)
-        val bytes = runCatching { java.util.Base64.getMimeDecoder().decode(relleno) }.getOrNull()
-            ?: return null
-        val url = runCatching { String(bytes, Charsets.UTF_8).trim() }.getOrNull() ?: return null
-        return url.takeIf { it.startsWith("http://") || it.startsWith("https://") }
-    }
-
     // ---------------------------------------------------------------- servidores
 
     fun parseServers(spec: SpecModule, pageUrl: String, html: String): List<VideoServer> {
         if (html.isBlank()) return emptyList()
         val planned = parseServersPlanned(spec, pageUrl, html)
         if (planned.isNotEmpty()) return planned
-        // Direcciones en base64 dentro de un array JS. Se leen aparte para no
-        // depender de que el literal de JavaScript sea JSON válido.
-        val enBase64 = serversDesdeRemoteBase64(pageUrl, html)
-        if (enBase64.isNotEmpty()) return enBase64
         // Listas de servidores en JavaScript/JSON con cualquier nombre de variable
         // (TioAnime y clones: `videos = [{server: "…", url: "…"}]`).
         val objetos = serversDesdeObjetosJson(pageUrl, html)
@@ -1432,34 +1157,6 @@ class SpecEngine(
                 embedDesdeCodigo(servidor, limpio) ?: continue
             }
             buildServer(servidor, url, pageUrl)?.let { salida += it }
-        }
-        return salida.distinctBy { it.url }
-    }
-
-    /**
-     * Servidores entregados como objetos JavaScript con la dirección en base64:
-     * `{remote: "aHR0cHM6…", slug: "…", server: "VOE", lang: 3, size: "59 MB"}`.
-     * Si la dirección no decodifica a http(s), el objeto se descarta.
-     */
-    fun serversDesdeRemoteBase64(pageUrl: String, html: String): List<VideoServer> {
-        if (html.isBlank() || !html.contains("remote", ignoreCase = true)) return emptyList()
-        val salida = mutableListOf<VideoServer>()
-        val campoRemoto = Regex(
-            """["']?remote["']?\s*:\s*["']([^"']{8,600})["']""",
-            RegexOption.IGNORE_CASE
-        )
-        val campoNombre = Regex(
-            """["']?server["']?\s*:\s*["']([^"']{1,60})["']""",
-            RegexOption.IGNORE_CASE
-        )
-        for (objeto in Regex("""\{[^{}]{5,600}\}""").findAll(html).take(200)) {
-            val bloque = objeto.value
-            val remoto = campoRemoto.find(bloque)?.groupValues?.getOrNull(1)?.trim() ?: continue
-            val url = decodificarBase64SiEsUrl(remoto)
-            if (!url.startsWith("http")) continue
-            val nombre = campoNombre.find(bloque)?.groupValues?.getOrNull(1)?.trim()
-                ?.takeIf { it.isNotBlank() } ?: nombreDeHost(url)
-            buildServer(nombre, url, pageUrl)?.let { salida += it }
         }
         return salida.distinctBy { it.url }
     }
@@ -1524,12 +1221,6 @@ class SpecEngine(
         val campoHost = obj.stringOf("server", "name", "label", "title", "servidor", "host")
         val name = campoHost?.takeIf { !it.startsWith("http") } ?: "Servidor ${index + 1}"
         val raw = obj.stringOf("url", "file", "link", "embed", "src", "video")
-            // Algunos sitios publican la dirección en base64 dentro de "remote".
-            ?: obj.stringOf("remote", "remoto")?.let { valor ->
-                val texto = valor.trim()
-                if (texto.startsWith("http")) texto
-                else decodificarBase64SiEsUrl(texto).takeIf { it.startsWith("http") }
-            }
             // Muchos sitios (TioAnime y clones) ponen la URL directamente en "server".
             ?: campoHost?.takeIf { it.startsWith("http") || it.startsWith("//") }
             // Los sitios tipo AnimeFLV publican sólo el código: {server: "filemoon", code: "abc"}
@@ -1540,8 +1231,7 @@ class SpecEngine(
     }
 
     private fun buildServer(name: String, rawUrl: String, pageUrl: String): VideoServer? {
-        // Si el sitio publicó la dirección en base64, acá se abre.
-        val clean = decodificarBase64SiEsUrl(rawUrl.replace("\\/", "/")).trim()
+        val clean = rawUrl.replace("\\/", "/").trim()
         val url = StreamUrlUtils.resolveUrl(pageUrl, clean) ?: return null
         if (!url.startsWith("http")) return null
         val type = StreamUrlUtils.detectStreamType(url)

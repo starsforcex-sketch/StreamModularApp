@@ -111,26 +111,10 @@ data class SpecCapitulos(
     val variable: String = "",         // p. ej. "var episodes ="
     val urlPatron: String = "",        // p. ej. "/ver/{slug}-{n}"
     val endpoint: String = "",         // API JSON opcional
-    val enlace: String = "",           // selector de enlaces (tipo dom)
-
-    // --- opcionales: endpoints que piden token, id de serie y vienen paginados ---
-    val metodo: String = "get",        // get | post (por defecto get, como siempre)
-    val token: String = "",            // selector CSS del token (p. ej. "meta[name=csrf-token]")
-    val identificador: String = "",    // selector CSS del id de la serie (p. ej. "#guardar-anime")
-    val total: String = "",            // clave JSON con el total de episodios ("total")
-    val lista: String = "",            // clave JSON con la lista ("data")
-    val porPagina: Int = 0,            // episodios por página: activa el paginado en paralelo
-    val imagenBase: String = ""        // prefijo para miniaturas que vienen como nombre suelto
+    val enlace: String = ""            // selector de enlaces (tipo dom)
 ) {
     val tipoNormalizado: String
         get() = tipo.trim().lowercase().ifBlank { "dom" }
-
-    val usaPost: Boolean
-        get() = metodo.trim().equals("post", ignoreCase = true)
-
-    /** Sólo pagina quien publica un endpoint con `{pagina}` y dice cuántos trae cada página. */
-    val paginado: Boolean
-        get() = porPagina > 0 && endpoint.contains("{pagina}")
 }
 
 @Serializable
