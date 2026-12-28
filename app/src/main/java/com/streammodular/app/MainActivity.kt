@@ -184,7 +184,10 @@ fun StreamModularAppRoot(
     BackHandler {
         when {
             uiState.playingServer != null -> viewModel.closePlayer()
-            showDetailScreen == 1 -> showDetailScreen = 0
+            showDetailScreen == 1 -> {
+                showDetailScreen = 0
+                viewModel.cerrarFicha()
+            }
             uiState.searchQuery.isNotBlank() -> viewModel.updateSearchQuery("")
             selectedTab != 0 -> selectedTab = 0
             else -> onSalir()
@@ -219,7 +222,10 @@ fun StreamModularAppRoot(
             extractingEpisodeIds = uiState.extractingEpisodeIds,
             onToggleFavorite = { viewModel.toggleFavorite(selectedMedia.id) },
             onReload = viewModel::reloadDetails,
-            onBack = { showDetailScreen = 0 },
+            onBack = {
+                showDetailScreen = 0
+                viewModel.cerrarFicha()
+            },
             onSelectEpisode = { ep ->
                 viewModel.extractServersForEpisode(ep, selectedMedia.providerId)
             },

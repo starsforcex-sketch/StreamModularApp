@@ -20,8 +20,12 @@ import com.streammodular.app.spec.SpecModule
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.encodeToString
@@ -59,6 +63,8 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
 
     /** Trabajo de búsqueda en curso: se cancela cuando el usuario sigue escribiendo. */
     private var busquedaAutomatica: Job? = null
+    /** Carga de la ficha en curso, para poder cortarla al volver atrás. */
+    private var cargandoFicha: Job? = null
     private val prefs = application.applicationContext
         .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
@@ -95,11 +101,20 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
         prefs.edit().putString(KEY_WATCHED, json.encodeToString(entries)).apply()
     }
 
+    /**
+     * Todo lo que lee el sitio (red, Jsoup, regex y armado de la lista de capítulos) se
+     * hace fuera del hilo de la interfaz. Antes corría ahí mismo: mientras una serie
+     * cargaba sus capítulos la pantalla quedaba sorda y el "atrás" no respondía hasta
+     * que la lista terminaba de armarse.
+     */
+    private suspend fun <T> fueraDeLaPantalla(bloque: suspend () -> T): T =
+        withContext(Dispatchers.Default) { bloque() }
+
     fun loadCatalogs(force: Boolean = false) {
         viewModelScope.launch {
             if (force) providerManager.invalidarCatalogo()
             _uiState.update { it.copy(isLoadingCatalogs = true) }
-            val sections = providerManager.loadAllCatalogs(force)
+            val sections = fueraDeLaPantalla { providerManager.loadAllCatalogs(force) }
             _uiState.update {
                 it.copy(
                     catalogSections = sections,
@@ -258,7 +273,8 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private fun fetchDetails(item: MediaItem) {
-        viewModelScope.launch {
+        cargandoFicha?.cancel()
+        cargandoFicha = viewModelScope.launch {
             val provider = runCatching { providerManager.getProvider(item.providerId) }.getOrNull()
             if (provider == null) {
                 _uiState.update {
@@ -272,7 +288,9 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
                 }
                 return@launch
             }
-            val detailed = runCatching { provider.loadDetails(item.url) }.getOrElse { error ->
+            val detailed = runCatching {
+                fueraDeLaPantalla { provider.loadDetails(item.url) }
+            }.getOrElse { error ->
                 item.copy(
                     diagnostic = "el módulo falló al leer la ficha: " +
                         "${error::class.simpleName}: ${error.message}"
@@ -292,17 +310,28 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
                     else -> "sin lectura · ${provider.config.name} (${provider.config.baseUrl}) · id ${item.providerId}"
                 }
             )
-            val resolvedServers = applyResolversSafely(item.url, merged.servers)
+            currentCoroutineContext().ensureActive()
             val leerAlgo = merged.description != null ||
                 merged.episodes.isNotEmpty() ||
                 merged.servers.isNotEmpty() ||
                 (merged.totalEpisodes ?: 0) > 0
+            // La ficha y su lista de capítulos se muestran apenas están leídas: no esperan
+            // a que se resuelvan los servidores, que es la parte más lenta de todas.
             _uiState.update {
                 it.copy(
-                    selectedMedia = merged.copy(servers = resolvedServers),
-                    activeServers = resolvedServers,
+                    selectedMedia = merged,
+                    activeServers = merged.servers,
                     isLoadingDetails = false,
                     statusMessage = if (leerAlgo) it.statusMessage else "No se pudo leer la ficha de '${item.title}'"
+                )
+            }
+            val resolvedServers = fueraDeLaPantalla { applyResolversSafely(item.url, merged.servers) }
+            currentCoroutineContext().ensureActive()
+            _uiState.update { state ->
+                val actual = state.selectedMedia ?: return@update state
+                state.copy(
+                    selectedMedia = actual.copy(servers = resolvedServers),
+                    activeServers = resolvedServers
                 )
             }
             // Serie sin servidores en la ficha: se buscan en el primer capítulo en segundo plano.
@@ -320,8 +349,10 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
     ) {
         viewModelScope.launch {
             _uiState.update { it.copy(extractingEpisodeIds = it.extractingEpisodeIds + episode.id) }
-            val found = runCatching { provider.extractServers(episode.url) }.getOrDefault(emptyList())
-            val servers = applyResolversSafely(episode.url, found)
+            val found = runCatching {
+                fueraDeLaPantalla { provider.extractServers(episode.url) }
+            }.getOrDefault(emptyList())
+            val servers = fueraDeLaPantalla { applyResolversSafely(episode.url, found) }
             _uiState.update { state ->
                 if (servers.isEmpty()) {
                     state.copy(extractingEpisodeIds = state.extractingEpisodeIds - episode.id)
@@ -363,11 +394,13 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
                 )
             }
             val provider = providerManager.getProvider(providerId)
-            val found = runCatching { provider.extractServers(episode.url) }.getOrDefault(emptyList())
+            val found = runCatching {
+                fueraDeLaPantalla { provider.extractServers(episode.url) }
+            }.getOrDefault(emptyList())
             // La lista se publica tal como llega: si la resolución de cada hosting tarda
             // (yt-dlp, captura), el usuario ya ve los servidores en vez de una pantalla vacía.
             if (found.isNotEmpty()) publicarServidores(episode, found)
-            val servers = applyResolversSafely(episode.url, found)
+            val servers = fueraDeLaPantalla { applyResolversSafely(episode.url, found) }
             _uiState.update { state ->
                 val updatedMedia = state.selectedMedia?.let { media ->
                     media.copy(
@@ -420,7 +453,7 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             for (server in pendientes) {
                 val resueltos = runCatching {
-                    providerManager.applyResolvers(episode.url, listOf(server))
+                    fueraDeLaPantalla { providerManager.applyResolvers(episode.url, listOf(server)) }
                 }.getOrDefault(emptyList())
                 val directo = resueltos.firstOrNull {
                     it.isDirectPlayable && it.url != server.url
@@ -454,8 +487,10 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
             val provider = providerManager.getProvider(providerId)
             pending.forEach { ep ->
                 _uiState.update { it.copy(extractingEpisodeIds = it.extractingEpisodeIds + ep.id) }
-                val found = runCatching { provider.extractServers(ep.url) }.getOrDefault(emptyList())
-                val servers = applyResolversSafely(ep.url, found)
+                val found = runCatching {
+                    fueraDeLaPantalla { provider.extractServers(ep.url) }
+                }.getOrDefault(emptyList())
+                val servers = fueraDeLaPantalla { applyResolversSafely(ep.url, found) }
                 _uiState.update { state ->
                     val updatedMedia = state.selectedMedia?.let { media ->
                         media.copy(
@@ -543,7 +578,7 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
      * extractores por hosting → motor invisible que deja correr el player del sitio.
      */
     private suspend fun buscarVideoDelServidor(server: VideoServer, pageUrl: String) {
-        val directo = providerManager.resolverServidorDirecto(server, pageUrl)
+        val directo = fueraDeLaPantalla { providerManager.resolverServidorDirecto(server, pageUrl) }
         _uiState.update { actual ->
             // Si mientras tanto tocó otro servidor, este resultado ya no sirve.
             if (actual.playingServer?.url != server.url) {
@@ -666,7 +701,7 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
         if (consulta.isBlank()) return
         _uiState.update { it.copy(isSearchingRemote = true) }
         val resultados = try {
-            providerManager.searchSpecModules(consulta).distinctBy { it.url }
+            fueraDeLaPantalla { providerManager.searchSpecModules(consulta).distinctBy { it.url } }
         } catch (e: kotlin.coroutines.cancellation.CancellationException) {
             return
         } catch (e: Exception) {
@@ -688,6 +723,24 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
                     listOf(CatalogSection("Resultados", REMOTE_SECTION_ID, resultados)) + otros
                 },
                 statusMessage = if (resultados.isEmpty()) "Sin resultados para '$consulta'" else null
+            )
+        }
+    }
+
+    /**
+     * Cierra la ficha y corta lo que esté cargando. Así el "atrás" responde al instante,
+     * aunque la serie siga trayendo capítulos, en vez de esperar a que termine la lista.
+     */
+    fun cerrarFicha() {
+        cargandoFicha?.cancel()
+        cargandoFicha = null
+        _uiState.update {
+            it.copy(
+                selectedMedia = null,
+                activeServers = emptyList(),
+                expandedEpisodeId = null,
+                extractingEpisodeIds = emptySet(),
+                isLoadingDetails = false
             )
         }
     }
@@ -754,8 +807,9 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
             val resolved = if (resolver == null) {
                 emptyList()
             } else {
-                runCatching { providerManager.runResolver(resolver, server, pageUrl) }
-                    .getOrDefault(emptyList())
+                runCatching {
+                    fueraDeLaPantalla { providerManager.runResolver(resolver, server, pageUrl) }
+                }.getOrDefault(emptyList())
             }
 
             _uiState.update { current ->
