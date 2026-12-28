@@ -14,6 +14,9 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.contentOrNull
 import org.jsoup.Jsoup
@@ -680,9 +683,9 @@ class SpecEngine(
 
         // Antes se resolvía de a uno: con 9 o 12 servidores la lista tardaba en aparecer.
         // Ahora van todos a la vez y se conserva el orden original de las tarjetas.
-        val resueltos = kotlinx.coroutines.coroutineScope {
+        val resueltos = coroutineScope {
             servers.map { server ->
-                kotlinx.coroutines.async {
+                async {
                     if (server.isDirectPlayable) return@async server
                     val resolver = spec.resolvers.firstOrNull { it.matches(server.url) }
                         ?: return@async server
@@ -692,7 +695,7 @@ class SpecEngine(
                     val resolved = if (html.isBlank()) null else resolveEmbed(resolver, server.url, html)
                     resolved ?: server
                 }
-            }.map { it.await() }
+            }.awaitAll()
         }
         return resueltos.distinctBy { it.url }
     }
@@ -782,13 +785,13 @@ class SpecEngine(
             }
             if (paginas > 1) {
                 // Tope de seguridad: nunca más de 40 páginas por ficha.
-                val resto = kotlinx.coroutines.coroutineScope {
+                val resto = coroutineScope {
                     (2..paginas.coerceAtMost(40)).map { numero ->
-                        kotlinx.coroutines.async {
+                        async {
                             runCatching { episodiosDelJson(pedir(numero), contrato.lista) }
                                 .getOrDefault(emptyList())
                         }
-                    }.map { it.await() }
+                    }.awaitAll()
                 }
                 resto.forEach { items = items + it }
             }
