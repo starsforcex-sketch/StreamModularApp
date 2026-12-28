@@ -17,12 +17,6 @@ android {
         versionName = "1.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-
-        // GeckoView sólo publica librerías para 64 bits: se empaqueta el motor para
-        // arm64-v8a (todos los teléfonos actuales) y el resto de las librerías lo acompaña.
-        ndk {
-            abiFilters += listOf("arm64-v8a")
-        }
     }
 
     buildTypes {
@@ -41,11 +35,6 @@ android {
     }
 
     packaging {
-        // GeckoView trae libxul (~60 MB): comprimida en el APK y extraída al instalar,
-        // así el archivo queda por debajo del límite de 100 MB de GitHub.
-        jniLibs {
-            useLegacyPackaging = true
-        }
         resources {
             excludes += setOf(
                 "META-INF/*.kotlin_module",
@@ -117,11 +106,6 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.navigation:navigation-compose:2.8.5")
-
-    // Motor de navegador GeckoView (Firefox): ejecuta el reproductor real de cada hosting
-    // dentro de la app. Es lo que hace que Mixdrop, Filemoon, Streamwish y compañía
-    // reproduzcan aunque no entreguen el enlace a una petición normal.
-    implementation("org.mozilla.geckoview:geckoview-arm64-v8a:126.+")
 
     // Media3 (ExoPlayer) para HLS (.m3u8), DASH (.mpd) y MP4
     implementation("androidx.media3:media3-exoplayer:1.5.0")

@@ -45,8 +45,6 @@ data class StreamUiState(
     val playingTitle: String = "",
     /** true mientras el motor busca el enlace del servidor tocado. */
     val isPreparingServer: Boolean = false,
-    /** true si el servidor se está reproduciendo con el motor de navegador (GeckoView). */
-    val sitioEnMotor: Boolean = false,
     /** Aviso cuando el servidor no entregó un enlace reproducible. */
     val motorMensaje: String? = null,
     val intentosMotor: Int = 0,
@@ -514,8 +512,7 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
                 playingServer = server,
                 playingTitle = title,
                 isPreparingServer = true,
-                motorMensaje = null,
-                sitioEnMotor = false
+                motorMensaje = null
             )
         }
         val pageUrl = episode?.url ?: media?.url ?: server.url
@@ -534,7 +531,6 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
             it.copy(
                 isPreparingServer = true,
                 motorMensaje = null,
-                sitioEnMotor = false,
                 intentosMotor = it.intentosMotor + 1
             )
         }
@@ -552,11 +548,11 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
             if (actual.playingServer?.url != server.url) {
                 actual
             } else if (directo == null) {
-                // Último recurso: el player del sitio dentro de la app (con anuncios cortados).
+                // Sin navegador de por medio: se explica y se ofrece reintentar u otro servidor.
                 actual.copy(
                     isPreparingServer = false,
-                    motorMensaje = null,
-                    sitioEnMotor = true
+                    motorMensaje = "${server.name.ifBlank { "Este servidor" }} no entrega el " +
+                        "enlace del video. Probá \"Buscar de nuevo\" o elegí otro servidor."
                 )
             } else {
                 actual.copy(
@@ -698,12 +694,7 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
 
     fun closePlayer() {
         _uiState.update {
-            it.copy(
-                playingServer = null,
-                isPreparingServer = false,
-                motorMensaje = null,
-                sitioEnMotor = false
-            )
+            it.copy(playingServer = null, isPreparingServer = false, motorMensaje = null)
         }
     }
 

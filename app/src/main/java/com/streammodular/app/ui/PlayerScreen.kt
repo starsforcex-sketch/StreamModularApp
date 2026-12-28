@@ -290,7 +290,8 @@ fun PlayerScreen(
                             nombre = currentServer.name,
                             buscando = isPreparing,
                             mensaje = motorMensaje,
-                            onReintentar = onReintentar
+                            onReintentar = onReintentar,
+                            onOtroServidor = onBack
                         )
                     } else {
                         ExoPlayerSurface(
@@ -492,7 +493,8 @@ private fun PreparandoVideo(
     nombre: String,
     buscando: Boolean,
     mensaje: String?,
-    onReintentar: () -> Unit
+    onReintentar: () -> Unit,
+    onOtroServidor: () -> Unit
 ) {
     var segundos by remember(nombre, buscando) { mutableIntStateOf(0) }
     LaunchedEffect(nombre, buscando) {
@@ -550,6 +552,10 @@ private fun PreparandoVideo(
                 colors = ButtonDefaults.buttonColors(containerColor = AccentPurpleDeep)
             ) {
                 Text("Buscar de nuevo")
+            }
+            Spacer(Modifier.height(6.dp))
+            TextButton(onClick = onOtroServidor) {
+                Text("Elegir otro servidor", color = AccentPurple)
             }
         }
     }
@@ -665,289 +671,6 @@ private fun ExoPlayerSurface(
 /**
  * Reproduce servidores tipo EMBED en una WebView interna, para no salir de la app.
  */
-@Composable
-private fun EmbedWebView(
-    server: VideoServer,
-    isResolving: Boolean,
-    onResolve: () -> Unit,
-    ajuste: AjusteVideo
-) {
-    var reloadKey by remember(server.url) { mutableIntStateOf(0) }
-    var errorMessage by remember(server.url, reloadKey) { mutableStateOf<String?>(null) }
-
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        // key(...) fuerza a recrear la WebView al reintentar o al cambiar el zoom
-        key(server.url, reloadKey, ajuste) {
-            AndroidView(
-                factory = { ctx ->
-                    createEmbedWebView(ctx, server, ajuste) { message -> errorMessage = message }
-                },
-                modifier = Modifier.fillMaxSize(),
-                onRelease = { view ->
-                    view.stopLoading()
-                    view.destroy()
-                }
-            )
-        }
-
-        errorMessage?.let { message ->
-            PlaybackErrorOverlay(
-                message = message,
-                isResolving = isResolving,
-                onRetry = { reloadKey++ },
-                onResolve = onResolve
-            )
-        }
-    }
-}
-
-@SuppressLint("SetJavaScriptEnabled")
-private fun createEmbedWebView(
-    context: android.content.Context,
-    server: VideoServer,
-    ajuste: AjusteVideo,
-    onError: (String) -> Unit
-): WebView {
-    var vistaCompleta: View? = null
-
-    return WebView(context).apply {
-        // La WebView se configura como un navegador de escritorio: los players de
-        // Netu, Voe, Mega y Okru sólo entregan el video cuando corren como en Chrome.
-        settings.javaScriptEnabled = true
-        settings.javaScriptCanOpenWindowsAutomatically = true
-        settings.domStorageEnabled = true
-        settings.databaseEnabled = true
-        settings.mediaPlaybackRequiresUserGesture = false
-        settings.loadsImagesAutomatically = true
-        settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
-        settings.setSupportMultipleWindows(false)
-        settings.cacheMode = WebSettings.LOAD_DEFAULT
-        settings.useWideViewPort = true
-        settings.loadWithOverviewMode = true
-        settings.setSupportZoom(false)
-        settings.builtInZoomControls = false
-        settings.displayZoomControls = false
-        settings.allowFileAccess = true
-        settings.allowContentAccess = true
-        settings.userAgentString = DESKTOP_USER_AGENT
-        when (ajuste) {
-            AjusteVideo.AJUSTAR -> setInitialScale(0)
-            AjusteVideo.AMPLIAR -> setInitialScale(150)
-            AjusteVideo.RELLENAR -> setInitialScale(200)
-        }
-        CookieManager.getInstance().setAcceptCookie(true)
-        CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
-        keepScreenOn = true
-        setBackgroundColor(android.graphics.Color.BLACK)
-
-        setWebViewClient(object : WebViewClient() {
-            override fun shouldOverrideUrlLoading(
-                view: WebView,
-                request: WebResourceRequest
-            ): Boolean {
-                val destino = request.url.toString()
-                // Los anuncios usan intent://, market://, extenalapp://…: no deben romper el player.
-                return !destino.startsWith("http://") && !destino.startsWith("https://")
-            }
-
-            override fun shouldInterceptRequest(
-                view: WebView,
-                request: WebResourceRequest
-            ): android.webkit.WebResourceResponse? {
-                val host = request.url.host.orEmpty().lowercase()
-                if (host.isNotBlank() && HOSTS_DE_ANUNCIOS.any { host.contains(it) }) {
-                    return android.webkit.WebResourceResponse(
-                        "text/plain",
-                        "utf-8",
-                        java.io.ByteArrayInputStream(ByteArray(0))
-                    )
-                }
-                return null
-            }
-
-            override fun onReceivedError(
-                view: WebView,
-                request: WebResourceRequest,
-                error: WebResourceError
-            ) {
-                if (request.isForMainFrame) {
-                    onError("Error ${error.errorCode}: ${error.description}")
-                }
-            }
-
-            override fun onPageFinished(view: WebView, url: String) {
-                super.onPageFinished(view, url)
-                // Muchos embeds muestran su botón de play y esperan un toque; además los
-                // carteles de publicidad aparecen a los pocos segundos, así que se limpian
-                // y se reintenta el play varias veces.
-                for (retraso in listOf(0L, 700L, 1500L, 2400L, 3600L, 5200L)) {
-                    view.postDelayed({
-                        runCatching {
-                            view.evaluateJavascript(WebViewFetcher.JS_MATAR_ANUNCIOS, null)
-                        }
-                        runCatching { view.evaluateJavascript(LIMPIAR_PAGINA_JS, null) }
-                        runCatching { view.evaluateJavascript(AUTOPLAY_JS, null) }
-                    }, retraso)
-                }
-            }
-        })
-
-        setWebChromeClient(object : WebChromeClient() {
-            /** Pantalla completa del propio player (requestFullscreen del HTML5 video). */
-            override fun onShowCustomView(view: View, callback: CustomViewCallback) {
-                val padre = this@apply.parent as? ViewGroup ?: return
-                vistaCompleta = view
-                padre.addView(
-                    view,
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT
-                )
-            }
-
-            override fun onHideCustomView() {
-                (vistaCompleta?.parent as? ViewGroup)?.removeView(vistaCompleta)
-                vistaCompleta = null
-            }
-
-            /** Algunos players piden permiso para reproducir con audio o pantalla completa. */
-            override fun onPermissionRequest(request: android.webkit.PermissionRequest) {
-                runCatching { request.grant(request.resources) }
-            }
-
-            /** Alertas/confirmaciones de los players: se aceptan para no bloquear el arranque. */
-            override fun onJsAlert(
-                view: WebView,
-                url: String,
-                message: String,
-                result: android.webkit.JsResult
-            ): Boolean {
-                result.confirm()
-                return true
-            }
-
-            override fun onJsConfirm(
-                view: WebView,
-                url: String,
-                message: String,
-                result: android.webkit.JsResult
-            ): Boolean {
-                result.confirm()
-                return true
-            }
-
-            /** window.open / target="_blank": se abre en la misma WebView. */
-            override fun onCreateWindow(
-                view: WebView,
-                isDialog: Boolean,
-                isUserGesture: Boolean,
-                resultMsg: android.os.Message
-            ): Boolean {
-                return false
-            }
-        })
-
-        // Solo cabeceras que WebView acepta de forma segura al cargar una URL.
-        val allowed = setOf("referer", "origin", "cookie", "user-agent", "accept-language")
-        val extraHeaders = server.headers
-            .filterKeys { it.lowercase() in allowed }
-            .mapKeys { (key, _) -> key.lowercase().replaceFirstChar { it.uppercase() } }
-        if (extraHeaders.isEmpty()) {
-            loadUrl(server.url)
-        } else {
-            loadUrl(server.url, extraHeaders)
-        }
-    }
-}
-
-/** Redes de publicidad habituales en los hostings: se responden vacías. */
-private val HOSTS_DE_ANUNCIOS = listOf(
-    "doubleclick.net", "googlesyndication.com", "googleadservices.com",
-    "popads.net", "popcash.net", "propellerads.com", "propellerpops.com",
-    "exoclick.com", "exosrv.com", "juicyads.com", "adsterra.com",
-    "hilltopads.net", "clickadu.com", "adcash.com", "trafficjunky.net",
-    "onclickads.net", "mgid.com", "zedo.com", "revcontent.com"
-)
-
-/**
- * Quita los overlays de publicidad que se dibujan encima del reproductor y, si la página
- * sólo envuelve el player, pasa al iframe que realmente tiene el video.
- */
-private const val LIMPIAR_PAGINA_JS = """
-(function () {
-  try {
-    var estilos = document.createElement('style');
-    estilos.innerHTML = [
-      '[class*="overlay"]:not([class*="player"]) { pointer-events: none !important; }',
-      '[id*="ad"]:not([id*="load"]), [class*="ads"], [class*="advert"] { display: none !important; }',
-      'iframe[id*="ad"], div[id*="ad"], .popup, .pop-under { display: none !important; }',
-      'body { background: #000 !important; overflow: hidden !important; }'
-    ].join('
-');
-    document.head.appendChild(estilos);
-
-    if (document.getElementById('__soloVideo')) { return; }
-    var videos = document.getElementsByTagName('video');
-    if (videos.length > 0) {
-      // Sólo el video: se saca de la página y se clava a pantalla completa, así no se ve
-      // la web del sitio ni sus carteles alrededor.
-      var v = videos[0];
-      try {
-        var marco = document.createElement('div');
-        marco.id = '__soloVideo';
-        marco.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:#000;' +
-          'display:flex;align-items:center;justify-content:center';
-        v.parentNode.insertBefore(marco, v);
-        marco.appendChild(v);
-        v.style.cssText = 'width:100%;height:100%;max-width:100vw;max-height:100vh;' +
-          'background:#000;object-fit:contain';
-        v.setAttribute('controls', 'controls');
-        v.setAttribute('playsinline', 'playsinline');
-        try { v.muted = false; v.play(); } catch (e) {}
-      } catch (e) {}
-      return;
-    }
-
-    // Sin <video>: si hay un único iframe grande, es el player real.
-    var iframes = document.querySelectorAll('iframe[src]');
-    var mejor = null;
-    var area = 0;
-    for (var i = 0; i < iframes.length; i++) {
-      var f = iframes[i];
-      var cuadro = (f.clientWidth || 0) * (f.clientHeight || 0);
-      if (cuadro > area && f.src.indexOf('about:') !== 0) { area = cuadro; mejor = f.src; }
-    }
-    if (mejor && iframes.length <= 2 && mejor !== location.href) { location.href = mejor; }
-  } catch (e) {}
-})();
-"""
-
-/**
- * Intenta arrancar la reproducción sola: desilencia el video, pulsa los botones de play
- * habituales y quita overlays que tapan el reproductor en Netu/Voe.
- */
-private const val AUTOPLAY_JS = """
-(function () {
-  try {
-    var videos = document.querySelectorAll('video');
-    for (var i = 0; i < videos.length; i++) {
-      var v = videos[i];
-      v.muted = true;
-      if (v.play) { var p = v.play(); if (p && p.catch) { p.catch(function () {}); } }
-    }
-    var selectores = [
-      '.vjs-big-play-button', '.jw-icon-display', '.play-button', '.player-play',
-      'button[class*="play"]', '.btn-play', '#play', '.play'
-    ];
-    for (var j = 0; j < selectores.length; j++) {
-      var botones = document.querySelectorAll(selectores[j]);
-      for (var k = 0; k < botones.length; k++) {
-        try { botones[k].click(); } catch (e) {}
-      }
-    }
-  } catch (e) {}
-})();
-"""
-
 @Composable
 private fun PlaybackErrorOverlay(
     message: String,

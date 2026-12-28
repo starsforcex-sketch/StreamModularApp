@@ -56,7 +56,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.streammodular.app.ui.AccentPurple
-import com.streammodular.app.ui.GeckoPlayerScreen
 import com.streammodular.app.ui.AccentPurpleDeep
 import com.streammodular.app.ui.BgDark
 import com.streammodular.app.ui.BorderDark
@@ -162,16 +161,6 @@ fun StreamModularAppRoot(
     }
 
     val playingServer = uiState.playingServer
-    if (playingServer != null && uiState.sitioEnMotor) {
-        // Sin enlace directo: el video lo pone el propio sitio, ejecutado por el motor de
-        // navegador de la app (nunca un navegador externo).
-        GeckoPlayerScreen(
-            url = playingServer.url,
-            titulo = uiState.playingTitle,
-            onBack = { viewModel.closePlayer() }
-        )
-        return
-    }
     if (playingServer != null) {
         PlayerScreen(
             title = uiState.playingTitle,
