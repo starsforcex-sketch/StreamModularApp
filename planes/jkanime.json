@@ -3,22 +3,22 @@
   "modulo": {
     "nombre": "JKAnime",
     "baseUrl": "https://jkanime.net",
-    "version": 1
+    "version": 2
   },
   "inicio": {
     "peliculas": "",
     "series": "/directorio",
-    "tarjeta": ".page_directorio div.card, div.card.ml-2",
-    "titulo": ".card-title, h5.card-title, a[title]",
-    "poster": "img.card-img-top, img"
+    "tarjeta": ".page_directorio div.card, div.anime__item, div.card.ml-2",
+    "titulo": ".card-title, h5.card-title, .anime__item__text h5, h5, a[title]",
+    "poster": "img.card-img-top, [data-setbg], .anime__item__pic, img"
   },
   "buscador": {
     "ruta": "/buscar?q={q}",
-    "tarjeta": ".page_directorio div.card, div.card.ml-2"
+    "tarjeta": ".page_directorio div.card, div.anime__item, div.card.ml-2"
   },
   "ficha": {
-    "sinopsis": ".anime_info p.scroll, .anime_info p",
-    "generos": ".anime_data a[href*='/genero/'], .anime_data a[href*='/studio/']",
+    "sinopsis": ".anime_info p.scroll, .anime_info p, p.scroll",
+    "generos": ".anime_data a[href*='/genero/'], .anime_data a[href*='/idioma/']",
     "portada": ".anime_pic img, .anime_info .mov img, .mov img"
   },
   "temporadas": {
