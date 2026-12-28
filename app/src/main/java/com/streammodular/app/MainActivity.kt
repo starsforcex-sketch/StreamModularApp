@@ -1,18 +1,17 @@
 package com.streammodular.app
 
 import android.os.Bundle
-import android.view.KeyEvent
-import android.view.inputmethod.InputMethodManager
 import coil.Coil
 import com.streammodular.app.network.WebViewFetcher
 import coil.ImageLoader
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -44,12 +43,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -104,48 +103,20 @@ class MainActivity : ComponentActivity() {
                     primary = AccentPurple
                 )
             ) {
-                StreamModularAppRoot(onSalir = { finish() })
+                StreamModularAppRoot()
             }
         }
     }
+}
 
-    /**
-     * El "atrás" se atiende acá, en la actividad, antes de que lo vea cualquier vista
-     * (reproductor, WebView del servidor, campo de búsqueda). Si el evento llegara primero
-     * a una vista que lo consume, el botón se sentiría muerto: parece que no hace nada.
-     */
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (event.keyCode == KeyEvent.KEYCODE_BACK) {
-            val cancelado = event.flags and KeyEvent.FLAG_CANCELED != 0
-            if (event.action == KeyEvent.ACTION_UP && !cancelado) retroceder()
-            return true
-        }
-        return super.dispatchKeyEvent(event)
+/** Actividad contenedora, para cerrar la app cuando el "atrás" ya no tiene a dónde volver. */
+private fun Context.actividadContenedora(): Activity? {
+    var contexto = this
+    while (contexto is ContextWrapper) {
+        if (contexto is Activity) return contexto
+        contexto = contexto.baseContext
     }
-
-    /**
-     * Un atrás nunca queda sin efecto: primero cierra el teclado si está abierto, después
-     * deja que la pantalla decida a dónde volver y, si no hay a dónde, cierra la app.
-     */
-    private fun retroceder() {
-        if (cerrarTecladoSiEstaAbierto()) return
-        if (onBackPressedDispatcher.hasEnabledCallbacks()) {
-            onBackPressedDispatcher.onBackPressed()
-        } else {
-            finish()
-        }
-    }
-
-    private fun cerrarTecladoSiEstaAbierto(): Boolean {
-        val raiz = window.decorView
-        val abierto = ViewCompat.getRootWindowInsets(raiz)
-            ?.isVisible(WindowInsetsCompat.Type.ime()) == true
-        if (!abierto) return false
-        getSystemService(InputMethodManager::class.java)
-            ?.hideSoftInputFromWindow(raiz.windowToken, 0)
-        raiz.findFocus()?.clearFocus()
-        return true
-    }
+    return null
 }
 
 private data class BottomNavTab(
@@ -155,12 +126,11 @@ private data class BottomNavTab(
 
 @Composable
 fun StreamModularAppRoot(
-    viewModel: StreamViewModel = viewModel(),
-    onSalir: () -> Unit = {}
+    viewModel: StreamViewModel = viewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
-    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
-    var showDetailScreen by rememberSaveable { mutableIntStateOf(0) }
+    var selectedTab by remember { mutableIntStateOf(0) }
+    var showDetailScreen by remember { mutableIntStateOf(0) }
     val snackbarHostState = remember { SnackbarHostState() }
 
     val navTabs = remember {
@@ -179,18 +149,14 @@ fun StreamModularAppRoot(
         }
     }
 
-    // "Atrás" deshace lo último que se abrió, en este orden: reproductor, ficha,
-    // búsqueda y pestaña. Sólo sale de la app cuando ya no queda nada que cerrar.
+    // "Atrás" primero deshace lo que está abierto; sólo sale de la app desde Inicio y sin búsqueda.
+    val contexto = LocalContext.current
     BackHandler {
         when {
-            uiState.playingServer != null -> viewModel.closePlayer()
-            showDetailScreen == 1 -> {
-                showDetailScreen = 0
-                viewModel.cerrarFicha()
-            }
+            showDetailScreen == 1 -> showDetailScreen = 0
             uiState.searchQuery.isNotBlank() -> viewModel.updateSearchQuery("")
             selectedTab != 0 -> selectedTab = 0
-            else -> onSalir()
+            else -> contexto.actividadContenedora()?.finish()
         }
     }
 
@@ -222,10 +188,7 @@ fun StreamModularAppRoot(
             extractingEpisodeIds = uiState.extractingEpisodeIds,
             onToggleFavorite = { viewModel.toggleFavorite(selectedMedia.id) },
             onReload = viewModel::reloadDetails,
-            onBack = {
-                showDetailScreen = 0
-                viewModel.cerrarFicha()
-            },
+            onBack = { showDetailScreen = 0 },
             onSelectEpisode = { ep ->
                 viewModel.extractServersForEpisode(ep, selectedMedia.providerId)
             },
