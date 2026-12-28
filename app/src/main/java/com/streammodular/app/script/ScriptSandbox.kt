@@ -21,6 +21,7 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import org.json.JSONObject
+import com.streammodular.app.util.intentarSeguro
 
 /** Resultado de ejecutar un script de usuario. */
 data class ScriptResult(
@@ -76,7 +77,7 @@ class ScriptSandbox(
         maxChars: Int = 1_500_000
     ): String {
         if (url.isBlank()) return ""
-        return runCatching {
+        return intentarSeguro {
             httpClient.fetchText(url, headers).body.take(maxChars)
         }.getOrDefault("")
     }
@@ -103,7 +104,7 @@ class ScriptSandbox(
                 },
                 onFetch = { requestId, requestUrl, headersJson ->
                     scope.launch {
-                        val body = runCatching {
+                        val body = intentarSeguro {
                             httpClient.fetchText(requestUrl, parseHeaders(headersJson)).body
                         }.getOrDefault("")
                         val quotedId = JSONObject.quote(requestId)
@@ -146,7 +147,7 @@ class ScriptSandbox(
         } finally {
             scope.cancel()
             webView?.let { view ->
-                runCatching {
+                intentarSeguro {
                     view.stopLoading()
                     view.removeJavascriptInterface(BRIDGE_NAME)
                     view.destroy()
@@ -156,24 +157,24 @@ class ScriptSandbox(
     }
 
     private fun parseResult(raw: String): ScriptResult {
-        val element = runCatching { json.parseToJsonElement(raw) }.getOrNull()
+        val element = intentarSeguro { json.parseToJsonElement(raw) }.getOrNull()
             ?: return ScriptResult(false, null, "El script no devolvió JSON válido")
         val obj = element as? JsonObject ?: return ScriptResult(false, element, null)
 
-        val ok = runCatching { obj["ok"]?.jsonPrimitive?.booleanOrNull }.getOrNull() ?: false
+        val ok = intentarSeguro { obj["ok"]?.jsonPrimitive?.booleanOrNull }.getOrNull() ?: false
         if (ok) {
             return ScriptResult(true, obj["data"], null)
         }
-        val message = runCatching { obj["error"]?.jsonPrimitive?.contentOrNull }.getOrNull()
+        val message = intentarSeguro { obj["error"]?.jsonPrimitive?.contentOrNull }.getOrNull()
         return ScriptResult(false, null, message ?: "El script falló sin mensaje")
     }
 
     private fun parseHeaders(raw: String): Map<String, String> {
         if (raw.isBlank()) return emptyMap()
-        val obj = runCatching { json.parseToJsonElement(raw) as? JsonObject }.getOrNull()
+        val obj = intentarSeguro { json.parseToJsonElement(raw) as? JsonObject }.getOrNull()
             ?: return emptyMap()
         return obj.mapNotNull { (key, value) ->
-            val text = runCatching { value.jsonPrimitive.contentOrNull }.getOrNull()
+            val text = intentarSeguro { value.jsonPrimitive.contentOrNull }.getOrNull()
             if (text.isNullOrBlank()) null else key to text
         }.toMap()
     }

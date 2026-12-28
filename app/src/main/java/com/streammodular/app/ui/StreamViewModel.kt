@@ -30,6 +30,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import com.streammodular.app.util.intentarSeguro
 
 
 data class StreamUiState(
@@ -93,7 +94,7 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun loadWatched(): List<WatchedEntry> {
         val raw = prefs.getString(KEY_WATCHED, null) ?: return emptyList()
-        return runCatching { json.decodeFromString<List<WatchedEntry>>(raw) }
+        return intentarSeguro { json.decodeFromString<List<WatchedEntry>>(raw) }
             .getOrDefault(emptyList())
     }
 
@@ -275,7 +276,7 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
     private fun fetchDetails(item: MediaItem) {
         cargandoFicha?.cancel()
         cargandoFicha = viewModelScope.launch {
-            val provider = runCatching { providerManager.getProvider(item.providerId) }.getOrNull()
+            val provider = intentarSeguro { providerManager.getProvider(item.providerId) }.getOrNull()
             if (provider == null) {
                 _uiState.update {
                     it.copy(
@@ -288,7 +289,7 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
                 }
                 return@launch
             }
-            val detailed = runCatching {
+            val detailed = intentarSeguro {
                 fueraDeLaPantalla { provider.loadDetails(item.url) }
             }.getOrElse { error ->
                 item.copy(
@@ -349,7 +350,7 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
     ) {
         viewModelScope.launch {
             _uiState.update { it.copy(extractingEpisodeIds = it.extractingEpisodeIds + episode.id) }
-            val found = runCatching {
+            val found = intentarSeguro {
                 fueraDeLaPantalla { provider.extractServers(episode.url) }
             }.getOrDefault(emptyList())
             val servers = fueraDeLaPantalla { applyResolversSafely(episode.url, found) }
@@ -394,7 +395,7 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
                 )
             }
             val provider = providerManager.getProvider(providerId)
-            val found = runCatching {
+            val found = intentarSeguro {
                 fueraDeLaPantalla { provider.extractServers(episode.url) }
             }.getOrDefault(emptyList())
             // La lista se publica tal como llega: si la resolución de cada hosting tarda
@@ -452,7 +453,7 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
         if (pendientes.isEmpty()) return
         viewModelScope.launch {
             for (server in pendientes) {
-                val resueltos = runCatching {
+                val resueltos = intentarSeguro {
                     fueraDeLaPantalla { providerManager.applyResolvers(episode.url, listOf(server)) }
                 }.getOrDefault(emptyList())
                 val directo = resueltos.firstOrNull {
@@ -487,7 +488,7 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
             val provider = providerManager.getProvider(providerId)
             pending.forEach { ep ->
                 _uiState.update { it.copy(extractingEpisodeIds = it.extractingEpisodeIds + ep.id) }
-                val found = runCatching {
+                val found = intentarSeguro {
                     fueraDeLaPantalla { provider.extractServers(ep.url) }
                 }.getOrDefault(emptyList())
                 val servers = fueraDeLaPantalla { applyResolversSafely(ep.url, found) }
@@ -807,7 +808,7 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
             val resolved = if (resolver == null) {
                 emptyList()
             } else {
-                runCatching {
+                intentarSeguro {
                     fueraDeLaPantalla { providerManager.runResolver(resolver, server, pageUrl) }
                 }.getOrDefault(emptyList())
             }
@@ -845,7 +846,7 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
         private suspend fun applyResolversSafely(
         pageUrl: String,
         servers: List<VideoServer>
-    ): List<VideoServer> = runCatching {
+    ): List<VideoServer> = intentarSeguro {
         providerManager.applyResolvers(pageUrl, servers)
     }.getOrDefault(servers)
 

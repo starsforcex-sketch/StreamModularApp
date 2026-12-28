@@ -22,10 +22,8 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -73,7 +71,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -100,7 +97,6 @@ import com.streammodular.app.model.WatchedEntry
 import com.streammodular.app.spec.SpecModule
 import com.streammodular.app.model.StreamType
 import com.streammodular.app.model.VideoServer
-import kotlinx.coroutines.launch
 
 val BgDark = Color(0xFF0D0E14)
 val CardDark = Color(0xFF161722)
@@ -119,10 +115,6 @@ fun CatalogScreen(
     onItemClick: (MediaItem) -> Unit,
     onGoToModules: () -> Unit = {}
 ) {
-    val pagerState = rememberPagerState(initialPage = 0, pageCount = { 2 })
-    val coroutineScope = rememberCoroutineScope()
-    val tabs = listOf("Películas", "Series")
-
     val allItems = remember(uiState.catalogSections, uiState.searchQuery) {
         uiState.catalogSections
             .flatMap { it.items }
@@ -134,21 +126,6 @@ fun CatalogScreen(
     }
 
     val buscando = uiState.searchQuery.isNotBlank()
-
-    // Al escribir se muestra una sola lista de resultados (sin pestañas): siempre en la página 1.
-    LaunchedEffect(buscando) {
-        if (buscando && pagerState.currentPage != 0) pagerState.scrollToPage(0)
-    }
-
-    val haySeparacion = remember(allItems) {
-        allItems.any { it.type != MediaType.SERIES } && allItems.any { it.type == MediaType.SERIES }
-    }
-    val movies = remember(allItems, haySeparacion) {
-        if (haySeparacion) allItems.filter { it.type != MediaType.SERIES } else allItems
-    }
-    val series = remember(allItems, haySeparacion) {
-        if (haySeparacion) allItems.filter { it.type == MediaType.SERIES } else allItems
-    }
 
     Column(
         modifier = Modifier
@@ -224,47 +201,6 @@ fun CatalogScreen(
             )
         }
 
-        // Pestañas Películas | Series con indicador morado brillante (soporta tap y swipe).
-        // Mientras se busca no hay pestañas: los resultados van en una sola lista.
-        if (!buscando) Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceEvenly
-        ) {
-            tabs.forEachIndexed { index, title ->
-                val isSelected = pagerState.currentPage == index
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clickable {
-                            coroutineScope.launch {
-                                pagerState.animateScrollToPage(index)
-                            }
-                        },
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        text = title,
-                        color = if (isSelected) Color.White else TextMuted,
-                        fontSize = 17.sp,
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                        modifier = Modifier.padding(vertical = 8.dp)
-                    )
-                    Box(
-                        modifier = Modifier
-                            .width(96.dp)
-                            .height(3.dp)
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(
-                                if (isSelected) {
-                                    Brush.horizontalGradient(listOf(AccentPurpleDeep, AccentPurple))
-                                } else {
-                                    Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent))
-                                }
-                            )
-                    )
-                }
-            }
-        }
         HorizontalDivider(color = BorderDark, thickness = 1.dp)
 
         if (uiState.isLoadingCatalogs) {
@@ -275,60 +211,44 @@ fun CatalogScreen(
             )
         }
 
-        // HorizontalPager: deslizar a la derecha entra a Series, o picar "Series" arriba
-        HorizontalPager(
-            state = pagerState,
-            reverseLayout = true,
-            modifier = Modifier.fillMaxSize()
-        ) { page ->
-            val pageItems = when {
-                buscando && page == 0 -> allItems
-                buscando -> emptyList()
-                page == 0 -> movies
-                else -> series
-            }
-            val emptyMsg = if (buscando) {
-                "Sin resultados para '${uiState.searchQuery}'."
-            } else if (page == 0) {
-                "Todavía no hay nada en Inicio. Pegá la planilla JSON de un sitio en Módulos y aparece acá."
-            } else {
-                "Todavía no hay series. Si el sitio las tiene, vas a verlas acá."
-            }
-
-            if (pageItems.isEmpty() && !uiState.isLoadingCatalogs && !uiState.isSearchingRemote) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(32.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = emptyMsg,
-                            color = TextMuted,
-                            style = MaterialTheme.typography.bodyMedium,
-                            textAlign = TextAlign.Center
-                        )
-                        Spacer(modifier = Modifier.height(14.dp))
-                        Button(
-                            onClick = onGoToModules,
-                            colors = ButtonDefaults.buttonColors(containerColor = AccentPurple)
-                        ) {
-                            Text("Cargar un módulo")
-                        }
+        // Una sola lista con todo el contenido: películas y series juntas, sin divisiones.
+        if (allItems.isEmpty() && !uiState.isLoadingCatalogs && !uiState.isSearchingRemote) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(32.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = if (buscando) {
+                            "Sin resultados para '${uiState.searchQuery}'."
+                        } else {
+                            "Todavía no hay nada en Inicio. Pegá la planilla JSON de un sitio en Módulos y aparece acá."
+                        },
+                        color = TextMuted,
+                        style = MaterialTheme.typography.bodyMedium,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(modifier = Modifier.height(14.dp))
+                    Button(
+                        onClick = onGoToModules,
+                        colors = ButtonDefaults.buttonColors(containerColor = AccentPurple)
+                    ) {
+                        Text("Cargar un módulo")
                     }
                 }
-            } else {
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(2),
-                    contentPadding = PaddingValues(14.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    items(pageItems, key = { it.id + it.url }) { item ->
-                        ModernMediaGridCard(item = item, onClick = { onItemClick(item) })
-                    }
+            }
+        } else {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(2),
+                contentPadding = PaddingValues(14.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+                modifier = Modifier.fillMaxSize()
+            ) {
+                items(allItems, key = { it.id + it.url }) { item ->
+                    ModernMediaGridCard(item = item, onClick = { onItemClick(item) })
                 }
             }
         }

@@ -2,6 +2,7 @@ package com.streammodular.app.spec
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import com.streammodular.app.util.intentarSeguro
 
 /**
  * Planilla JSON de módulo ("streamer-modular/2").
@@ -45,7 +46,7 @@ data class SpecModule(
         }
 
         /** Devuelve null si el texto no es una planilla válida. */
-        fun parse(raw: String): SpecModule? = runCatching {
+        fun parse(raw: String): SpecModule? = intentarSeguro {
             val spec = json.decodeFromString<SpecModule>(raw.trim())
             if (spec.modulo.baseUrl.isBlank()) null else spec
         }.getOrNull()
@@ -53,7 +54,7 @@ data class SpecModule(
         /** Mensaje de error legible, o null si la planilla es correcta. */
         fun validate(raw: String): String? {
             if (raw.isBlank()) return "Pega el JSON de la planilla"
-            val element = runCatching { json.parseToJsonElement(raw) }.getOrNull()
+            val element = intentarSeguro { json.parseToJsonElement(raw) }.getOrNull()
                 ?: return "El JSON tiene un error de sintaxis"
             if (element !is kotlinx.serialization.json.JsonObject) return "La planilla debe ser un objeto JSON"
             val spec = parse(raw) ?: return "Falta 'modulo.baseUrl' en la planilla"
@@ -149,7 +150,7 @@ data class SpecResolver(
             }
             .filter { it.isNotBlank() }
         if (needles.isEmpty()) return false
-        val host = runCatching { java.net.URI(url).host?.lowercase() }.getOrNull()
+        val host = intentarSeguro { java.net.URI(url).host?.lowercase() }.getOrNull()
             ?: return needles.any { url.lowercase().contains(it) }
         return needles.any { needle ->
             host == needle || host.endsWith(".$needle") || host.contains(needle)

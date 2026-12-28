@@ -27,6 +27,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.util.UUID
+import com.streammodular.app.util.intentarSeguro
 
 class ProviderManager(
     context: Context,
@@ -60,17 +61,17 @@ class ProviderManager(
 
     init {
         loadModules()
-        runCatching { actualizarPlantillasIncluidas() }
+        intentarSeguro { actualizarPlantillasIncluidas() }
         loadResolvers()
         // MoonGetter, si está disponible, cubre los hostings que no tenemos portados.
-        runCatching { MoonGetterBridge.iniciar(appContext) }
+        intentarSeguro { MoonGetterBridge.iniciar(appContext) }
     }
 
     private fun loadModules() {
         modules.clear()
         val raw = prefs.getString("url_modules_json", null)
         if (!raw.isNullOrBlank()) {
-            runCatching {
+            intentarSeguro {
                 val saved = json.decodeFromString<List<UrlModuleConfig>>(raw)
                 modules.addAll(saved)
             }
@@ -284,7 +285,7 @@ class ProviderManager(
         val guardados = mutableListOf<ResolverConfig>()
         val raw = prefs.getString(KEY_RESOLVERS, null)
         if (!raw.isNullOrBlank()) {
-            runCatching {
+            intentarSeguro {
                 guardados.addAll(json.decodeFromString<List<ResolverConfig>>(raw))
             }
         }
@@ -379,7 +380,7 @@ class ProviderManager(
                 patron = resolver.patron,
                 atributo = resolver.atributo
             )
-            val resuelto = runCatching { specEngine.resolveEmbed(spec, server.url, html) }
+            val resuelto = intentarSeguro { specEngine.resolveEmbed(spec, server.url, html) }
                 .getOrNull() ?: return emptyList()
             return listOf(resuelto)
         }
@@ -448,7 +449,7 @@ class ProviderManager(
         limiteMs: Long = LIMITE_RESOLVER_UNO_MS
     ): VideoServer? {
         if (server.isDirectPlayable) return server
-        val salida = runCatching {
+        val salida = intentarSeguro {
             applyResolvers(pageUrl, listOf(server), limiteMs = limiteMs)
         }.getOrDefault(emptyList())
         return salida.firstOrNull { it.isDirectPlayable && it.url != server.url }
@@ -463,7 +464,7 @@ class ProviderManager(
         if (server.isDirectPlayable) return listOf(server)
 
         // 0) Resolver escrito en el JSON del módulo activo (campo "resolvers").
-        runCatching {
+        intentarSeguro {
             modules.filter { it.enabled && it.moduleType == ModuleType.SPEC }.take(1)
                 .mapNotNull { config -> providerFor(config) as? SpecProvider }
                 .firstOrNull()
@@ -472,7 +473,7 @@ class ProviderManager(
         }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { return it }
 
         // 1) Resolvers de la planilla o del usuario.
-        runCatching {
+        intentarSeguro {
             resolverFor(server.url)?.let { resolver ->
                 kotlinx.coroutines.withTimeoutOrNull(20_000L) {
                     runResolver(resolver, server, pageUrl)
@@ -481,7 +482,7 @@ class ProviderManager(
         }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { return it }
 
         // 2) Extractores propios (incluye los de MoonGetter para hostings conocidos).
-        runCatching {
+        intentarSeguro {
             kotlinx.coroutines.withTimeoutOrNull(25_000L) {
                 hostExtractors.resolve(server, pageUrl)
             }.orEmpty()
@@ -489,7 +490,7 @@ class ProviderManager(
 
         // 3) Captura del video real reproduciendo el embed en una WebView oculta.
         if (capturasHechas.get() < MAX_CAPTURAS && capturasHechas.incrementAndGet() <= MAX_CAPTURAS) {
-            val capturados = runCatching {
+            val capturados = intentarSeguro {
                 kotlinx.coroutines.withTimeoutOrNull(26_000L) {
                     WebViewFetcher(appContext).capturarStreams(server.url, esperaMs = 20_000L)
                 }.orEmpty()
@@ -528,7 +529,7 @@ class ProviderManager(
         val results = mutableListOf<MediaItem>()
         for (config in active) {
             val provider = providerFor(config) as? SpecProvider ?: continue
-            runCatching { provider.search(query) }.getOrDefault(emptyList()).forEach { results += it }
+            intentarSeguro { provider.search(query) }.getOrDefault(emptyList()).forEach { results += it }
         }
         return results.distinctBy { it.url }
     }
@@ -565,7 +566,7 @@ class ProviderManager(
         }
         active.map { config ->
             async {
-                runCatching {
+                intentarSeguro {
                     getProvider(config.id).loadCatalog()
                 }.getOrDefault(emptyList())
             }

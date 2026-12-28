@@ -10,6 +10,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import java.net.URI
+import com.streammodular.app.util.intentarSeguro
 
 /**
  * Extractores propios para los hostings más usados, equivalentes a los de MoonGetter
@@ -79,7 +80,7 @@ class HostExtractors(
         // Nivel 2: el mismo intento, pero con el HTML que entrega el navegador. Es el que
         // pasa el reto de Cloudflare y ejecuta el JavaScript que arma el enlace.
         if (necesitaNavegador(host)) {
-            val htmlNavegador = runCatching { htmlEnNavegador?.invoke(server.url) }.getOrNull()
+            val htmlNavegador = intentarSeguro { htmlEnNavegador?.invoke(server.url) }.getOrNull()
             if (!htmlNavegador.isNullOrBlank() && htmlNavegador.length > 600) {
                 val delNavegador = extraerDeHtml(server, htmlNavegador)
                 if (delNavegador.isNotEmpty()) return delNavegador
@@ -134,13 +135,13 @@ class HostExtractors(
         val esJson = Regex("""\btype\s*=\s*['"]application/json['"]""", RegexOption.IGNORE_CASE)
         for (script in scripts.findAll(html)) {
             if (!esJson.containsMatchIn(script.groupValues[1])) continue
-            val codificado = runCatching {
+            val codificado = intentarSeguro {
                 val array = json.parseToJsonElement(script.groupValues[2]) as JsonArray
                 (array.firstOrNull() as? JsonPrimitive)?.contentOrNull
             }.getOrNull() ?: continue
             if (codificado.isBlank()) continue
-            val configuracion = runCatching { decodificarVoe(codificado) }.getOrNull() ?: continue
-            val fuente = runCatching {
+            val configuracion = intentarSeguro { decodificarVoe(codificado) }.getOrNull() ?: continue
+            val fuente = intentarSeguro {
                 val objeto = json.parseToJsonElement(configuracion) as JsonObject
                 (objeto["source"] as? JsonPrimitive)?.contentOrNull
             }.getOrNull()
@@ -212,11 +213,11 @@ class HostExtractors(
             }
             // Manifiestos guardados en base64 (atob("…") o data:…;base64,…).
             for (bloque in Regex("""atob\(\s*["']([A-Za-z0-9+/=]{40,})["']\s*\)""").findAll(html)) {
-                val texto = runCatching { Base64Lite.decode(bloque.groupValues[1]) }.getOrNull()
+                val texto = intentarSeguro { Base64Lite.decode(bloque.groupValues[1]) }.getOrNull()
                 if (!texto.isNullOrBlank()) add(texto)
             }
             for (bloque in Regex(""";base64,([A-Za-z0-9+/=]{40,})""").findAll(html)) {
-                val texto = runCatching { Base64Lite.decode(bloque.groupValues[1]) }.getOrNull()
+                val texto = intentarSeguro { Base64Lite.decode(bloque.groupValues[1]) }.getOrNull()
                 if (!texto.isNullOrBlank()) add(texto)
             }
         }
@@ -301,7 +302,7 @@ class HostExtractors(
     private suspend fun netu(embed: String, referer: String): List<VideoServer> {
         val vid = Regex("""[?&](?:v|vid)=([A-Za-z0-9]+)""")
             .find(embed)?.groupValues?.getOrNull(1) ?: return emptyList()
-        val base = runCatching { URI(embed) }.getOrNull() ?: return emptyList()
+        val base = intentarSeguro { URI(embed) }.getOrNull() ?: return emptyList()
         val origen = "${base.scheme}://${base.host}"
 
         val player = "$origen/player/embed_player.php?vid=$vid&autoplay=no"
@@ -312,7 +313,7 @@ class HostExtractors(
 
         val base64 = Regex("""base64,([A-Za-z0-9+/=]+)""")
             .find(html)?.groupValues?.getOrNull(1) ?: return emptyList()
-        val decodificado = runCatching { Base64Lite.decode(base64) }.getOrNull() ?: return emptyList()
+        val decodificado = intentarSeguro { Base64Lite.decode(base64) }.getOrNull() ?: return emptyList()
         val plano = decodificado + System.lineSeparator() + JsUnpacker.unpack(decodificado)
 
         val at = Regex("""(?:name="at"[^>]*value="|at['"]?\s*[:=]\s*['"])([A-Fa-f0-9]{16,})""")
@@ -320,7 +321,7 @@ class HostExtractors(
         val nuevoVid = Regex("""name="vid"[^>]*value="([A-Za-z0-9]+)""")
             .find(plano)?.groupValues?.getOrNull(1) ?: vid
 
-        val refererCodificado = runCatching {
+        val refererCodificado = intentarSeguro {
             java.net.URLEncoder.encode(referer, "UTF-8")
         }.getOrDefault(referer)
         val segundoPaso = "$origen/sec/player/embed_player.php?vid=$nuevoVid&at=$at" +
@@ -396,13 +397,13 @@ class HostExtractors(
         if (html.isBlank()) return emptyList()
         val crudo = Regex("""data-options="([^"]+)"""").find(html)?.groupValues?.getOrNull(1)
             ?: return emptyList()
-        val opciones = runCatching { org.jsoup.parser.Parser.unescapeEntities(crudo, false) }
+        val opciones = intentarSeguro { org.jsoup.parser.Parser.unescapeEntities(crudo, false) }
             .getOrDefault(crudo)
-        val raiz = runCatching { json.parseToJsonElement(opciones) as? JsonObject }.getOrNull()
+        val raiz = intentarSeguro { json.parseToJsonElement(opciones) as? JsonObject }.getOrNull()
             ?: return emptyList()
         val flashvars = raiz["flashvars"] as? JsonObject ?: return emptyList()
         val metadata = (flashvars["metadata"] as? JsonPrimitive)?.contentOrNull ?: return emptyList()
-        val videos = runCatching {
+        val videos = intentarSeguro {
             (json.parseToJsonElement(metadata) as? JsonObject)?.get("videos") as? JsonArray
         }.getOrNull() ?: return emptyList()
         return videos.mapNotNull { elemento ->
@@ -454,7 +455,7 @@ class HostExtractors(
      * que Mixdrop, Filemoon y compañía devuelvan una página de publicidad en vez del player.
      */
     private suspend fun descargar(url: String, referer: String, propio: Boolean = true): String =
-        runCatching {
+        intentarSeguro {
             val referencia = if (propio) originOf(url) else referer
             http.fetchText(
                 url,
@@ -483,7 +484,7 @@ class HostExtractors(
 
     private fun esVideo(url: String?): Boolean {
         if (url.isNullOrBlank()) return false
-        return runCatching {
+        return intentarSeguro {
             val parsed = URI(url)
             (parsed.scheme == "http" || parsed.scheme == "https") &&
                 !parsed.host.isNullOrBlank() &&
@@ -493,9 +494,9 @@ class HostExtractors(
     }
 
     private fun hostOf(url: String): String =
-        runCatching { URI(url).host.orEmpty().lowercase() }.getOrDefault("")
+        intentarSeguro { URI(url).host.orEmpty().lowercase() }.getOrDefault("")
 
-    private fun originOf(url: String): String = runCatching {
+    private fun originOf(url: String): String = intentarSeguro {
         val parsed = URI(url)
         if (parsed.scheme.isNullOrBlank() || parsed.host.isNullOrBlank()) {
             ""

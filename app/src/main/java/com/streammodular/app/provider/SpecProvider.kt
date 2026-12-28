@@ -7,6 +7,7 @@ import com.streammodular.app.model.StreamType
 import com.streammodular.app.model.VideoServer
 import com.streammodular.app.spec.SpecEngine
 import com.streammodular.app.spec.SpecModule
+import com.streammodular.app.util.intentarSeguro
 
 /**
  * Módulo basado en una planilla JSON ("streamer-modular/2"): la propia planilla
@@ -40,7 +41,7 @@ class SpecProvider(
             val media = kotlinx.coroutines.withTimeoutOrNull(40_000L) {
                 engine.loadDetails(current, url)
             } ?: fallback(url, "el sitio no respondió a tiempo (40 s)")
-            val servidores = runCatching { engine.resolveServers(current, media.servers) }
+            val servidores = intentarSeguro { engine.resolveServers(current, media.servers) }
                 .getOrDefault(media.servers)
             media.copy(providerId = config.id, servers = servidores)
         } catch (cancel: kotlinx.coroutines.CancellationException) {
@@ -63,7 +64,7 @@ class SpecProvider(
         // Nunca se devuelve una lista vacía: una planilla inválida o un fallo del sitio
         // se mostraba como "no hay servidores", sin forma de reproducir nada.
         val current = spec ?: return listOf(respaldoDelSitio(url, "revisá la planilla en Configuración"))
-        return runCatching { engine.loadServers(current, url) }
+        return intentarSeguro { engine.loadServers(current, url) }
             .getOrElse { error ->
                 listOf(respaldoDelSitio(url, "${error::class.simpleName}: ${error.message}"))
             }
@@ -78,7 +79,7 @@ class SpecProvider(
         val current = spec ?: return emptyList()
         if (current.resolvers.isEmpty()) return emptyList()
         val resolver = current.resolvers.firstOrNull { it.matches(server.url) } ?: return emptyList()
-        val resuelto = runCatching { engine.resolverUnServidor(current, resolver, server) }
+        val resuelto = intentarSeguro { engine.resolverUnServidor(current, resolver, server) }
             .getOrNull() ?: return emptyList()
         return listOf(resuelto)
     }

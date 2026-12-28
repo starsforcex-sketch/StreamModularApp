@@ -19,6 +19,7 @@ import kotlinx.serialization.json.contentOrNull
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
+import com.streammodular.app.util.intentarSeguro
 
 
 /**
@@ -45,7 +46,7 @@ class SpecEngine(
         val hook = renderizadorJs ?: return ""
         // Tope propio: aunque la WebView se quede colgada, la ficha sigue.
         return withTimeoutOrNull(if (interactuar) 28_000L else 20_000L) {
-            runCatching { hook(url, interactuar) ?: "" }.getOrDefault("")
+            intentarSeguro { hook(url, interactuar) ?: "" }.getOrDefault("")
         } ?: ""
     }
 
@@ -54,14 +55,14 @@ class SpecEngine(
 
     /** Igual que [fetch] pero conserva el código HTTP y el tamaño de la respuesta. */
     suspend fun fetchReport(url: String, headers: Map<String, String> = emptyMap()): HttpResponseData {
-        val first = runCatching { httpClient.fetchText(url, headers) }.getOrNull()
+        val first = intentarSeguro { httpClient.fetchText(url, headers) }.getOrNull()
         if (first != null && first.statusCode in 200..399 && first.body.length > 800) return first
         // Segundo intento con navegador de escritorio: algunos sitios bloquean el UA móvil.
         val retryHeaders = headers + mapOf(
             "User-Agent" to DESKTOP_USER_AGENT,
             "Accept-Language" to "es-MX,es;q=0.9,en;q=0.8"
         )
-        val second = runCatching { httpClient.fetchText(url, retryHeaders) }.getOrNull()
+        val second = intentarSeguro { httpClient.fetchText(url, retryHeaders) }.getOrNull()
         return when {
             second != null && second.body.length > (first?.body?.length ?: 0) -> second
             first != null -> first
@@ -148,7 +149,7 @@ class SpecEngine(
         var html = report.body
         val fallas = mutableListOf<String>()
 
-        var fromHtml = runCatching { parseDetails(spec, pageUrl, html) }.getOrElse { t ->
+        var fromHtml = intentarSeguro { parseDetails(spec, pageUrl, html) }.getOrElse { t ->
             fallas += "ficha parcial (${t::class.simpleName})"
             MediaItem(
                 id = pageUrl.hashCode().toString(),
@@ -157,7 +158,7 @@ class SpecEngine(
                 providerId = ""
             )
         }
-        var episodes = runCatching {
+        var episodes = intentarSeguro {
             (when (spec.capitulos.tipoNormalizado) {
                 "endpoint" -> loadEpisodesFromEndpoint(spec, pageUrl)
                 else -> fromHtml.episodes
@@ -169,7 +170,7 @@ class SpecEngine(
             fallas += "capítulos (${t::class.simpleName})"
             fromHtml.episodes
         }
-        var servers = runCatching {
+        var servers = intentarSeguro {
             when (spec.servidores.tipoNormalizado) {
                 "endpoint" -> loadServersFromEndpoint(spec, pageUrl)
                 else -> fromHtml.servers
@@ -183,10 +184,10 @@ class SpecEngine(
             val renderizado = fetchRenderizado(pageUrl, interactuar = true)
             if (renderizado.isNotBlank() && renderizado.length > html.length / 2) {
                 html = renderizado
-                fromHtml = runCatching { parseDetails(spec, pageUrl, renderizado) }
+                fromHtml = intentarSeguro { parseDetails(spec, pageUrl, renderizado) }
                     .getOrElse { fromHtml }
                 episodes = fromHtml.episodes.ifEmpty {
-                    runCatching { probeEpisodeTemplate(spec, pageUrl, renderizado) }.getOrDefault(emptyList())
+                    intentarSeguro { probeEpisodeTemplate(spec, pageUrl, renderizado) }.getOrDefault(emptyList())
                 }
                 servers = fromHtml.servers
                 if (episodes.isNotEmpty() || servers.isNotEmpty()) {
@@ -217,7 +218,7 @@ class SpecEngine(
 
     /** Quita los adornos SEO de los títulos: "Ver Anime X Online Gratis" → "X". */
     fun limpiarTitulo(texto: String): String {
-        var limpio = texto.trim()
+        var limpio = limpiarTextoWeb(texto)
         if (limpio.isBlank()) return limpio
         limpio = limpio.replace(Regex("""(?i)\s*[|✔]\s*animeflv.*$"""), "")
         val prefijos = listOf(
@@ -252,8 +253,38 @@ class SpecEngine(
     }
 
     /** Quita el relleno SEO de la sinopsis ("ver online X en HD, ver lista de capitulos…"). */
+    /**
+     * Deja legible el texto que viene de una página: entidades HTML (`&iacute;`, `&amp;`,
+     * `&nbsp;`), espacios duros y acentos rotos cuando el sitio sirvió la página con la
+     * codificación equivocada (`lÃ­deres`). Sin esto la sinopsis se veía tal cual el HTML.
+     */
+    fun limpiarTextoWeb(texto: String): String {
+        var limpio = texto
+        // Hay sitios que escapan dos veces el mismo texto; dos pasadas alcanzan.
+        for (intento in 0 until 2) {
+            val desescapado = intentarSeguro {
+                org.jsoup.parser.Parser.unescapeEntities(limpio, false)
+            }.getOrDefault(limpio)
+            if (desescapado == limpio) break
+            limpio = desescapado
+        }
+        if (limpio.contains('Ã') || limpio.contains('Â')) {
+            val reparado = intentarSeguro {
+                String(limpio.toByteArray(Charsets.ISO_8859_1), Charsets.UTF_8)
+            }.getOrDefault(limpio)
+            val rotosAntes = limpio.count { it == 'Ã' } + limpio.count { it == 'Â' }
+            val rotosDespues = reparado.count { it == 'Ã' } + reparado.count { it == 'Â' }
+            if (rotosDespues < rotosAntes) limpio = reparado
+        }
+        return limpio
+            .replace('\u00A0', ' ')
+            .replace("\u00AD", "")
+            .replace(Regex("""[ \t]{2,}"""), " ")
+            .trim()
+    }
+
     fun limpiarSinopsis(texto: String): String {
-        var limpio = texto.trim()
+        var limpio = limpiarTextoWeb(texto)
         if (limpio.length < 40) return limpio
         val ruido = listOf("ver online", "ver episodios", "lista de capitulos", "lista de capítulos", "online en")
         val tieneRuido = ruido.count { limpio.lowercase().contains(it) } >= 2
@@ -286,7 +317,7 @@ class SpecEngine(
         ) {
             partes += "pide JavaScript"
         }
-        val enlaces = runCatching { Jsoup.parse(report.body).select("a[href]").size }.getOrDefault(0)
+        val enlaces = intentarSeguro { Jsoup.parse(report.body).select("a[href]").size }.getOrDefault(0)
         partes += "$enlaces enlaces"
         partes += "${media.episodes.size} capítulos"
         partes += "${media.servers.size} servidores"
@@ -310,7 +341,7 @@ class SpecEngine(
 
         // Primero la vía propia de estos sitios: lista en data-dwn / [encrypt] y API interna ./flv.
         // Es una sola pasada: si dibuja la página, no se vuelve a dibujar más abajo.
-        val deLaPlantilla = runCatching { serversDelSitio(spec, pageUrl, html) }.getOrDefault(emptyList())
+        val deLaPlantilla = intentarSeguro { serversDelSitio(spec, pageUrl, html) }.getOrDefault(emptyList())
         pasos += "plantilla del sitio: ${deLaPlantilla.size}"
         if (deLaPlantilla.isNotEmpty()) return cerrar(spec, pageUrl, report, pasos, deLaPlantilla)
 
@@ -336,7 +367,7 @@ class SpecEngine(
                 if (sirveLaLista(dibujada)) {
                     raw = dibujada
                 } else {
-                    val delSitioDibujado = runCatching {
+                    val delSitioDibujado = intentarSeguro {
                         serversDelSitio(spec, pageUrl, renderizado, dibujar = false)
                     }.getOrDefault(emptyList())
                     pasos += "plantilla sobre lo dibujado: ${delSitioDibujado.size}"
@@ -378,7 +409,7 @@ class SpecEngine(
     ): List<VideoServer> {
         val limpios = com.streammodular.app.extractor.FiltroServidores.limpiar(servidores)
         val resueltos = com.streammodular.app.extractor.FiltroServidores.limpiar(
-            runCatching { resolveServers(spec, limpios) }.getOrDefault(limpios),
+            intentarSeguro { resolveServers(spec, limpios) }.getOrDefault(limpios),
             maximo = 20
         )
         val informe = buildString {
@@ -462,7 +493,7 @@ class SpecEngine(
     fun serversDesdeEncrypt(pageUrl: String, html: String): List<VideoServer> {
         if (html.isBlank()) return emptyList()
         val salida = mutableListOf<VideoServer>()
-        val conAtributo: List<Element> = runCatching {
+        val conAtributo: List<Element> = intentarSeguro {
             Jsoup.parse(html, pageUrl).select("[encrypt], [data-encrypt], [data-server]").toList()
         }.getOrDefault(emptyList())
         for (elemento in conAtributo) {
@@ -503,7 +534,7 @@ class SpecEngine(
         val base = spec.baseUrl.trimEnd('/')
         val endpoints = listOf("$base/flv", urlDeLaPagina(pageUrl))
         for (endpoint in endpoints) {
-            val respuesta = runCatching {
+            val respuesta = intentarSeguro {
                 httpClient.postForm(
                     endpoint,
                     mapOf("acc" to "opt", "i" to id),
@@ -524,9 +555,9 @@ class SpecEngine(
     /** Lee `<li encrypt="hex">NOMBRE</li>` (o el mismo HTML dentro de un JSON). */
     fun parseServidoresPlantilla(pageUrl: String, respuesta: String): List<VideoServer> {
         if (respuesta.isBlank()) return emptyList()
-        val cuerpo = runCatching {
+        val cuerpo = intentarSeguro {
             val elemento = json.parseToJsonElement(respuesta)
-            val objeto = elemento as? JsonObject ?: return@runCatching respuesta
+            val objeto = elemento as? JsonObject ?: return@intentarSeguro respuesta
             (objeto["html"] as? JsonPrimitive)?.contentOrNull
                 ?: (objeto["data"] as? JsonPrimitive)?.contentOrNull
                 ?: respuesta
@@ -596,8 +627,8 @@ class SpecEngine(
         val extension = url.substringBefore('?').substringBefore('#')
             .substringAfterLast('.', "").lowercase()
         if (extension in EXTENSIONES_NO_VIDEO) return false
-        val host = runCatching { java.net.URI(url).host.orEmpty().lowercase() }.getOrDefault("")
-        val hostPagina = runCatching { java.net.URI(pageUrl).host.orEmpty().lowercase() }
+        val host = intentarSeguro { java.net.URI(url).host.orEmpty().lowercase() }.getOrDefault("")
+        val hostPagina = intentarSeguro { java.net.URI(pageUrl).host.orEmpty().lowercase() }
             .getOrDefault("")
         if (host.isBlank()) return false
         val mismoSitio = hostPagina.isNotBlank() &&
@@ -614,7 +645,7 @@ class SpecEngine(
      * (`/d/`, `/f/`); para reproducir hay que usar la del reproductor (`/e/`).
      */
     fun urlDeReproduccion(url: String): String {
-        val host = runCatching { java.net.URI(url).host.orEmpty().lowercase() }.getOrDefault("")
+        val host = intentarSeguro { java.net.URI(url).host.orEmpty().lowercase() }.getOrDefault("")
         if (host.isBlank()) return url
         return when {
             host.contains("mp4upload") -> {
@@ -637,7 +668,7 @@ class SpecEngine(
 
     /** Nombre legible del hosting a partir de su dominio. */
     fun nombreDeHost(url: String): String {
-        val host = runCatching { java.net.URI(url).host.orEmpty().lowercase() }.getOrDefault("")
+        val host = intentarSeguro { java.net.URI(url).host.orEmpty().lowercase() }.getOrDefault("")
         val alias = listOf(
             "bysesukior" to "Filemoon", "byse" to "Filemoon", "filemoon" to "Filemoon",
             "dhcplay" to "StreamWish", "streamwish" to "StreamWish", "movearnpre" to "Vidhide",
@@ -719,7 +750,7 @@ class SpecEngine(
         val url = spec.absolute(endpoint.replace("{url}", pageUrl).replace("{slug}", slugOf(pageUrl)))
         val body = fetch(url, mapOf("Referer" to pageUrl))
         if (body.isBlank()) return emptyList()
-        val element = runCatching { json.parseToJsonElement(body) }.getOrNull() ?: return emptyList()
+        val element = intentarSeguro { json.parseToJsonElement(body) }.getOrNull() ?: return emptyList()
         val array = element as? JsonArray ?: (element as? JsonObject)?.get("episodes") as? JsonArray
             ?: return emptyList()
         return array.mapIndexedNotNull { index, item ->
@@ -733,7 +764,7 @@ class SpecEngine(
         val url = spec.absolute(endpoint.replace("{url}", pageUrl).replace("{slug}", slugOf(pageUrl)))
         val body = fetch(url, mapOf("Referer" to pageUrl))
         if (body.isBlank()) return emptyList()
-        val element = runCatching { json.parseToJsonElement(body) }.getOrNull() ?: return emptyList()
+        val element = intentarSeguro { json.parseToJsonElement(body) }.getOrNull() ?: return emptyList()
         val array = element as? JsonArray ?: (element as? JsonObject)?.get("servers") as? JsonArray
             ?: return emptyList()
         return array.mapIndexedNotNull { index, item -> serverFrom(item, index, pageUrl) }
@@ -755,19 +786,19 @@ class SpecEngine(
         val titleSelector = spec.inicio.titulo.ifBlank { "h3" }
         val posterSelector = spec.inicio.poster.ifBlank { "img" }
 
-        val cards = runCatching { doc.select(cardSelector) }.getOrNull() ?: return emptyList()
+        val cards = intentarSeguro { doc.select(cardSelector) }.getOrNull() ?: return emptyList()
         val items = mutableListOf<MediaItem>()
         for (card in cards) {
             val anchor = card.selectFirst("a[href]") ?: continue
             val href = StreamUrlUtils.resolveUrl(pageUrl, anchor.attr("href")) ?: continue
 
-            val title = runCatching { card.selectFirst(titleSelector)?.text()?.trim() }
+            val title = intentarSeguro { card.selectFirst(titleSelector)?.text()?.trim() }
                 .getOrNull()?.takeIf { it.isNotBlank() }
                 ?: anchor.attr("title").trim().takeIf { it.isNotBlank() }
                 ?: anchor.text().trim().takeIf { it.isNotBlank() }
                 ?: href.substringAfterLast('/').ifBlank { href }
 
-            val poster = runCatching { card.selectFirst(posterSelector) }.getOrNull()
+            val poster = intentarSeguro { card.selectFirst(posterSelector) }.getOrNull()
                 ?.let { imageUrl(it) }
                 ?.let { StreamUrlUtils.resolveUrl(pageUrl, it) }
 
@@ -866,7 +897,7 @@ class SpecEngine(
         val variable = Regex(
             """(?i)var\s+(?:eps|episodes|episodios|capitulos)\s*=\s*(\[[\s\S]{0,40000}?\])\s*;"""
         ).find(html) ?: return emptyList()
-        val arreglo = runCatching { json.parseToJsonElement(variable.groupValues[1]) as JsonArray }
+        val arreglo = intentarSeguro { json.parseToJsonElement(variable.groupValues[1]) as JsonArray }
             .getOrNull() ?: return emptyList()
         val slug = Regex("""data-sl\s*=\s*["']([^"']+)["']""").find(html)
             ?.groupValues?.getOrNull(1)?.trim()?.takeIf { it.isNotBlank() }
@@ -984,7 +1015,7 @@ class SpecEngine(
                 val doc = Jsoup.parse(html, pageUrl)
                 if (spec.temporadas.activa) {
                     val collected = mutableListOf<Episode>()
-                    val blocks = runCatching { doc.select(spec.temporadas.bloque) }.getOrNull()
+                    val blocks = intentarSeguro { doc.select(spec.temporadas.bloque) }.getOrNull()
                         ?: return emptyList()
                     blocks.forEachIndexed { blockIndex, block ->
                         val season = seasonOf(block, blockIndex + 1)
@@ -1005,7 +1036,7 @@ class SpecEngine(
                         compareBy({ it.seasonNumber }, { it.episodeNumber })
                     )
                 }
-                val links = runCatching { doc.select(spec.capitulos.enlace) }.getOrNull()
+                val links = intentarSeguro { doc.select(spec.capitulos.enlace) }.getOrNull()
                     ?: return emptyList()
                 links.mapIndexedNotNull { index, element ->
                     val href = element.attr("href")
@@ -1183,7 +1214,7 @@ class SpecEngine(
                 // Sin selector propio es mejor dejar que el respaldo deduzca los servidores.
                 if (spec.servidores.selector.isBlank()) return emptyList()
                 val doc = Jsoup.parse(html, pageUrl)
-                val elements = runCatching { doc.select(spec.servidores.selector) }.getOrNull()
+                val elements = intentarSeguro { doc.select(spec.servidores.selector) }.getOrNull()
                     ?: return emptyList()
                 elements.mapNotNull { element ->
                     val raw = element.attr("href").ifBlank { element.attr("src") }
@@ -1264,7 +1295,7 @@ class SpecEngine(
 
         val selectorCandidate = candidate
         val patternCandidate = if (resolver.patron.isNotBlank()) {
-            val regex = runCatching { Regex(resolver.patron, RegexOption.IGNORE_CASE) }.getOrNull()
+            val regex = intentarSeguro { Regex(resolver.patron, RegexOption.IGNORE_CASE) }.getOrNull()
             if (regex == null) {
                 null
             } else {
@@ -1390,7 +1421,7 @@ class SpecEngine(
     /** Primer enlace de reproducción ("Ver", "Reproducir", /ver/, /watch). */
     fun findWatchUrl(pageUrl: String, html: String): String? {
         if (html.isBlank()) return null
-        val doc = runCatching { Jsoup.parse(html, pageUrl) }.getOrNull() ?: return null
+        val doc = intentarSeguro { Jsoup.parse(html, pageUrl) }.getOrNull() ?: return null
         for (anchor in doc.select("a[href]")) {
             val href = anchor.attr("href").trim()
             if (href.isBlank()) continue
@@ -1410,7 +1441,7 @@ class SpecEngine(
     /** Sinopsis: selectores típicos, meta description y, en último caso, el párrafo más largo. */
     fun autoSynopsis(doc: Document): String? {
         for (selector in SYNOPSIS_FALLBACKS) {
-            val text = runCatching { doc.selectFirst(selector)?.text()?.trim() }.getOrNull()
+            val text = intentarSeguro { doc.selectFirst(selector)?.text()?.trim() }.getOrNull()
             if (!text.isNullOrBlank() && text.length >= 30) return text.take(1500)
         }
         val meta = doc.selectFirst("meta[property=og:description]")?.attr("content")?.trim()
@@ -1427,14 +1458,14 @@ class SpecEngine(
     private fun selectGenres(doc: Document, selector: String): String? {
         val collected = mutableListOf<String>()
         if (selector.isNotBlank()) {
-            runCatching { doc.select(selector) }.getOrNull()
+            intentarSeguro { doc.select(selector) }.getOrNull()
                 ?.map { it.text().trim() }
                 ?.filter { it.isNotBlank() }
                 ?.let { collected += it }
         }
         if (collected.isEmpty()) {
             for (fallback in GENRE_FALLBACKS) {
-                val found = runCatching { doc.select(fallback) }.getOrNull()
+                val found = intentarSeguro { doc.select(fallback) }.getOrNull()
                     ?.map { it.text().trim() }
                     ?.filter { it.isNotBlank() && it.length <= 30 }
                     .orEmpty()
@@ -1454,7 +1485,7 @@ class SpecEngine(
 
     /** "24 episodios" / "12 capítulos" que el sitio muestra como texto. */
     private fun countFromText(doc: Document): Int? {
-        val text = runCatching { doc.body()?.text() }.getOrNull() ?: return null
+        val text = intentarSeguro { doc.body()?.text() }.getOrNull() ?: return null
         val match = EPISODE_COUNT_REGEX.find(text) ?: return null
         return match.groupValues[1].toIntOrNull()?.takeIf { it in 1..5000 }
     }
@@ -1462,7 +1493,7 @@ class SpecEngine(
     /** Capítulos deducidos de los enlaces de la página cuando la planilla no los define. */
     fun autoEpisodes(pageUrl: String, html: String): List<Episode> {
         if (html.isBlank()) return emptyList()
-        val doc = runCatching { Jsoup.parse(html, pageUrl) }.getOrNull() ?: return emptyList()
+        val doc = intentarSeguro { Jsoup.parse(html, pageUrl) }.getOrNull() ?: return emptyList()
         val seen = mutableSetOf<String>()
         val episodes = mutableListOf<Episode>()
 
@@ -1516,7 +1547,7 @@ class SpecEngine(
     /** Servidores deducidos del HTML: iframes, videos, atributos de datos y URLs en el JS. */
     fun autoServers(pageUrl: String, html: String): List<VideoServer> {
         if (html.isBlank()) return emptyList()
-        val doc = runCatching { Jsoup.parse(html, pageUrl) }.getOrNull() ?: return emptyList()
+        val doc = intentarSeguro { Jsoup.parse(html, pageUrl) }.getOrNull() ?: return emptyList()
         val found = mutableListOf<VideoServer>()
 
         fun add(raw: String, label: String = "") {
@@ -1527,20 +1558,20 @@ class SpecEngine(
             found += serverFromUrl(url, label, pageUrl)
         }
 
-        runCatching {
+        intentarSeguro {
             doc.select("iframe[src], iframe[data-src], video[src], video source[src], embed[src]")
                 .forEach { element ->
                     add(element.attr("src").ifBlank { element.attr("data-src") })
                 }
         }
-        runCatching {
+        intentarSeguro {
             doc.select("a[href], [data-video], [data-src], [data-url], [data-player], [data-embed]")
                 .forEach { element ->
                     VIDEO_ATTRS.forEach { attr -> add(element.attr(attr), element.text()) }
                 }
         }
         // Listas que publican el servidor y su código en atributos (data-server / data-code).
-        runCatching {
+        intentarSeguro {
             doc.select("[data-server], [data-code], [data-embed-id], [data-file], [data-id]")
                 .forEach { element ->
                     val nombre = element.attr("data-server").ifBlank { element.attr("data-host") }
@@ -1553,21 +1584,21 @@ class SpecEngine(
                 }
         }
         // JavaScript con pares {server: "filemoon", code: "abc"} (el nombre de la variable cambia).
-        runCatching {
+        intentarSeguro {
             SERVICIO_CODIGO_REGEX.findAll(html).take(40).forEach { match ->
                 val servidor = match.groupValues[1]
                 val codigo = match.groupValues[2]
                 embedDesdeCodigo(servidor, codigo)?.let { add(it, servidor) }
             }
         }
-        runCatching {
+        intentarSeguro {
             CODIGO_SERVICIO_REGEX.findAll(html).take(40).forEach { match ->
                 val codigo = match.groupValues[1]
                 val servidor = match.groupValues[2]
                 embedDesdeCodigo(servidor, codigo)?.let { add(it, servidor) }
             }
         }
-        runCatching {
+        intentarSeguro {
             RAW_URL_REGEX.findAll(html).take(600).forEach { match -> add(match.value) }
         }
         return found.distinctBy { it.url }
@@ -1632,9 +1663,9 @@ class SpecEngine(
     fun jsonHints(doc: Document): JsonHints {
         val hints = JsonHints()
         val blocks = mutableListOf<JsonElement>()
-        runCatching {
+        intentarSeguro {
             doc.select("script[type=application/ld+json], script#__NEXT_DATA__").forEach { element ->
-                runCatching { json.parseToJsonElement(element.data()) }
+                intentarSeguro { json.parseToJsonElement(element.data()) }
                     .getOrNull()?.let { blocks += it }
             }
         }
@@ -1711,7 +1742,7 @@ class SpecEngine(
 
     private fun selectFirstNonBlank(doc: org.jsoup.nodes.Document, selectors: String): Element? {
         if (selectors.isBlank()) return null
-        return runCatching {
+        return intentarSeguro {
             doc.select(selectors).firstOrNull { it.text().isNotBlank() || it.tagName() == "img" }
         }.getOrNull()
     }
@@ -1742,13 +1773,13 @@ class SpecEngine(
 
     /** Último segmento de la URL: /anime/one-piece -> one-piece */
     private fun slugOf(pageUrl: String): String {
-        val path = runCatching { java.net.URI(pageUrl).path.orEmpty() }.getOrNull().orEmpty()
+        val path = intentarSeguro { java.net.URI(pageUrl).path.orEmpty() }.getOrNull().orEmpty()
         return path.trimEnd('/').substringAfterLast('/').substringBefore('?')
     }
 
     private fun absoluteFrom(pageUrl: String, path: String): String {
         if (path.startsWith("http")) return path
-        val host = runCatching {
+        val host = intentarSeguro {
             val uri = java.net.URI(pageUrl)
             "${uri.scheme}://${uri.host}"
         }.getOrNull().orEmpty()
@@ -1806,7 +1837,7 @@ class SpecEngine(
         if (end <= start) return null
 
         val literal = normalizeJsLiteral(html.substring(start, end + 1))
-        val element = runCatching { json.parseToJsonElement(literal) }.getOrNull()
+        val element = intentarSeguro { json.parseToJsonElement(literal) }.getOrNull()
         return (element as? JsonArray)?.toList()
     }
 

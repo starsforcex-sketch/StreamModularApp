@@ -18,6 +18,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonPrimitive
 import kotlin.coroutines.resume
+import com.streammodular.app.util.intentarSeguro
 
 /**
  * Descarga el HTML de una página **ejecutando su JavaScript** en una WebView oculta.
@@ -41,7 +42,7 @@ class WebViewFetcher(context: Context) {
     suspend fun html(url: String, esperaMs: Long = 3000L, interactuar: Boolean = false): String? {
         if (url.isBlank()) return null
         return withContext(Dispatchers.Main.immediate) {
-            runCatching {
+            intentarSeguro {
                 suspendCancellableCoroutine { cont -> cargar(url, esperaMs, interactuar, cont) }
             }.getOrNull()
         }
@@ -54,7 +55,7 @@ class WebViewFetcher(context: Context) {
         interactuar: Boolean,
         cont: CancellableContinuation<String?>
     ) {
-        val vista = runCatching { WebView(appContext) }.getOrNull()
+        val vista = intentarSeguro { WebView(appContext) }.getOrNull()
         if (vista == null) {
             if (cont.isActive) cont.resume(null)
             return
@@ -62,7 +63,9 @@ class WebViewFetcher(context: Context) {
         var cerrado = false
         // Enlaces que el sitio abre en ventanas emergentes (los reproductores suelen salir así).
         val emergentes = mutableListOf<String>()
-        val hostOriginal = runCatching { java.net.URI(url).host.orEmpty() }.getOrDefault("")
+        // Ventanas hijas creadas por el sitio: hay que destruirlas o quedan vivas para siempre.
+        val hijas = mutableListOf<WebView>()
+        val hostOriginal = intentarSeguro { java.net.URI(url).host.orEmpty() }.getOrDefault("")
 
         fun terminar(resultadoHtml: String?) {
             if (cerrado) return
@@ -73,13 +76,14 @@ class WebViewFetcher(context: Context) {
                 val extra = emergentes.distinct().joinToString("") { "<iframe src=\"$it\"></iframe>" }
                 (resultadoHtml ?: "") + extra
             }
-            runCatching { manejador.removeCallbacksAndMessages(null) }
-            runCatching {
+            intentarSeguro { manejador.removeCallbacksAndMessages(null) }
+            intentarSeguro {
                 vista.stopLoading()
                 (vista.parent as? ViewGroup)?.removeView(vista)
                 vista.destroy()
             }
-            runCatching {
+            destruirHijas(hijas)
+            intentarSeguro {
                 val caja = contenedor
                 contenedor = null
                 if (caja != null) (caja.parent as? ViewGroup)?.removeView(caja)
@@ -87,7 +91,7 @@ class WebViewFetcher(context: Context) {
             if (cont.isActive) cont.resume(resultado)
         }
 
-        runCatching {
+        intentarSeguro {
             vista.settings.apply {
                 javaScriptEnabled = true
                 domStorageEnabled = true
@@ -107,8 +111,9 @@ class WebViewFetcher(context: Context) {
                     resultMsg: android.os.Message
                 ): Boolean {
                     if (!interactuar) return false
-                    runCatching {
+                    intentarSeguro {
                         val hija = WebView(appContext)
+                        hijas += hija
                         hija.settings.javaScriptEnabled = true
                         hija.webViewClient = object : WebViewClient() {
                             override fun onPageStarted(v: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
@@ -141,17 +146,17 @@ class WebViewFetcher(context: Context) {
                 override fun onPageFinished(view: WebView, pageUrl: String) {
                     if (interactuar) {
                         // Primero se toca el servidor y se espera a que inserte el reproductor.
-                        runCatching { view.evaluateJavascript(JS_TOCAR_SERVIDOR) {} }
+                        intentarSeguro { view.evaluateJavascript(JS_TOCAR_SERVIDOR) {} }
                         manejador.postDelayed({
                             if (cerrado) return@postDelayed
-                            runCatching {
+                            intentarSeguro {
                                 view.evaluateJavascript(JS_HTML) { valor -> terminar(decodificar(valor)) }
                             }.onFailure { terminar(null) }
                         }, esperaMs + 3_000L)
                     } else {
                         manejador.postDelayed({
                             if (cerrado) return@postDelayed
-                            runCatching {
+                            intentarSeguro {
                                 view.evaluateJavascript(JS_HTML) { valor -> terminar(decodificar(valor)) }
                             }.onFailure { terminar(null) }
                         }, esperaMs)
@@ -184,7 +189,7 @@ class WebViewFetcher(context: Context) {
     private fun adjuntar(vista: WebView) {
         val pantalla = actividad ?: return
         if (pantalla.isFinishing || pantalla.isDestroyed) return
-        runCatching {
+        intentarSeguro {
             val raiz = pantalla.window?.decorView as? ViewGroup ?: return
             val caja = android.widget.FrameLayout(pantalla)
             caja.alpha = 0.01f
@@ -203,7 +208,7 @@ class WebViewFetcher(context: Context) {
     private fun adjuntarMotor(vista: WebView) {
         val pantalla = actividad ?: return
         if (pantalla.isFinishing || pantalla.isDestroyed) return
-        runCatching {
+        intentarSeguro {
             val raiz = pantalla.window?.decorView as? ViewGroup ?: return
             val caja = android.widget.FrameLayout(pantalla)
             caja.alpha = 0.01f
@@ -222,6 +227,18 @@ class WebViewFetcher(context: Context) {
             "utf-8",
             java.io.ByteArrayInputStream(ByteArray(0))
         )
+
+    /** Destruye las ventanas emergentes que abrió el sitio (si no, quedan vivas). */
+    private fun destruirHijas(hijas: MutableList<WebView>) {
+        hijas.toList().forEach { hija ->
+            intentarSeguro {
+                hija.stopLoading()
+                (hija.parent as? ViewGroup)?.removeView(hija)
+                hija.destroy()
+            }
+        }
+        hijas.clear()
+    }
 
     private fun esAnuncio(url: String): Boolean =
         com.streammodular.app.extractor.FiltroServidores.esAnuncio(url)
@@ -249,7 +266,7 @@ class WebViewFetcher(context: Context) {
     suspend fun capturarStreams(url: String, esperaMs: Long = 9000L): List<CapturaVideo> {
         if (url.isBlank()) return emptyList()
         return withContext(Dispatchers.Main.immediate) {
-            runCatching {
+            intentarSeguro {
                 suspendCancellableCoroutine { cont -> capturar(url, esperaMs, cont) }
             }.getOrDefault(emptyList())
         }
@@ -260,24 +277,27 @@ class WebViewFetcher(context: Context) {
         esperaMs: Long,
         cont: CancellableContinuation<List<CapturaVideo>>
     ) {
-        val vista = runCatching { WebView(appContext) }.getOrNull()
+        val vista = intentarSeguro { WebView(appContext) }.getOrNull()
         if (vista == null) {
             if (cont.isActive) cont.resume(emptyList())
             return
         }
         var cerrado = false
         val hallados = linkedMapOf<String, CapturaVideo>()
+        // Ventanas hijas creadas por el sitio: hay que destruirlas o quedan vivas para siempre.
+        val hijas = mutableListOf<WebView>()
 
         fun terminar() {
             if (cerrado) return
             cerrado = true
-            runCatching { manejador.removeCallbacksAndMessages(null) }
-            runCatching {
+            intentarSeguro { manejador.removeCallbacksAndMessages(null) }
+            intentarSeguro {
                 vista.stopLoading()
                 (vista.parent as? ViewGroup)?.removeView(vista)
                 vista.destroy()
             }
-            runCatching {
+            destruirHijas(hijas)
+            intentarSeguro {
                 val caja = motorOculto
                 motorOculto = null
                 if (caja != null) (caja.parent as? ViewGroup)?.removeView(caja)
@@ -294,7 +314,7 @@ class WebViewFetcher(context: Context) {
                 if (none { it.key.equals("Referer", true) }) put("Referer", url)
                 if (none { it.key.equals("User-Agent", true) }) put("User-Agent", USER_AGENT_ESCRITORIO)
                 if (none { it.key.equals("Cookie", true) }) {
-                    val galletas = runCatching { CookieManager.getInstance().getCookie(destino) }
+                    val galletas = intentarSeguro { CookieManager.getInstance().getCookie(destino) }
                         .getOrNull()
                     if (!galletas.isNullOrBlank()) put("Cookie", galletas)
                 }
@@ -317,7 +337,7 @@ class WebViewFetcher(context: Context) {
             }
         }
 
-        runCatching {
+        intentarSeguro {
             vista.settings.apply {
                 javaScriptEnabled = true
                 domStorageEnabled = true
@@ -338,7 +358,7 @@ class WebViewFetcher(context: Context) {
                     // Anuncios y analítica: se cortan antes de descargarse, así el player
                     // no se queda esperando cortinillas ni ventanas emergentes.
                     if (esAnuncio(request.url.toString())) return respuestaVacia()
-                    runCatching { anotar(request.url.toString(), request.requestHeaders) }
+                    intentarSeguro { anotar(request.url.toString(), request.requestHeaders) }
                     return null
                 }
 
@@ -348,8 +368,8 @@ class WebViewFetcher(context: Context) {
                     for (retraso in listOf(300L, 900L, 1600L, 2400L, 3400L, 4600L)) {
                         manejador.postDelayed({
                             if (cerrado) return@postDelayed
-                            runCatching { view.evaluateJavascript(JS_MATAR_ANUNCIOS) {} }
-                            runCatching { view.evaluateJavascript(JS_ARRANCAR_PLAYER) {} }
+                            intentarSeguro { view.evaluateJavascript(JS_MATAR_ANUNCIOS) {} }
+                            intentarSeguro { view.evaluateJavascript(JS_ARRANCAR_PLAYER) {} }
                         }, retraso)
                     }
                     // Toques reales sobre el motor: hay players que sólo arrancan con
@@ -371,8 +391,9 @@ class WebViewFetcher(context: Context) {
                     isUserGesture: Boolean,
                     resultMsg: android.os.Message
                 ): Boolean {
-                    runCatching {
+                    intentarSeguro {
                         val hija = WebView(appContext)
+                        hijas += hija
                         hija.settings.javaScriptEnabled = true
                         hija.webViewClient = object : WebViewClient() {
                             override fun shouldInterceptRequest(
@@ -416,11 +437,11 @@ class WebViewFetcher(context: Context) {
         val arriba = android.view.MotionEvent.obtain(
             ahora, ahora + 80L, android.view.MotionEvent.ACTION_UP, x, y, 0
         )
-        runCatching {
+        intentarSeguro {
             vista.dispatchTouchEvent(abajo)
             vista.dispatchTouchEvent(arriba)
         }
-        runCatching {
+        intentarSeguro {
             abajo.recycle()
             arriba.recycle()
         }
@@ -462,7 +483,7 @@ class WebViewFetcher(context: Context) {
     private fun decodificar(valor: String?): String? {
         val texto = valor?.trim().orEmpty()
         if (texto.isEmpty() || texto == "null" || texto == "\"\"") return null
-        val limpio = runCatching { Json.parseToJsonElement(texto).jsonPrimitive.content }.getOrNull()
+        val limpio = intentarSeguro { Json.parseToJsonElement(texto).jsonPrimitive.content }.getOrNull()
             ?: return texto.takeIf { it.startsWith("<") }
         return limpio.takeIf { it.trim().length > 300 }
     }

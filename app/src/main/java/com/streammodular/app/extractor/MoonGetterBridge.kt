@@ -18,6 +18,7 @@ import java.net.HttpCookie
 import java.net.URI
 import java.net.CookieManager as JavaCookieManager
 import java.net.CookiePolicy
+import com.streammodular.app.util.intentarSeguro
 
 /**
  * Puente con MoonGetter (https://github.com/darkryh/MoonGetter), la biblioteca que ya trae
@@ -26,7 +27,7 @@ import java.net.CookiePolicy
  *
  * Se usa como **tercera capa**: primero el enlace directo, después nuestros extractores
  * portados y, si ninguno saca el video, se le pregunta a MoonGetter. Todo va envuelto en
- * runCatching: si la librería falla o no está, la app sigue funcionando igual que antes.
+ * intentarSeguro: si la librería falla o no está, la app sigue funcionando igual que antes.
  */
 object MoonGetterBridge {
 
@@ -38,7 +39,7 @@ object MoonGetterBridge {
     fun iniciar(context: Context) {
         if (iniciado) return
         iniciado = true
-        disponible = runCatching {
+        disponible = intentarSeguro {
             MoonGetter.start(
                 MoonFactory.Builder()
                     .setClient(
@@ -58,15 +59,15 @@ object MoonGetterBridge {
     /** ¿MoonGetter reconoce este hosting? Evita gastar red en URLs que no sabe abrir. */
     fun reconoce(url: String): Boolean {
         if (!disponible || url.isBlank()) return false
-        return runCatching { !MoonGetter.identifier(url).isNullOrBlank() }.getOrDefault(false)
+        return intentarSeguro { !MoonGetter.identifier(url).isNullOrBlank() }.getOrDefault(false)
     }
 
     /** Extrae los enlaces directos del servidor, si la librería los encuentra. */
     suspend fun resolver(url: String): List<VideoServer> {
         if (!disponible || url.isBlank()) return emptyList()
-        val servidor = runCatching { MoonGetter.getOrNull(url) }.getOrNull() ?: return emptyList()
-        val nombre = runCatching { servidor.name }.getOrDefault("MoonGetter")
-        return runCatching {
+        val servidor = intentarSeguro { MoonGetter.getOrNull(url) }.getOrNull() ?: return emptyList()
+        val nombre = intentarSeguro { servidor.name }.getOrDefault("MoonGetter")
+        return intentarSeguro {
             servidor.videos.mapNotNull { video ->
                 val enlace = video.request.url
                 if (enlace.isBlank()) return@mapNotNull null
@@ -91,7 +92,7 @@ object MoonGetterBridge {
 
         private val almacen = JavaCookieManager(null, CookiePolicy.ACCEPT_ALL)
 
-        override suspend fun get(requestUrl: Url): List<Cookie> = runCatching {
+        override suspend fun get(requestUrl: Url): List<Cookie> = intentarSeguro {
             val uri = URI(requestUrl.toString())
             almacen.cookieStore.cookies
                 .filter { galleta ->
@@ -111,7 +112,7 @@ object MoonGetterBridge {
         }.getOrDefault(emptyList())
 
         override suspend fun addCookie(requestUrl: Url, cookie: Cookie) {
-            runCatching {
+            intentarSeguro {
                 val httpCookie = HttpCookie(cookie.name, cookie.value).apply {
                     domain = cookie.domain?.takeIf { it.isNotBlank() } ?: requestUrl.host
                     path = cookie.path?.takeIf { it.isNotBlank() } ?: "/"
