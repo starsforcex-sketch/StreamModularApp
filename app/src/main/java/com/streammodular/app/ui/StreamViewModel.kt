@@ -771,7 +771,9 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
                     else -> current.copy(
                         resolvingServerUrl = null,
                         activeServers = (resolved + current.activeServers).distinctBy { it.url },
-                        playingServer = resolved.first(),
+                        // Si mientras se resolvía el usuario volvió atrás, el reproductor
+                        // no se reabre solo: el enlace queda en la lista y nada más.
+                        playingServer = if (current.playingServer == null) null else resolved.first(),
                         statusMessage = "Resolver aplicado: ${resolved.size} stream(s)"
                     )
                 }
