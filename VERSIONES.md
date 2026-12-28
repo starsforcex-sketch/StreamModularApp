@@ -4,6 +4,27 @@ Cada versión queda anclada con una etiqueta de git (`v2.1`, `v2.2`, …). Para 
 una anterior alcanza con pedirlo: se hace `git reset --hard <etiqueta>` y la app vuelve
 tal cual estaba, código y APK incluidos.
 
+## 2.3 — captura que aguanta emergentes
+
+| | |
+|---|---|
+| Etiqueta | `v2.3` |
+| Fecha | 28-12-2026 |
+| APK | `apk/streammodular-prueba.apk` |
+| md5 | _se completa al compilar_ |
+
+- Las ventanas emergentes ya no secuestran la página del reproductor: se abren en una
+  WebView aparte, colgada detrás y vigilada (`setSupportMultipleWindows`).
+- Navegación hacia publicidad conocida: se cancela y se sigue tocando el play en la
+  página del reproductor.
+- Si una emergente igual saca la página del embed, el motor **vuelve solo** (lo que se
+  hacía a mano con "retroceder") y vuelve a tocar, hasta 6 vueltas.
+- Ronda de 5 toques reales en distintos puntos del player en vez de 3 en el centro.
+- Las capas de anuncio a pantalla completa quedan transparentes y ocultas, sin tocar el
+  iframe del reproductor, así el toque llega al botón de play.
+- Tope de espera más largo (20 s + 10 s) porque ahora hay varias vueltas; sigue cortando
+  en cuanto aparece el m3u8.
+
 ## 2.2 — arranca limpio
 
 | | |

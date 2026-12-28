@@ -35,6 +35,12 @@ class WebViewFetcher(context: Context) {
 
     private val manejador = Handler(Looper.getMainLooper())
 
+    /** Vueltas al embed cuando una emergente saca la página del reproductor. */
+    private val maxVueltas = 6
+
+    /** Ventanas emergentes que se vigilan a la vez (las demás se descartan). */
+    private val maxHijas = 3
+
     /**
      * @param interactuar si es true, además **toca el primer servidor** de la página de un
      * capítulo antes de leerla (varios sitios sólo insertan el reproductor al hacer clic).
@@ -218,6 +224,16 @@ class WebViewFetcher(context: Context) {
         cajasColgadas.clear()
     }
 
+    /** ¿Las dos direcciones son del mismo sitio (mismo dominio o subdominio)? */
+    private fun mismoSitio(uno: String, otro: String): Boolean {
+        fun host(direccion: String) = com.streammodular.app.extractor.FiltroServidores
+            .hostDe(direccion).removePrefix("www.")
+        val a = host(uno)
+        val b = host(otro)
+        if (a.isBlank() || b.isBlank()) return false
+        return a == b || a.endsWith(".$b") || b.endsWith(".$a")
+    }
+
     /** Respuesta vacía: corta anuncios sin romper la página. */
     private fun respuestaVacia(): android.webkit.WebResourceResponse =
         android.webkit.WebResourceResponse(
@@ -284,6 +300,9 @@ class WebViewFetcher(context: Context) {
         val hallados = linkedMapOf<String, CapturaVideo>()
         // Ventanas hijas creadas por el sitio: hay que destruirlas o quedan vivas para siempre.
         val hijas = mutableListOf<WebView>()
+        // Vueltas al embed: es lo que se hace a mano cuando una emergente saca del player.
+        var vueltas = 0
+        var marco = url
 
         fun terminar() {
             if (cerrado) return
@@ -331,6 +350,43 @@ class WebViewFetcher(context: Context) {
             }
         }
 
+        /** Vuelve a la página del embed: equivale a "retroceder" a mano. */
+        fun volverAlEmbed() {
+            if (cerrado) return
+            if (vueltas >= maxVueltas) {
+                terminar()
+                return
+            }
+            vueltas++
+            intentarSeguro { vista.stopLoading() }
+            intentarSeguro { vista.loadUrl(url, mapOf("Referer" to url)) }
+        }
+
+        /**
+         * Ronda de toques sobre el reproductor: cierra cortinillas, esconde las capas de
+         * anuncio y toca el play en varios puntos. Hay players que sólo arrancan al segundo
+         * o tercer toque, porque el primero cae en la capa publicitaria.
+         */
+        fun rondasDeToque(destino: WebView) {
+            val puntos = listOf(
+                400L to 0.5f, 1_100L to 0.42f, 1_900L to 0.58f,
+                2_700L to 0.5f, 3_500L to 0.46f
+            )
+            for ((retraso, punto) in puntos) {
+                manejador.postDelayed({
+                    if (cerrado) return@postDelayed
+                    intentarSeguro { destino.evaluateJavascript(JS_MATAR_ANUNCIOS) {} }
+                    intentarSeguro { destino.evaluateJavascript(JS_ARRANCAR_PLAYER) {} }
+                    tocarMotor(destino, punto)
+                }, retraso)
+            }
+            // Si a los 4 s no hay nada y la página ya no es el embed, se vuelve sola.
+            manejador.postDelayed({
+                if (cerrado) return@postDelayed
+                if (hallados.isEmpty() && !mismoSitio(url, marco)) volverAlEmbed()
+            }, 4_000L)
+        }
+
         intentarSeguro {
             vista.settings.apply {
                 javaScriptEnabled = true
@@ -340,11 +396,38 @@ class WebViewFetcher(context: Context) {
                 loadsImagesAutomatically = false
                 blockNetworkImage = true
                 cacheMode = WebSettings.LOAD_NO_CACHE
+                // Las emergentes van a una WebView aparte en vez de secuestrar la página.
+                setSupportMultipleWindows(true)
                 userAgentString = USER_AGENT_ESCRITORIO
             }
             CookieManager.getInstance().setAcceptCookie(true)
             CookieManager.getInstance().setAcceptThirdPartyCookies(vista, true)
             vista.webViewClient = object : WebViewClient() {
+                override fun onPageStarted(view: WebView, url2: String, favicon: android.graphics.Bitmap?) {
+                    marco = url2
+                }
+
+                override fun shouldOverrideUrlLoading(
+                    view: WebView,
+                    request: WebResourceRequest
+                ): Boolean {
+                    if (!request.isForMainFrame) return false
+                    val destino = request.url.toString()
+                    if (esAnuncio(destino)) {
+                        // Emergente disfrazada de navegación hacia publicidad: se cancela la
+                        // salida y se sigue tocando el play en la página del reproductor.
+                        // A otro dominio sí se deja pasar: algunos players cambian de
+                        // dominio legítimamente; si es una escapada, se vuelve sola.
+                        manejador.postDelayed({
+                            if (cerrado) return@postDelayed
+                            intentarSeguro { view.evaluateJavascript(JS_MATAR_ANUNCIOS) {} }
+                            tocarMotor(view, 0.5f)
+                        }, 450L)
+                        return true
+                    }
+                    return false
+                }
+
                 override fun shouldInterceptRequest(
                     view: WebView,
                     request: WebResourceRequest
@@ -357,23 +440,8 @@ class WebViewFetcher(context: Context) {
                 }
 
                 override fun onPageFinished(view: WebView, pageUrl: String) {
-                    // Varios empujones: primero se cierran los carteles de publicidad y
-                    // recién después el player puede arrancar (si no, todo queda tapado).
-                    for (retraso in listOf(300L, 900L, 1600L, 2400L, 3400L, 4600L)) {
-                        manejador.postDelayed({
-                            if (cerrado) return@postDelayed
-                            intentarSeguro { view.evaluateJavascript(JS_MATAR_ANUNCIOS) {} }
-                            intentarSeguro { view.evaluateJavascript(JS_ARRANCAR_PLAYER) {} }
-                        }, retraso)
-                    }
-                    // Toques reales sobre el motor: hay players que sólo arrancan con
-                    // gesto de usuario y no con `video.play()` por JavaScript.
-                    for (retraso in listOf(800L, 1_700L, 2_900L)) {
-                        manejador.postDelayed({
-                            if (cerrado) return@postDelayed
-                            tocarMotor(view, 0.5f)
-                        }, retraso)
-                    }
+                    marco = pageUrl
+                    rondasDeToque(view)
                     // Se revisa enseguida y cada segundo: normalmente el video aparece en 2-3 s.
                     manejador.postDelayed({ if (!cerrado) buscar() }, 1_500L)
                 }
@@ -385,11 +453,25 @@ class WebViewFetcher(context: Context) {
                     isUserGesture: Boolean,
                     resultMsg: android.os.Message
                 ): Boolean {
+                    // La emergente se abre aparte, colgada detrás y vigilada: el sitio cumple
+                    // su "abrir en ventana nueva" sin sacarnos de la página del reproductor.
+                    if (hijas.size >= maxHijas) return false
                     intentarSeguro {
                         val hija = WebView(appContext)
                         hijas += hija
-                        hija.settings.javaScriptEnabled = true
+                        hija.settings.apply {
+                            javaScriptEnabled = true
+                            domStorageEnabled = true
+                            mediaPlaybackRequiresUserGesture = false
+                            loadsImagesAutomatically = false
+                            userAgentString = USER_AGENT_ESCRITORIO
+                        }
                         hija.webViewClient = object : WebViewClient() {
+                            override fun shouldOverrideUrlLoading(
+                                v: WebView,
+                                request: WebResourceRequest
+                            ): Boolean = esAnuncio(request.url.toString())
+
                             override fun shouldInterceptRequest(
                                 v: WebView?,
                                 request: WebResourceRequest?
@@ -399,9 +481,20 @@ class WebViewFetcher(context: Context) {
                                 request?.let { anotar(destino, it.requestHeaders) }
                                 return null
                             }
+
+                            override fun onPageFinished(v: WebView, pageUrl: String) {
+                                for (retraso in listOf(700L, 1_800L)) {
+                                    manejador.postDelayed({
+                                        if (cerrado) return@postDelayed
+                                        intentarSeguro { v.evaluateJavascript(JS_MATAR_ANUNCIOS) {} }
+                                        intentarSeguro { v.evaluateJavascript(JS_ARRANCAR_PLAYER) {} }
+                                    }, retraso)
+                                }
+                            }
                         }
                         (resultMsg.obj as WebView.WebViewTransport).webView = hija
                         resultMsg.sendToTarget()
+                        colgarDetras(hija, 360, 640)
                     }
                     return true
                 }
@@ -409,7 +502,8 @@ class WebViewFetcher(context: Context) {
             colgarDetras(vista, 360, 640)
             vista.loadUrl(url, mapOf("Referer" to url))
             // Tope duro.
-            manejador.postDelayed({ terminar() }, esperaMs + 4_000L)
+            // Tope duro: alcanza para varias vueltas al embed si el sitio no afloja.
+            manejador.postDelayed({ terminar() }, esperaMs + 10_000L)
         }.onFailure { terminar() }
 
         cont.invokeOnCancellation { terminar() }
@@ -545,7 +639,8 @@ class WebViewFetcher(context: Context) {
                   }catch(e){}
                 }
                 var area = window.innerWidth*window.innerHeight;
-                var todos = document.querySelectorAll('div,section,ins,aside');
+                var hostBase = (location.hostname||'').split('.').slice(-2).join('.');
+                var todos = document.querySelectorAll('div,section,ins,aside,iframe');
                 for (var j=0;j<todos.length && j<400;j++){
                   try{
                     var el=todos[j];
@@ -555,7 +650,18 @@ class WebViewFetcher(context: Context) {
                     if (isNaN(z) || z<100) continue;
                     var r=el.getBoundingClientRect();
                     if (r.width*r.height < area*0.35) continue;
-                    if (el.querySelector('video,iframe[src*="player"],iframe[src*="embed"]')) continue;
+                    if (el.tagName==='VIDEO') continue;
+                    if (el.querySelector('video')) continue;
+                    // Un iframe del mismo sitio suele ser el reproductor: no se toca.
+                    var esPlayer = false;
+                    var marcos = el.querySelectorAll ? el.querySelectorAll('iframe') : [];
+                    for (var m=0;m<marcos.length;m++){
+                      var src = marcos[m].src || '';
+                      if (hostBase.length>3 && src.indexOf(hostBase)>=0) { esPlayer = true; break; }
+                    }
+                    if (esPlayer) continue;
+                    // La capa de anuncio queda transparente al toque: así el play recibe el clic.
+                    el.style.pointerEvents='none';
                     el.style.display='none';
                   }catch(e){}
                 }
