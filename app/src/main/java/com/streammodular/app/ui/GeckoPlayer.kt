@@ -1,6 +1,12 @@
 package com.streammodular.app.ui
 
+import android.annotation.SuppressLint
 import android.content.Context
+import android.view.ViewGroup
+import android.webkit.WebChromeClient
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.FrameLayout
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,7 +18,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Refresh
@@ -20,6 +25,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -32,24 +38,29 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import kotlinx.coroutines.delay
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoView
 
 /**
- * Motor de navegador de la app (GeckoView, el de Firefox).
+ * Motor de navegador de la app (GeckoView).
  *
- * Es lo que hace posible reproducir los hostings que no entregan el enlace a una petición
- * normal (Mixdrop, Filemoon, Streamwish, Vidhide…): en lugar de perseguir el `.m3u8`, se
- * ejecuta el reproductor real del sitio **dentro de la app**, sin Chrome y sin ventanas
- * emergentes. Una extensión empaquetada cierra los carteles de publicidad y arranca el video.
+ * Dos reglas de oro, aprendidas a golpes:
+ *  1. Una sesión **tiene que estar abierta** antes de pasársela a la vista; si no, el
+ *     proceso se cae. Por eso la vista se crea recién cuando la sesión avisó que abrió.
+ *  2. Si el motor falla una vez (o tumba la app), no se vuelve a intentar solo: se usa el
+ *     reproductor interno del sistema. La app nunca se cierra por culpa del motor.
  */
 object MotorGecko {
+
+    private const val PREFS = "stream_modular_prefs"
+    private const val CLAVE_ABRIENDO = "gecko_abriendo"
+    private const val CLAVE_DESHABILITADO = "gecko_deshabilitado"
 
     @Volatile
     private var runtime: GeckoRuntime? = null
@@ -76,16 +87,53 @@ object MotorGecko {
         if (extensionLista) return
         extensionLista = true
         runCatching {
-            // La extensión viaja dentro del APK (assets/messaging).
             motor.webExtensionController.install("resource://android/assets/messaging/")
         }
+    }
+
+    /**
+     * ¿Se puede intentar el motor? Si el intento anterior no llegó a cargar ninguna página,
+     * significa que tumbó la app: se apaga solo y queda el reproductor interno.
+     */
+    fun habilitado(contexto: Context): Boolean {
+        val prefs = contexto.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (prefs.getBoolean(CLAVE_DESHABILITADO, false)) return false
+        if (prefs.getBoolean(CLAVE_ABRIENDO, false)) {
+            prefs.edit()
+                .putBoolean(CLAVE_DESHABILITADO, true)
+                .putBoolean(CLAVE_ABRIENDO, false)
+                .apply()
+            return false
+        }
+        return true
+    }
+
+    fun marcarAbriendo(contexto: Context) {
+        contexto.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putBoolean(CLAVE_ABRIENDO, true)
+            .apply()
+    }
+
+    /** La página cargó: el motor está sano y se deja de vigilar. */
+    fun marcarSano(contexto: Context) {
+        contexto.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putBoolean(CLAVE_ABRIENDO, false)
+            .apply()
+    }
+
+    /** El usuario pide probar el motor otra vez. */
+    fun reintentarMotor(contexto: Context) {
+        contexto.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putBoolean(CLAVE_DESHABILITADO, false)
+            .putBoolean(CLAVE_ABRIENDO, false)
+            .apply()
     }
 }
 
 /**
- * Pantalla que reproduce el player del sitio con el motor de navegador de la app.
- * Ocupa todo el ancho/alto; la barra de arriba es nuestra (título, recargar, cerrar),
- * no la del navegador: el usuario nunca sale de la app.
+ * Pantalla del reproductor. Primero intenta el motor de navegador; si ese camino falla,
+ * usa el reproductor interno del sistema con la misma limpieza de anuncios. En los dos
+ * casos el video se ve dentro de la app: nunca se abre un navegador externo.
  */
 @Composable
 fun GeckoPlayerScreen(
@@ -95,52 +143,100 @@ fun GeckoPlayerScreen(
 ) {
     val contexto = LocalContext.current
     var recarga by remember { mutableIntStateOf(0) }
-    var cargando by remember { mutableStateOf(true) }
-    var sinMotor by remember { mutableStateOf(false) }
-
-    val sesion = remember(url, recarga) {
-        runCatching { GeckoSession() }.getOrNull()
+    var cargando by remember(url, recarga) { mutableStateOf(true) }
+    var usarRespaldo by remember(url, recarga) {
+        mutableStateOf(!MotorGecko.habilitado(contexto))
     }
 
-    LaunchedEffect(url, recarga, sesion) {
+    EquipoDeReproduccion(
+        url = url,
+        titulo = titulo,
+        recarga = recarga,
+        cargando = cargando,
+        usarRespaldo = usarRespaldo,
+        onCargando = { cargando = it },
+        onPedirRespaldo = { usarRespaldo = true },
+        onRecargar = { recarga++ },
+        onProbarMotor = {
+            MotorGecko.reintentarMotor(contexto)
+            usarRespaldo = false
+            recarga++
+        },
+        onBack = onBack
+    )
+}
+
+@Composable
+private fun EquipoDeReproduccion(
+    url: String,
+    titulo: String,
+    recarga: Int,
+    cargando: Boolean,
+    usarRespaldo: Boolean,
+    onCargando: (Boolean) -> Unit,
+    onPedirRespaldo: () -> Unit,
+    onRecargar: () -> Unit,
+    onProbarMotor: () -> Unit,
+    onBack: () -> Unit
+) {
+    val contexto = LocalContext.current
+    var sesionGecko by remember(url, recarga, usarRespaldo) { mutableStateOf<GeckoSession?>(null) }
+
+    LaunchedEffect(url, recarga, usarRespaldo) {
+        if (usarRespaldo) return@LaunchedEffect
+        onCargando(true)
+        MotorGecko.marcarAbriendo(contexto)
         val motor = MotorGecko.runtime(contexto)
+        val sesion = runCatching { GeckoSession() }.getOrNull()
         if (motor == null || sesion == null) {
-            sinMotor = true
-            cargando = false
+            onPedirRespaldo()
             return@LaunchedEffect
         }
-        runCatching {
+        // La vista sólo se crea si esto devuelve true: sin sesión abierta, GeckoView revienta.
+        val abierta = runCatching {
             sesion.open(motor)
             sesion.loadUri(url)
-        }.onFailure { sinMotor = true }
-    }
-
-    DisposableEffect(sesion) {
-        onDispose {
-            runCatching {
-                sesion?.close()
-            }
+            true
+        }.getOrDefault(false)
+        if (!abierta) {
+            runCatching { sesion.close() }
+            onPedirRespaldo()
+            return@LaunchedEffect
         }
+        sesionGecko = sesion
+        // Si a los 5 s la app sigue viva, el motor quedó sano: no se vuelve a vigilar.
+        kotlinx.coroutines.delay(5_000)
+        MotorGecko.marcarSano(contexto)
+        onCargando(false)
     }
 
-    // Si el sitio tarda, se avisa en vez de dejar el negro sin explicación.
-    LaunchedEffect(url, recarga, cargando) {
-        if (cargando) {
-            delay(12_000)
-            cargando = false
+    DisposableEffect(sesionGecko) {
+        onDispose { runCatching { sesionGecko?.close() } }
+    }
+
+    // Si en 15 s el motor no cargó nada usable, se pasa al reproductor interno.
+    LaunchedEffect(url, recarga, usarRespaldo, cargando) {
+        if (!usarRespaldo && cargando) {
+            kotlinx.coroutines.delay(15_000)
+            if (cargando && sesionGecko == null) onPedirRespaldo()
         }
     }
 
     Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
-        if (sesion != null && !sinMotor) {
+        val sesion = sesionGecko
+        if (!usarRespaldo && sesion != null) {
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
+                // Si la vista del motor falla al crearse, no se cae la app: queda un
+                // contenedor vacío y el aviso de arriba sigue funcionando.
                 factory = { ctx ->
-                    GeckoView(ctx).apply {
-                        setSession(sesion)
-                    }
+                    runCatching {
+                        GeckoView(ctx).apply { setSession(sesion) }
+                    }.getOrElse { FrameLayout(ctx) }
                 }
             )
+        } else if (usarRespaldo) {
+            RespaldoInterno(url = url, recarga = recarga)
         }
 
         Row(
@@ -164,18 +260,27 @@ fun GeckoPlayerScreen(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "Reproductor del sitio dentro de la app",
+                    text = if (usarRespaldo) {
+                        "Reproductor de la app"
+                    } else {
+                        "Reproductor del sitio dentro de la app"
+                    },
                     color = Color.White.copy(alpha = 0.6f),
                     fontSize = 11.sp,
                     maxLines = 1
                 )
             }
-            IconButton(onClick = { recarga++ }) {
+            if (usarRespaldo) {
+                TextButton(onClick = onProbarMotor) {
+                    Text("Motor", color = AccentPurple, fontSize = 12.sp)
+                }
+            }
+            IconButton(onClick = onRecargar) {
                 Icon(Icons.Default.Refresh, contentDescription = "Recargar", tint = Color.White)
             }
         }
 
-        if (cargando && !sinMotor) {
+        if (cargando && !usarRespaldo) {
             CircularProgressIndicator(
                 color = AccentPurple,
                 modifier = Modifier
@@ -183,27 +288,107 @@ fun GeckoPlayerScreen(
                     .size(38.dp)
             )
         }
-
-        if (sinMotor) {
-            Column(
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
-            ) {
-                Text(
-                    text = "El motor de navegador no arrancó en este teléfono",
-                    color = Color.White,
-                    fontSize = 16.sp
-                )
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = "Probá otro servidor: los que tienen enlace directo se ven igual.",
-                    color = Color.White.copy(alpha = 0.65f),
-                    fontSize = 13.sp
-                )
-            }
-        }
     }
 }
+
+/**
+ * Reproductor interno del sistema, con la misma limpieza de anuncios que el motor.
+ * Es la red de seguridad: si GeckoView no arranca en un teléfono, el video igual se ve.
+ */
+@SuppressLint("SetJavaScriptEnabled")
+@Composable
+private fun RespaldoInterno(url: String, recarga: Int) {
+    AndroidView(
+        modifier = Modifier.fillMaxSize(),
+        factory = { ctx ->
+            val contenedor = FrameLayout(ctx)
+            val vista = WebView(ctx)
+            runCatching {
+                vista.settings.apply {
+                    javaScriptEnabled = true
+                    domStorageEnabled = true
+                    databaseEnabled = true
+                    mediaPlaybackRequiresUserGesture = false
+                    loadsImagesAutomatically = true
+                    cacheMode = android.webkit.WebSettings.LOAD_NO_CACHE
+                }
+                vista.webViewClient = object : WebViewClient() {
+                    override fun onPageFinished(view: WebView, direccion: String) {
+                        runCatching { view.evaluateJavascript(JS_ORDEN, null) }
+                    }
+                }
+                vista.webChromeClient = object : WebChromeClient() {
+                    // Ventanas emergentes del sitio: se ignoran (nunca salen de la app).
+                    override fun onCreateWindow(
+                        view: WebView,
+                        isDialog: Boolean,
+                        isUserGesture: Boolean,
+                        resultMsg: android.os.Message
+                    ): Boolean = true
+                }
+            }
+            contenedor.addView(
+                vista,
+                FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
+            )
+            runCatching { vista.loadUrl(url) }
+            contenedor
+        },
+        update = { contenedor ->
+            if (recarga > 0) {
+                runCatching { (contenedor.getChildAt(0) as? WebView)?.reload() }
+            }
+        }
+    )
+}
+
+/** Misma limpieza que la extensión del motor: cierra carteles y arranca el video. */
+internal const val JS_ORDEN = """
+(function () {
+  var textos = ['de acuerdo','aceptar','acepto','ok','entendido','continuar','cerrar','close',
+    'permitir','allow','got it','i agree','agree','no gracias','continuar al video','ver video',
+    'reproducir','saltar','skip'];
+  function visible(n) {
+    try {
+      var c = n.getBoundingClientRect();
+      var e = window.getComputedStyle(n);
+      return c.width > 2 && c.height > 2 && e.visibility !== 'hidden' && e.display !== 'none';
+    } catch (x) { return false; }
+  }
+  function tocar(n) {
+    try {
+      n.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+      n.click();
+    } catch (x) {}
+  }
+  function pasada() {
+    var nodos = document.querySelectorAll('a,button,div[role="button"],span[role="button"]');
+    for (var i = 0; i < nodos.length && i < 400; i++) {
+      var t = (nodos[i].innerText || '').trim().toLowerCase();
+      if (t && t.length < 28 && textos.indexOf(t) !== -1 && visible(nodos[i])) tocar(nodos[i]);
+    }
+    var videos = document.querySelectorAll('video');
+    for (var v = 0; v < videos.length; v++) {
+      try {
+        if (videos[v].paused) {
+          videos[v].muted = true;
+          var p = videos[v].play();
+          if (p && p.catch) p.catch(function () {});
+        }
+      } catch (x) {}
+    }
+    var botones = document.querySelectorAll(
+      'button.vjs-big-play-button,.jw-icon-display,[class*="big-play"],[class*="play-btn"],' +
+      '[class*="play-button"],[aria-label*="play" i],[title*="play" i]'
+    );
+    for (var b = 0; b < botones.length && b < 12; b++) {
+      if (visible(botones[b])) tocar(botones[b]);
+    }
+  }
+  try { window.open = function () { return null; }; } catch (x) {}
+  [200, 700, 1400, 2400, 3600, 5200, 7000, 9000].forEach(function (r) { setTimeout(pasada, r); });
+})();
+"""
