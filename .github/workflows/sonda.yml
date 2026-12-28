@@ -1,0 +1,100 @@
+name: Sonda de sitio
+
+# Consulta un sitio desde el runner y deja el resultado en sonda.log.
+# Sirve para ver el HTML real (clases, tamaños, códigos HTTP y el AJAX de capítulos)
+# sin depender del teléfono.
+on: workflow_dispatch
+
+permissions:
+  contents: write
+
+jobs:
+  sonda:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Consultar el sitio
+        run: |
+          python3 - <<'PY'
+          import urllib.request, urllib.parse, http.cookiejar, re
+
+          UA = {
+              "User-Agent": "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36",
+              "Accept": "text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8",
+              "Accept-Language": "es-ES,es;q=0.9,en;q=0.8",
+          }
+          tarro = http.cookiejar.CookieJar()
+          abridor = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(tarro))
+
+          def pedir(url, datos=None):
+              cuerpo = urllib.parse.urlencode(datos).encode() if datos is not None else None
+              req = urllib.request.Request(url, data=cuerpo, headers=dict(UA))
+              if datos is not None:
+                  req.add_header("X-Requested-With", "XMLHttpRequest")
+              with abridor.open(req, timeout=40) as r:
+                  return r.status, r.geturl(), r.read().decode("utf-8", "replace")
+
+          urls = [
+              "https://jkanime.net/",
+              "https://jkanime.net/directorio",
+              "https://jkanime.net/buscar?q=naruto",
+              "https://jkanime.net/dragon-ball/",
+              "https://jkanime.net/dragon-ball/1/",
+          ]
+          marcas = ["div.card", "anime__item", "page_directorio", "card-title", "anime_pic",
+                    "p.scroll", "anime_info", "var servers", "episodes-content", "csrf-token",
+                    "guardar-anime", "anime__pagination"]
+          salida = []
+          ficha = ""
+
+          for url in urls:
+              try:
+                  estado, final, cuerpo = pedir(url)
+                  salida.append(f"== {url} -> HTTP {estado} · {len(cuerpo)} chars · final={final}")
+                  salida.append("   " + " | ".join(f"{m}={cuerpo.count(m)}" for m in marcas))
+                  if "dragon-ball/" in url and url.endswith("/"):
+                      ficha = cuerpo
+                  if not url.endswith("/dragon-ball/") and not url.endswith("/1/"):
+                      i = cuerpo.find("page_directorio")
+                      if i < 0:
+                          i = cuerpo.find("anime__item")
+                      if i < 0:
+                          i = cuerpo.find("card-title")
+                      if i > 0:
+                          salida.append("   MUESTRA:\n" + cuerpo[max(0, i - 300):i + 1400])
+              except Exception as e:
+                  salida.append(f"== {url} -> ERROR {type(e).__name__}: {e}")
+
+          # Flujo real de capítulos: token de la ficha + AJAX.
+          try:
+              token = re.search(r'name="csrf-token"[^>]*content="([^"]+)"', ficha or "")
+              ident = re.search(r'id="guardar-anime"[^>]*data-anime="(\d+)"', ficha or "")
+              salida.append(f"== TOKEN: {'sí' if token else 'no'} · ID: {ident.group(1) if ident else 'no'}")
+              if token and ident:
+                  for ruta, datos in [
+                      (f"https://jkanime.net/ajax/episodes/{ident.group(1)}/1", {"_token": token.group(1)}),
+                      (f"https://jkanime.net/ajax/episodes/{ident.group(1)}/1", None),
+                  ]:
+                      try:
+                          estado, final, cuerpo = pedir(ruta, datos)
+                          modo = "POST" if datos else "GET"
+                          salida.append(f"== {modo} {ruta} -> HTTP {estado} · {len(cuerpo)} chars")
+                          salida.append("   " + cuerpo[:600].replace("\n", " "))
+                      except Exception as e:
+                          salida.append(f"== {modo} {ruta} -> ERROR {type(e).__name__}: {e}")
+          except Exception as e:
+              salida.append(f"== flujo de capítulos -> ERROR {type(e).__name__}: {e}")
+
+          texto = "\n".join(salida)
+          print(texto[:12000])
+          open("sonda.log", "w", encoding="utf-8").write(texto)
+          PY
+
+      - name: Publicar el resultado
+        run: |
+          git config user.name "sonda"
+          git config user.email "sonda@localhost"
+          git add sonda.log
+          git commit -m "sonda: resultado de la consulta" || echo "sin cambios"
+          git push
