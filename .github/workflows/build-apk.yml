@@ -12,6 +12,7 @@ permissions:
 
 jobs:
   build:
+    if: false   # TEMPORAL: sólo se corre la sonda
     runs-on: ubuntu-latest
     env:
       BUILD_LOG: ${{ github.workspace }}/build.log
@@ -95,8 +96,6 @@ jobs:
 
   # ---- SONDA: consulta el sitio desde el runner y deja el resultado en el repositorio ----
   sonda:
-    # Después del build: así el APK y la sonda no se pelean por el push.
-    needs: build
     runs-on: ubuntu-latest
     steps:
       - name: Descargar el proyecto
@@ -104,75 +103,84 @@ jobs:
 
       - name: Consultar el sitio
         run: |
+          mkdir -p sonda
+          google-chrome --version || chromium --version || echo "sin chrome"
           python3 - <<'PY'
-          import urllib.request, urllib.parse, http.cookiejar, re, os
+          import urllib.request, http.cookiejar, re, subprocess, os
 
-          UA = {
-              "User-Agent": "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36",
-              "Accept": "text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8",
+          UA = ("Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) "
+                "Chrome/131.0.0.0 Mobile Safari/537.36")
+          COMPLETO = {
+              "User-Agent": UA,
+              "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
               "Accept-Language": "es-ES,es;q=0.9,en;q=0.8",
+              "Accept-Encoding": "gzip, deflate, br",
+              "Upgrade-Insecure-Requests": "1",
+              "Sec-Fetch-Dest": "document",
+              "Sec-Fetch-Mode": "navigate",
+              "Sec-Fetch-Site": "none",
+              "Sec-Fetch-User": "?1",
+              "sec-ch-ua": '"Chromium";v="131", "Not_A Brand";v="24"',
+              "sec-ch-ua-mobile": "?1",
+              "sec-ch-ua-platform": '"Android"',
           }
-          tarro = http.cookiejar.CookieJar()
-          abridor = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(tarro))
-
-          def pedir(url, datos=None):
-              cuerpo = urllib.parse.urlencode(datos).encode() if datos is not None else None
-              req = urllib.request.Request(url, data=cuerpo, headers=dict(UA))
-              if datos is not None:
-                  req.add_header("X-Requested-With", "XMLHttpRequest")
-              with abridor.open(req, timeout=40) as r:
-                  return r.status, r.geturl(), r.read().decode("utf-8", "replace")
-
-          urls = [
-              "https://jkanime.net/",
-              "https://jkanime.net/directorio",
-              "https://jkanime.net/buscar?q=naruto",
-              "https://jkanime.net/dragon-ball/",
-              "https://jkanime.net/dragon-ball/1/",
-          ]
-          marcas = ["div.card", "anime__item", "page_directorio", "card-title", "anime_pic",
-                    "p.scroll", "anime_info", "var servers", "episodes-content", "csrf-token",
-                    "guardar-anime", "anime__pagination", "hero__items", "trending"]
           salida = []
-          ficha = ""
 
-          for url in urls:
+          def http(url, cabeceras):
+              tarro = http.cookiejar.CookieJar()
+              abridor = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(tarro))
+              req = urllib.request.Request(url, headers=cabeceras)
               try:
-                  estado, final, cuerpo = pedir(url)
-                  salida.append(f"== {url} -> HTTP {estado} · {len(cuerpo)} chars · final={final}")
-                  salida.append("   " + " | ".join(f"{m}={cuerpo.count(m)}" for m in marcas))
-                  if url.endswith("/dragon-ball/"):
-                      ficha = cuerpo
-                  if "buscar" in url or "directorio" in url or url == "https://jkanime.net/":
-                      i = cuerpo.find("page_directorio")
-                      if i < 0:
-                          i = cuerpo.find("anime__item")
-                      if i < 0:
-                          i = cuerpo.find("card-title")
-                      if i > 0:
-                          salida.append("   MUESTRA:\n" + cuerpo[max(0, i - 400):i + 1800])
+                  with abridor.open(req, timeout=40) as r:
+                      return r.status, dict(r.headers), r.read().decode("utf-8", "replace")
+              except urllib.error.HTTPError as e:
+                  return e.code, dict(e.headers), e.read().decode("utf-8", "replace")
               except Exception as e:
-                  salida.append(f"== {url} -> ERROR {type(e).__name__}: {e}")
+                  return -1, {}, f"{type(e).__name__}: {e}"
 
-          try:
-              token = re.search(r'name="csrf-token"[^>]*content="([^"]+)"', ficha or "")
-              ident = re.search(r'id="guardar-anime"[^>]*data-anime="(\d+)"', ficha or "")
-              salida.append(f"== TOKEN: {'si' if token else 'no'} · ID: {ident.group(1) if ident else 'no'}")
-              if token and ident:
-                  for datos, modo in [({"_token": token.group(1)}, "POST"), (None, "GET")]:
-                      ruta = f"https://jkanime.net/ajax/episodes/{ident.group(1)}/1"
-                      try:
-                          estado, final, cuerpo = pedir(ruta, datos)
-                          salida.append(f"== {modo} {ruta} -> HTTP {estado} · {len(cuerpo)} chars")
-                          salida.append("   " + cuerpo[:800].replace(chr(10), " "))
-                      except Exception as e:
-                          salida.append(f"== {modo} {ruta} -> ERROR {type(e).__name__}: {e}")
-          except Exception as e:
-              salida.append(f"== flujo de capitulos -> ERROR {type(e).__name__}: {e}")
+          url = "https://jkanime.net/directorio"
+          estado, cabeceras, cuerpo = http(url, COMPLETO)
+          salida.append(f"== urllib con cabeceras de navegador -> HTTP {estado} · {len(cuerpo)} chars")
+          salida.append("   server=" + str(cabeceras.get("Server")) + " · cf-ray=" + str(cabeceras.get("cf-ray")))
+          salida.append("   CUERPO: " + cuerpo[:900].replace(chr(10), " "))
+
+          paginas = {
+              "inicio": "https://jkanime.net/",
+              "directorio": "https://jkanime.net/directorio",
+              "buscar": "https://jkanime.net/buscar?q=naruto",
+              "ficha": "https://jkanime.net/dragon-ball/",
+              "capitulo": "https://jkanime.net/dragon-ball/1/",
+          }
+          navegador = ("google-chrome", "chromium", "chromium-browser", "google-chrome-stable")
+          for nombre, destino in paginas.items():
+              dom = ""
+              for binario in navegador:
+                  try:
+                      r = subprocess.run(
+                          [binario, "--headless=new", "--no-sandbox", "--disable-gpu",
+                           "--disable-dev-shm-usage", "--virtual-time-budget=20000",
+                           "--user-agent=" + UA, "--dump-dom", destino],
+                          capture_output=True, text=True, timeout=90)
+                      dom = r.stdout or ""
+                      if len(dom) > 500:
+                          break
+                  except Exception:
+                      continue
+              marcas = ["div.card", "anime__item", "page_directorio", "card-title", "anime_pic",
+                        "p.scroll", "anime_info", "var servers", "episodes-content", "csrf-token",
+                        "guardar-anime", "Just a moment", "challenge"]
+              salida.append(f"== NAVEGADOR {nombre} {destino} -> {len(dom)} chars")
+              salida.append("   " + " | ".join(f"{m}={dom.count(m)}" for m in marcas))
+              base = "sonda/" + nombre + ".html"
+              open(base, "w", encoding="utf-8").write(dom)
+              i = dom.find("page_directorio")
+              if i < 0:
+                  i = dom.find("anime__item")
+              if i > 0:
+                  salida.append("   MUESTRA:\n" + dom[max(0, i - 400):i + 1600])
 
           texto = "\n".join(salida)
           print(texto[:14000])
-          os.makedirs("sonda", exist_ok=True)
           open("sonda/resultado.log", "w", encoding="utf-8").write(texto)
           PY
 
@@ -181,7 +189,8 @@ jobs:
         run: |
           git config user.name "sonda"
           git config user.email "sonda@localhost"
-          git add sonda/resultado.log
+          git add sonda
           git diff --cached --quiet || git commit -m "sonda: resultado [skip ci]"
           git pull --rebase --autostash origin "${GITHUB_REF_NAME}" || true
           git push origin HEAD:"${GITHUB_REF_NAME}" || true
+          du -sh sonda/* || true
