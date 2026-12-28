@@ -13,8 +13,9 @@ android {
         applicationId = "com.streammodular.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        // 2.1 es la base de trabajo: se sube en cada tanda de cambios (2.2, 2.3...).
+        versionCode = 21
+        versionName = "2.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
