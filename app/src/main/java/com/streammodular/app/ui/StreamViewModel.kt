@@ -505,14 +505,15 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
 
-        // Servidor sin enlace propio (embed): primero se saca el video y se reproduce en el
-        // reproductor de la app. La WebView es el último recurso, no el primero.
+        // Si es un embed, se extrae el enlace y se reproduce con el ExoPlayer de la app.
+        // La WebView del sitio no se muestra nunca: como mucho trabaja de forma invisible.
         _uiState.update {
             it.copy(
                 playingServer = server,
                 playingTitle = title,
                 isPreparingServer = true,
-                motorMensaje = null
+                motorMensaje = null,
+                intentosMotor = 0
             )
         }
         val pageUrl = episode?.url ?: media?.url ?: server.url
@@ -548,11 +549,10 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
             if (actual.playingServer?.url != server.url) {
                 actual
             } else if (directo == null) {
-                // Sin navegador de por medio: se explica y se ofrece reintentar u otro servidor.
                 actual.copy(
                     isPreparingServer = false,
-                    motorMensaje = "${server.name.ifBlank { "Este servidor" }} no entrega el " +
-                        "enlace del video. Probá \"Buscar de nuevo\" o elegí otro servidor."
+                    motorMensaje = "No se pudo sacar el video de " +
+                        "${server.name.ifBlank { "este servidor" }}. Probá otro servidor o reintentá."
                 )
             } else {
                 actual.copy(

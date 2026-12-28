@@ -120,8 +120,6 @@ class HostExtractors(
             val html = descargar(actual, referer)
             if (html.isBlank()) return emptyList()
             fuenteVoe(html)?.let { return listOf(crear("Voe", it, actual)) }
-            // Formato nuevo de Voe: el mp4 ya aparece en la página (o en su JS empaquetado).
-            generico(html)?.let { return listOf(crear("Voe", it, actual)) }
             val redireccion = Regex("""window\.location\.href\s*=\s*['"]([^'"]+)['"]""")
                 .find(html)?.groupValues?.getOrNull(1) ?: return emptyList()
             actual = StreamUrlUtils.resolveUrl(actual, redireccion) ?: return emptyList()
