@@ -1,7 +1,7 @@
 ### Errores de compilación
 
 ### Resumen de Gradle
-BUILD SUCCESSFUL in 1m 41s
+BUILD SUCCESSFUL in 1m 39s
 23 actionable tasks: 23 executed
 > Task :app:checkKotlinGradlePluginConfigurationErrors SKIPPED
 > Task :app:copiarPlanillas UP-TO-DATE
@@ -13,7 +13,7 @@ BUILD SUCCESSFUL in 1m 41s
 > Task :app:generateReleaseResources
 > Task :app:packageReleaseResources
 --
-BUILD SUCCESSFUL in 2m 38s
+BUILD SUCCESSFUL in 2m 51s
 51 actionable tasks: 50 executed, 1 up-to-date
 APK final (release, R8)
 
@@ -49,9 +49,12 @@ testcase name="la ficha del anime no inventa un reproductor"
 testcase name="lee el total de capitulos del texto cuando no hay lista"
 testcase name="limpia los adornos seo del titulo"
 testcase name="el resolver de netu coincide con todos sus dominios"
+testcase name="los servidores publicados en base64 se abren solos"
 testcase name="sin urlPatron el total de capitulos sale del array JS"
 testcase name="extrae temporadas por bloques cuando la planilla las define"
 testcase name="lee los capitulos del script var eps"
+testcase name="todas las planillas del repositorio son validas"
+testcase name="la busqueda que contesta en json se lee igual"
 testcase name="saca el id del capitulo de data-encrypt"
 testcase name="detecta planillas invalidas"
 testcase name="encuentra el par con el codigo primero"
@@ -59,6 +62,7 @@ testcase name="deduce los capitulos de los enlaces ver cuando la planilla no los
 testcase name="lee los enlaces de descarga de data-dwn"
 testcase name="la plantilla flv se reconoce y la de TioAnime no pide WebView"
 testcase name="usa la meta descripcion cuando el selector de sinopsis no coincide"
+testcase name="el catalogo se deduce cuando la planilla no acierta"
 testcase name="los servidores en hexadecimal del capitulo se decodifican"
 testcase name="tioanime - catalogo con article anime"
 testcase name="limpia el relleno seo de la sinopsis"
@@ -74,10 +78,6 @@ testcase name="auto arma los episodios desde el array JS si el sitio declara la 
 testcase name="parsea la ficha con sinopsis generos y portada"
 testcase name="extrae servidores desde la variable javascript"
 testcase name="tioanime - servidores en pares nombre url"
-testcase name="normaliza capitulos sin temporadas inventadas"
-testcase name="tioanime - ficha con sinopsis generos y episodios numericos"
-testcase name="los patrones estaticos del motor compilan"
-testcase name="el array js con objetos comas finales y llaves se limpia sin regex"
 
 ### Últimas líneas
 WARNING: R8: An error occurred when parsing kotlin metadata. This normally happens when using a newer version of kotlin than the kotlin version released when this version of R8 was created. To find compatible kotlin versions, please see: https://developer.android.com/studio/build/kotlin-d8-r8-versions
@@ -155,8 +155,8 @@ WARNING: R8: An error occurred when parsing kotlin metadata. This normally happe
 > Task :app:packageRelease
 > Task :app:createReleaseApkListingFileRedirect
 > Task :app:assembleRelease
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1798435169995.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1798435987408.json
 
-BUILD SUCCESSFUL in 2m 38s
+BUILD SUCCESSFUL in 2m 51s
 51 actionable tasks: 50 executed, 1 up-to-date
 APK final (release, R8)
