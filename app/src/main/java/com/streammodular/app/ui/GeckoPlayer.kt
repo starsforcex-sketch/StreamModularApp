@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Refresh
@@ -261,6 +262,7 @@ private fun EquipoDeReproduccion(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
+                .statusBarsPadding()
                 .background(Color(0xCC0E0B14))
                 .padding(horizontal = 6.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -425,6 +427,9 @@ internal const val JS_ORDEN = """
       if (t && t.length < 28 && textos.indexOf(t) !== -1 && visible(nodos[i])) tocar(nodos[i]);
     }
     var videos = document.querySelectorAll('video');
+    if (videos.length && videos[0]) {
+      try { videos[0].scrollIntoView({ block: 'center' }); } catch (x) {}
+    }
     for (var v = 0; v < videos.length; v++) {
       try {
         if (videos[v].paused) {

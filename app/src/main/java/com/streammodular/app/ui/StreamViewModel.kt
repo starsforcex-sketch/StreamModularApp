@@ -507,18 +507,19 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
 
-        // Servidor sin enlace propio (embed): se reproduce con el motor de navegador de la
-        // app, que ejecuta el player del sitio sin salir de la aplicación y con los anuncios
-        // cerrados. Así reproduce aunque el hosting no entregue el m3u8.
+        // Servidor sin enlace propio (embed): primero se saca el video y se reproduce en el
+        // reproductor de la app. La WebView es el último recurso, no el primero.
         _uiState.update {
             it.copy(
                 playingServer = server,
                 playingTitle = title,
-                isPreparingServer = false,
+                isPreparingServer = true,
                 motorMensaje = null,
-                sitioEnMotor = true
+                sitioEnMotor = false
             )
         }
+        val pageUrl = episode?.url ?: media?.url ?: server.url
+        viewModelScope.launch { buscarVideoDelServidor(server, pageUrl) }
     }
 
     /** Vuelve a intentar sacar el enlace del servidor que está sonando. */
@@ -533,6 +534,7 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
             it.copy(
                 isPreparingServer = true,
                 motorMensaje = null,
+                sitioEnMotor = false,
                 intentosMotor = it.intentosMotor + 1
             )
         }
@@ -550,10 +552,11 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
             if (actual.playingServer?.url != server.url) {
                 actual
             } else if (directo == null) {
+                // Último recurso: el player del sitio dentro de la app (con anuncios cortados).
                 actual.copy(
                     isPreparingServer = false,
-                    motorMensaje = "No se pudo sacar el video de " +
-                        "${server.name.ifBlank { "este servidor" }}. Probá otro servidor o reintentá."
+                    motorMensaje = null,
+                    sitioEnMotor = true
                 )
             } else {
                 actual.copy(
