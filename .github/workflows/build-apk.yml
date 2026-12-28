@@ -95,6 +95,8 @@ jobs:
 
   # ---- SONDA: consulta el sitio desde el runner y deja el resultado en el repositorio ----
   sonda:
+    # Después del build: así el APK y la sonda no se pelean por el push.
+    needs: build
     runs-on: ubuntu-latest
     steps:
       - name: Descargar el proyecto
