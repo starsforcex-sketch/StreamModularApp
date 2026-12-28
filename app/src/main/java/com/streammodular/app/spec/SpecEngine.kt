@@ -774,7 +774,7 @@ class SpecEngine(
      * Capítulos publicados por la API interna del sitio.
      *
      * Tres casos, todos opcionales para que las planillas viejas sigan igual:
-     *  - `metodo: "post"`: el endpoint exige POST con `_token` (JKAnime y clones).
+     *  - `metodo: "post"`: el endpoint exige POST con `_token` (plantillas tipo Laravel).
      *  - `token` / `identificador`: se leen del HTML de la ficha con un selector CSS.
      *  - `porPagina` + `{pagina}` + `total` + `lista`: el endpoint devuelve de a tandas y
      *    hay que pedir el resto. Las páginas se piden **en paralelo**, nunca una por una.
@@ -1345,7 +1345,7 @@ class SpecEngine(
     }
 
     /**
-     * Miniatura del capítulo. Muchos sitios (JKAnime y clones) publican sólo el nombre del
+     * Miniatura del capítulo. Algunos sitios publican sólo el nombre del
      * archivo (`jkvideo_abc.jpg`): sin `imagenBase` no se puede armar la dirección y se
      * prefiere la tarjeta sin imagen antes que una ruta inventada que no carga.
      */
@@ -1387,7 +1387,7 @@ class SpecEngine(
         if (html.isBlank()) return emptyList()
         val planned = parseServersPlanned(spec, pageUrl, html)
         if (planned.isNotEmpty()) return planned
-        // Direcciones en base64 dentro de un array JS (JKAnime). Se leen aparte para no
+        // Direcciones en base64 dentro de un array JS. Se leen aparte para no
         // depender de que el literal de JavaScript sea JSON válido.
         val enBase64 = serversDesdeRemoteBase64(pageUrl, html)
         if (enBase64.isNotEmpty()) return enBase64
@@ -1438,7 +1438,7 @@ class SpecEngine(
 
     /**
      * Servidores entregados como objetos JavaScript con la dirección en base64:
-     * `{remote: "aHR0cHM6…", slug: "…", server: "VOE", lang: 3, size: "59 MB"}` (JKAnime).
+     * `{remote: "aHR0cHM6…", slug: "…", server: "VOE", lang: 3, size: "59 MB"}`.
      * Si la dirección no decodifica a http(s), el objeto se descarta.
      */
     fun serversDesdeRemoteBase64(pageUrl: String, html: String): List<VideoServer> {
@@ -1524,7 +1524,7 @@ class SpecEngine(
         val campoHost = obj.stringOf("server", "name", "label", "title", "servidor", "host")
         val name = campoHost?.takeIf { !it.startsWith("http") } ?: "Servidor ${index + 1}"
         val raw = obj.stringOf("url", "file", "link", "embed", "src", "video")
-            // JKAnime y clones publican la dirección en base64 dentro de "remote".
+            // Algunos sitios publican la dirección en base64 dentro de "remote".
             ?: obj.stringOf("remote", "remoto")?.let { valor ->
                 val texto = valor.trim()
                 if (texto.startsWith("http")) texto
@@ -1540,7 +1540,7 @@ class SpecEngine(
     }
 
     private fun buildServer(name: String, rawUrl: String, pageUrl: String): VideoServer? {
-        // Si el sitio publicó la dirección en base64 (JKAnime y clones), acá se abre.
+        // Si el sitio publicó la dirección en base64, acá se abre.
         val clean = decodificarBase64SiEsUrl(rawUrl.replace("\\/", "/")).trim()
         val url = StreamUrlUtils.resolveUrl(pageUrl, clean) ?: return null
         if (!url.startsWith("http")) return null
