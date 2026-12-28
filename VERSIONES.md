@@ -10,8 +10,8 @@ tal cual estaba, código y APK incluidos.
 |---|---|
 | Etiqueta | `v2.3` |
 | Fecha | 28-12-2026 |
-| APK | `apk/streammodular-prueba.apk` |
-| md5 | _se completa al compilar_ |
+| APK | `apk/streammodular-prueba.apk` · 6.360.011 B |
+| md5 | `885841f89b3fe77de39d8105245cc602` |
 
 - Las ventanas emergentes ya no secuestran la página del reproductor: se abren en una
   WebView aparte, colgada detrás y vigilada (`setSupportMultipleWindows`).
