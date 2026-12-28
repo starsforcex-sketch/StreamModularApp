@@ -14,8 +14,8 @@ android {
         minSdk = 26
         targetSdk = 35
         // 2.1 es la base de trabajo: se sube en cada tanda de cambios (2.2, 2.3...).
-        versionCode = 21
-        versionName = "2.1"
+        versionCode = 22
+        versionName = "2.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -85,26 +85,7 @@ android {
     buildFeatures {
         compose = true
     }
-
-    // Las planillas viven en /planes (a la vista, fáciles de editar) y se copian a los
-    // assets en cada build: una actualización de la app trae la planilla al día.
-    sourceSets.getByName("main").assets.srcDir(
-        layout.buildDirectory.dir("planillasAssets")
-    )
 }
-
-val planillasCopiadas = layout.buildDirectory.dir("planillasAssets")
-val copiarPlanillas = tasks.register<Copy>("copiarPlanillas") {
-    from(rootProject.file("planes")) {
-        include("*.json")
-        exclude("PLANTILLA-GENERAL.json")
-        exclude("*.min.json")
-    }
-    into(planillasCopiadas.map { it.dir("planillas") })
-}
-tasks.named("preBuild") { dependsOn(copiarPlanillas) }
-tasks.matching { it.name.startsWith("merge") && it.name.endsWith("Assets") }
-    .configureEach { dependsOn(copiarPlanillas) }
 
 configurations.configureEach {
     // Alguna dependencia de MoonGetter arrastra OkHttp 5, que exige compileSdk 37.

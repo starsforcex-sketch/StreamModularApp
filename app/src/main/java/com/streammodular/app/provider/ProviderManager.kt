@@ -61,7 +61,7 @@ class ProviderManager(
 
     init {
         loadModules()
-        intentarSeguro { actualizarPlantillasIncluidas() }
+        limpiarModulosDeFabrica()
         loadResolvers()
         // MoonGetter, si está disponible, cubre los hostings que no tenemos portados.
         intentarSeguro { MoonGetterBridge.iniciar(appContext) }
@@ -93,6 +93,20 @@ class ProviderManager(
             }
             saveModules()
         }
+    }
+
+    /**
+     * Limpieza de una sola vez (2.2): las versiones anteriores traían la planilla de un
+     * sitio instalada de fábrica. Ahora la app arranca limpia y cada uno pega la suya.
+     * Se ejecuta una sola vez y no vuelve a tocar nada.
+     */
+    private fun limpiarModulosDeFabrica() {
+        if (prefs.getInt("limpieza_modulos", 0) >= 22) return
+        if (modules.isNotEmpty()) {
+            modules.clear()
+            saveModules()
+        }
+        prefs.edit().putInt("limpieza_modulos", 22).apply()
     }
 
     private fun saveModules() {
@@ -211,30 +225,6 @@ class ProviderManager(
      * sobre los módulos que ya existen (mismo sitio) si traen una versión más alta.
      * No se crean módulos nuevos: la app sigue arrancando como la dejó el usuario.
      */
-    private fun actualizarPlantillasIncluidas() {
-        val incluidas = com.streammodular.app.spec.PlantillasIncluidas.leer(appContext)
-        if (incluidas.isEmpty() || modules.isEmpty()) return
-        var cambio = false
-        for ((spec, texto) in incluidas) {
-            val index = modules.indexOfFirst {
-                it.moduleType == ModuleType.SPEC && mismoSitio(it.baseUrl, spec.baseUrl)
-            }
-            if (index == -1) continue
-            val versionActual = SpecModule.parse(modules[index].specJson)?.modulo?.version ?: 0
-            if (spec.modulo.version <= versionActual) continue
-            modules[index] = modules[index].copy(
-                name = spec.nombre.ifBlank { modules[index].name },
-                baseUrl = spec.baseUrl,
-                specJson = texto
-            )
-            cambio = true
-        }
-        if (cambio) {
-            invalidarCatalogo()
-            saveModules()
-        }
-    }
-
     /** ¿Las dos URLs son el mismo sitio (vww.animeflv.one / animeflv.one)? */
     private fun mismoSitio(uno: String, otro: String): Boolean {
         fun limpio(url: String) = url.trim().lowercase()

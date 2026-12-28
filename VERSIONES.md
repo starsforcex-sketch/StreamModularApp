@@ -4,6 +4,23 @@ Cada versión queda anclada con una etiqueta de git (`v2.1`, `v2.2`, …). Para 
 una anterior alcanza con pedirlo: se hace `git reset --hard <etiqueta>` y la app vuelve
 tal cual estaba, código y APK incluidos.
 
+## 2.2 — arranca limpio
+
+| | |
+|---|---|
+| Etiqueta | `v2.2` |
+| Fecha | 28-12-2026 |
+| APK | `apk/streammodular-prueba.apk` |
+| md5 | _se completa al compilar_ |
+
+- La app **no trae ninguna planilla activada**: Inicio arranca vacío y se pega el JSON
+  propio desde Configuración.
+- Se quitó el refresco automático de planillas incluidas (`PlantillasIncluidas`) y la
+  copia de `/planes` a los assets del APK. La carpeta `/planes` queda sólo como
+  referencia y plantilla.
+- Limpieza de una sola vez al actualizar: borra los módulos que las versiones anteriores
+  instalaban de fábrica, así también queda limpia la instalación existente.
+
 ## 2.1 — base de trabajo
 
 | | |
