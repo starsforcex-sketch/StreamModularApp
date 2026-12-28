@@ -1,0 +1,42 @@
+# Versiones de StreamModular
+
+Cada versión queda anclada con una etiqueta de git (`v2.1`, `v2.2`, …). Para volver a
+una anterior alcanza con pedirlo: se hace `git reset --hard <etiqueta>` y la app vuelve
+tal cual estaba, código y APK incluidos.
+
+## 2.1 — base de trabajo
+
+| | |
+|---|---|
+| Etiqueta | `v2.1` |
+| Fecha | 28-12-2026 |
+| APK | `apk/streammodular-prueba.apk` · 6.362.307 B |
+| md5 | `32dc24daf05b1ee79599c4361272459a` |
+| Firma (SHA-256) | `10:F8:2A:C4:9A:B8:9C:10:3F:9C:D5:70:A7:25:A4:CB:4C:7E:F2:3D:14:72:D2:E5:EE:5C:AD:53:E2:11:C4:8E` |
+
+Qué incluye:
+
+- Atrae la lista de capítulos fuera del hilo de la pantalla y la muestra apenas se lee
+  (sin esperar la resolución de servidores).
+- Atrás: la ficha se abre y se cierra con un solo estado del ViewModel, y atiende su
+  propio botón de retroceder.
+- El motor invisible (WebView de extracción) se cuelga **detrás** de la app y se
+  descolga siempre: ya no tapa ni se come los toques.
+- Inicio con una sola lista, sin divisiones Películas/Series.
+- Texto de las páginas sin entidades HTML (`&iacute;`, `&nbsp;`) ni acentos rotos.
+- Cancelación real de las corrutinas (`intentarSeguro`) y sin fugas de WebView.
+- Firma fija: las actualizaciones se instalan encima de la versión instalada.
+
+## Cómo sigue
+
+- Cada tanda de cambios sube la versión: 2.2, 2.3, …
+- Si una versión nueva no gusta, se regresa a la etiqueta anterior y se sigue desde ahí.
+
+## Notas para no repetir errores
+
+- **Firma fija**: si se borra `firma/streammodular.p12` o se regenera, la clave cambia y
+  Android rechaza instalar la nueva versión encima (hay que desinstalar una vez).
+- **No colgar WebViews adelante de la interfaz**: van detrás y se descolgan al terminar.
+  Cuando quedaban adelante se comían los toques de la barra superior.
+- **No cargar el sitio en el hilo principal**: la pantalla se congela y ningún botón
+  responde hasta que termina.
