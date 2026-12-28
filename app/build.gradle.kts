@@ -19,6 +19,23 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    // Firma FIJA de la app: sin esto, cada compilación en el servidor firmaba con una
+    // clave nueva y Android rechazaba la actualización sobre la app ya instalada.
+    // La clave vive en /firma (repositorio privado de uso personal).
+    val firma = rootProject.file("firma/streammodular.p12")
+
+    signingConfigs {
+        if (firma.exists()) {
+            create("fija") {
+                storeFile = firma
+                storeType = "PKCS12"
+                storePassword = "streammodular2026"
+                keyAlias = "streammodular"
+                keyPassword = "streammodular2026"
+            }
+        }
+    }
+
     buildTypes {
         release {
             // Se vuelve a R8 (build liviano): el recorte estaba apagado sólo por el
@@ -29,8 +46,12 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            // Se firma con la clave de debug para poder instalarlo directamente.
-            signingConfig = signingConfigs.getByName("debug")
+            // Con la clave fija la actualización se instala encima de la anterior.
+            signingConfig = if (firma.exists()) {
+                signingConfigs.getByName("fija")
+            } else {
+                signingConfigs.getByName("debug")
+            }
         }
     }
 
