@@ -1,0 +1,14 @@
+Firma fija de la app (StreamModular).
+
+Por qué existe: cada compilación en el servidor generaba una clave de debug nueva,
+así que Android rechazaba instalar la nueva versión encima de la anterior. Con esta
+clave fija todas las compilaciones comparten firma y las actualizaciones se instalan
+como corresponde.
+
+- Archivo: streammodular.p12 (PKCS12)
+- Alias:   streammodular
+- Clave:   streammodular2026
+- SHA256:  10:F8:2A:C4:9A:B8:9C:10:3F:9C:D5:70:A7:25:A4:CB:4C:7E:F2:3D:14:72:D2:E5:EE:5C:AD:53:E2:11:C4:8E
+
+No borrar ni regenerar: si cambia la clave, hay que desinstalar la app para instalar
+la siguiente versión.

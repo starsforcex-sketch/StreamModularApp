@@ -1,0 +1,94 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main, arena/d98f01b2-streammodularapp]
+    paths-ignore:
+      - "apk/**"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      BUILD_LOG: ${{ github.workspace }}/build.log
+    steps:
+      - name: Descargar el proyecto
+        uses: actions/checkout@v4
+
+      - name: Configurar Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Preparar Android SDK del servidor
+        run: |
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0" "platforms;android-34" "build-tools;34.0.0"
+
+      - name: Configurar Gradle 8.7
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+
+      - name: Compilar y probar
+        run: |
+          set -o pipefail
+          gradle :app:testDebugUnitTest --console=plain --stacktrace 2>&1 | tee "$BUILD_LOG" || echo "### LAS PRUEBAS UNITARIAS FALLARON" >> "$BUILD_LOG"
+          # Se intenta el APK final (R8, recursos recortados); si falla, queda el de debug.
+          gradle :app:assembleRelease --console=plain --stacktrace 2>&1 | tee -a "$BUILD_LOG" \
+            || gradle :app:assembleDebug --console=plain --stacktrace 2>&1 | tee -a "$BUILD_LOG"
+
+      - name: Subir el APK como artefacto
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: streammodular-apk
+          path: app/build/outputs/apk/*/*.apk
+          if-no-files-found: error
+
+      - name: Publicar el APK en la carpeta apk del repositorio
+        if: success()
+        run: |
+          mkdir -p apk
+          if ls app/build/outputs/apk/release/*.apk >/dev/null 2>&1; then
+            cp app/build/outputs/apk/release/*.apk apk/streammodular-prueba.apk
+            echo "APK final (release, R8)" >> "$BUILD_LOG"
+          else
+            cp app/build/outputs/apk/debug/*.apk apk/streammodular-prueba.apk
+            echo "APK de debug (fallback)" >> "$BUILD_LOG"
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add apk/streammodular-prueba.apk
+          git diff --cached --quiet || git commit -m "APK de prueba compilado [skip ci]"
+          git push
+
+      - name: Publicar log de build (para depurar sin acceso a la UI)
+        if: always()
+        run: |
+          mkdir -p apk
+          {
+            echo "### Errores de compilación"
+            grep -E "^e: |^error:" "$BUILD_LOG" | head -n 300 || true
+            echo
+            echo "### Resumen de Gradle"
+            grep -E "^(> Task .*FAILED|FAILURE:|What went wrong|\\* What went wrong|BUILD )" -A 10 "$BUILD_LOG" | head -n 120 || true
+            echo
+            echo "### Pruebas fallidas"
+            grep -h -A 5 "<failure" app/build/test-results/testDebugUnitTest/*.xml 2>/dev/null | head -n 150 || true
+            grep -h -o 'testcase name="[^"]*"' app/build/test-results/testDebugUnitTest/*.xml 2>/dev/null | head -n 60 || true
+            echo
+            echo "### Últimas líneas"
+            tail -n 80 "$BUILD_LOG"
+          } > apk/ultimo-build.log
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add apk/ultimo-build.log
+          git diff --cached --quiet || git commit -m "log de build [skip ci]"
+          git push

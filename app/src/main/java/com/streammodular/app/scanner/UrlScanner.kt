@@ -19,6 +19,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
+import com.streammodular.app.util.intentarSeguro
 
 class UrlScanner(
     private val httpClient: HttpClient = HttpClient(),
@@ -512,14 +513,14 @@ class UrlScanner(
 
     private fun JsonObject.str(key: String): String? {
         val value: JsonElement = this[key] ?: return null
-        return runCatching { value.jsonPrimitive.content }.getOrNull()?.takeIf { it.isNotBlank() }
+        return intentarSeguro { value.jsonPrimitive.content }.getOrNull()?.takeIf { it.isNotBlank() }
     }
 
     private fun extractSubdomainsAndRoutes(
         pageUrl: String,
         doc: Document
     ): Pair<List<String>, List<String>> {
-        val baseUri = runCatching { java.net.URI(pageUrl) }.getOrNull() ?: return emptyList<String>() to emptyList()
+        val baseUri = intentarSeguro { java.net.URI(pageUrl) }.getOrNull() ?: return emptyList<String>() to emptyList()
         val baseHost = baseUri.host?.lowercase()?.removePrefix("www.") ?: return emptyList<String>() to emptyList()
         val hostParts = baseHost.split(".")
         val rootDomain = if (hostParts.size >= 2) {
@@ -548,7 +549,7 @@ class UrlScanner(
         }
 
         for (url in candidateUrls) {
-            val uri = runCatching { java.net.URI(url) }.getOrNull() ?: continue
+            val uri = intentarSeguro { java.net.URI(url) }.getOrNull() ?: continue
             val host = uri.host?.lowercase() ?: continue
             val cleanHost = host.removePrefix("www.")
 

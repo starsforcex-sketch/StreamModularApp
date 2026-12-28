@@ -2,8 +2,10 @@ package com.streammodular.app.network
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import java.util.concurrent.TimeUnit
 
 data class HttpResponseData(
@@ -40,6 +42,37 @@ class HttpClient(
                 statusCode = response.code,
                 contentType = contentType,
                 body = body
+            )
+        }
+    }
+
+    /** POST de formulario (muchos sitios piden sus servidores por AJAX). */
+    suspend fun postForm(
+        url: String,
+        form: Map<String, String>,
+        headers: Map<String, String> = emptyMap()
+    ): HttpResponseData = withContext(Dispatchers.IO) {
+        val cuerpo = form.entries.joinToString("&") { (k, v) ->
+            java.net.URLEncoder.encode(k, "UTF-8") + "=" + java.net.URLEncoder.encode(v, "UTF-8")
+        }
+        val requestBuilder = Request.Builder()
+            .url(url)
+            .post(cuerpo.toRequestBody("application/x-www-form-urlencoded".toMediaType()))
+            .header(
+                "User-Agent",
+                "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+            )
+            .header("Accept", "text/html,application/json;q=0.9,*/*;q=0.8")
+            .header("X-Requested-With", "XMLHttpRequest")
+
+        headers.forEach { (k, v) -> requestBuilder.header(k, v) }
+
+        client.newCall(requestBuilder.build()).execute().use { response ->
+            HttpResponseData(
+                url = response.request.url.toString(),
+                statusCode = response.code,
+                contentType = response.header("Content-Type").orEmpty(),
+                body = response.body?.string().orEmpty()
             )
         }
     }
