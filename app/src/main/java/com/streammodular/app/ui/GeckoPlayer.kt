@@ -40,7 +40,6 @@ import kotlinx.coroutines.delay
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoView
-import org.mozilla.geckoview.WebExtension
 
 /**
  * Motor de navegador de la app (GeckoView, el de Firefox).
@@ -77,8 +76,8 @@ object MotorGecko {
         if (extensionLista) return
         extensionLista = true
         runCatching {
-            val extension = WebExtension("resource://android/assets/messaging/")
-            motor.webExtensionController.install(extension)
+            // La extensión viaja dentro del APK (assets/messaging).
+            motor.webExtensionController.install("resource://android/assets/messaging/")
         }
     }
 }
