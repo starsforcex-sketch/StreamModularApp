@@ -1,19 +1,19 @@
 ### Errores de compilación
 
 ### Resumen de Gradle
-BUILD SUCCESSFUL in 1m 55s
+BUILD SUCCESSFUL in 2m
 23 actionable tasks: 23 executed
 > Task :app:checkKotlinGradlePluginConfigurationErrors SKIPPED
 > Task :app:copiarPlanillas UP-TO-DATE
 > Task :app:preBuild UP-TO-DATE
 > Task :app:preReleaseBuild UP-TO-DATE
-> Task :app:checkReleaseAarMetadata
 > Task :app:generateReleaseResValues
+> Task :app:checkReleaseAarMetadata
 > Task :app:mapReleaseSourceSetPaths
 > Task :app:generateReleaseResources
 > Task :app:packageReleaseResources
 --
-BUILD SUCCESSFUL in 3m 12s
+BUILD SUCCESSFUL in 3m 6s
 51 actionable tasks: 50 executed, 1 up-to-date
 APK final (release, R8)
 
@@ -155,8 +155,8 @@ WARNING: R8: An error occurred when parsing kotlin metadata. This normally happe
 > Task :app:packageRelease
 > Task :app:createReleaseApkListingFileRedirect
 > Task :app:assembleRelease
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1798481340759.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1798482322736.json
 
-BUILD SUCCESSFUL in 3m 12s
+BUILD SUCCESSFUL in 3m 6s
 51 actionable tasks: 50 executed, 1 up-to-date
 APK final (release, R8)
