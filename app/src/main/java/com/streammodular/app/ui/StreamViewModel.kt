@@ -42,6 +42,8 @@ data class StreamUiState(
     val resolvingServerUrl: String? = null,
     val scanResult: UrlScanResult? = null,
     val selectedMedia: MediaItem? = null,
+    /** La ficha está abierta. Vive acá para que la flecha y el "atrás" hagan lo mismo. */
+    val fichaAbierta: Boolean = false,
     val isLoadingDetails: Boolean = false,
     val activeServers: List<VideoServer> = emptyList(),
     val expandedEpisodeId: String? = null,
@@ -257,6 +259,7 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update {
             it.copy(
                 selectedMedia = item,
+                fichaAbierta = true,
                 activeServers = item.servers,
                 expandedEpisodeId = null,
                 extractingEpisodeIds = emptySet(),
@@ -738,6 +741,7 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update {
             it.copy(
                 selectedMedia = null,
+                fichaAbierta = false,
                 activeServers = emptyList(),
                 expandedEpisodeId = null,
                 extractingEpisodeIds = emptySet(),

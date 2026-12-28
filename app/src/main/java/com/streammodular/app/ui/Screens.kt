@@ -1,5 +1,6 @@
 package com.streammodular.app.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -765,6 +766,9 @@ fun MediaDetailScreen(
     onExtractAllEpisodes: () -> Unit,
     onPlayServer: (VideoServer, String) -> Unit
 ) {
+    // La ficha responde al atrás por su cuenta: no depende de ningún estado de afuera.
+    BackHandler { onBack() }
+
     var mostrarDiagnostico by remember { mutableStateOf(false) }
     val seasons = remember(media.episodes) {
         media.episodes.map { it.seasonNumber }.distinct().sorted()
@@ -786,8 +790,15 @@ fun MediaDetailScreen(
                     Text(media.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver")
+                    IconButton(
+                        onClick = onBack,
+                        modifier = Modifier.size(52.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Volver",
+                            modifier = Modifier.size(26.dp)
+                        )
                     }
                 },
                 actions = {

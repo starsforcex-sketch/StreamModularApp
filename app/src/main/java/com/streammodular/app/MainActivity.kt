@@ -160,7 +160,6 @@ fun StreamModularAppRoot(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
-    var showDetailScreen by rememberSaveable { mutableIntStateOf(0) }
     val snackbarHostState = remember { SnackbarHostState() }
 
     val navTabs = remember {
@@ -184,10 +183,7 @@ fun StreamModularAppRoot(
     BackHandler {
         when {
             uiState.playingServer != null -> viewModel.closePlayer()
-            showDetailScreen == 1 -> {
-                showDetailScreen = 0
-                viewModel.cerrarFicha()
-            }
+            uiState.fichaAbierta -> viewModel.cerrarFicha()
             uiState.searchQuery.isNotBlank() -> viewModel.updateSearchQuery("")
             selectedTab != 0 -> selectedTab = 0
             else -> onSalir()
@@ -212,7 +208,7 @@ fun StreamModularAppRoot(
     }
 
     val selectedMedia = uiState.selectedMedia
-    if (showDetailScreen == 1 && selectedMedia != null) {
+    if (uiState.fichaAbierta && selectedMedia != null) {
         MediaDetailScreen(
             media = selectedMedia,
             servers = uiState.activeServers,
@@ -222,10 +218,7 @@ fun StreamModularAppRoot(
             extractingEpisodeIds = uiState.extractingEpisodeIds,
             onToggleFavorite = { viewModel.toggleFavorite(selectedMedia.id) },
             onReload = viewModel::reloadDetails,
-            onBack = {
-                showDetailScreen = 0
-                viewModel.cerrarFicha()
-            },
+            onBack = viewModel::cerrarFicha,
             onSelectEpisode = { ep ->
                 viewModel.extractServersForEpisode(ep, selectedMedia.providerId)
             },
@@ -306,7 +299,6 @@ fun StreamModularAppRoot(
                     onRefresh = { viewModel.loadCatalogs(force = true) },
                     onItemClick = { item ->
                         viewModel.openMediaDetails(item)
-                        showDetailScreen = 1
                     },
                     onGoToModules = { selectedTab = 3 }
                 )
@@ -314,14 +306,12 @@ fun StreamModularAppRoot(
                     uiState = uiState,
                     onItemClick = { item ->
                         viewModel.openMediaDetails(item)
-                        showDetailScreen = 1
                     }
                 )
                 2 -> HistoryScreen(
                     uiState = uiState,
                     onOpen = { entry ->
                         viewModel.openWatched(entry)
-                        showDetailScreen = 1
                     },
                     onRemove = { entry ->
                         viewModel.removeWatched(entry.mediaId, entry.episodeId)
