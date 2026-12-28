@@ -138,12 +138,64 @@ class SpecEngine(
         val url = spec.absolute(route.replace("{q}", java.net.URLEncoder.encode(query, "UTF-8")))
         var html = fetch(url, mapOf("Referer" to spec.baseUrl))
         if (html.isBlank()) return emptyList()
-        val cardSelector = spec.buscador.tarjeta.ifBlank { spec.inicio.tarjeta}
+        // Algunos buscadores contestan JSON (el autocompletado del sitio) en vez de HTML.
+        val recortado = html.trimStart()
+        if (recortado.startsWith("[") || recortado.startsWith("{")) {
+            val delJson = itemsDesdeJson(html, url, MediaType.SERIES)
+            if (delJson.isNotEmpty()) return delJson
+        }
+        val cardSelector = spec.buscador.tarjeta.ifBlank { spec.inicio.tarjeta }
         if (parseCatalog(spec, url, html, MediaType.MOVIE, cardSelector).isEmpty()) {
             val renderizado = fetchRenderizado(url)
             if (renderizado.isNotBlank()) html = renderizado
         }
         return parseCatalog(spec, url, html, MediaType.MOVIE, cardSelector)
+    }
+
+    /**
+     * Resultados de búsqueda que llegan en JSON: se buscan los objetos que tengan un título y
+     * una dirección. Los nombres de las claves cambian en cada sitio, así que se prueban las
+     * habituales y se recorre el árbol entero (las listas suelen venir anidadas).
+     */
+    fun itemsDesdeJson(cuerpo: String, pageUrl: String, tipo: MediaType): List<MediaItem> {
+        val raiz = runCatching { json.parseToJsonElement(cuerpo) }.getOrNull() ?: return emptyList()
+        val salida = mutableListOf<MediaItem>()
+
+        fun recorrer(elemento: JsonElement, profundidad: Int) {
+            if (profundidad > 6) return
+            when (elemento) {
+                is JsonArray -> elemento.forEach { recorrer(it, profundidad + 1) }
+                is JsonObject -> {
+                    val titulo = elemento.stringOf("title", "name", "titulo", "nombre", "text")
+                        ?.trim().orEmpty()
+                    val enlace = elemento.stringOf("url", "link", "href", "slug", "enlace", "uri")
+                        ?.trim().orEmpty()
+                    if (titulo.length > 1 && enlace.isNotBlank()) {
+                        val absoluto = when {
+                            enlace.startsWith("http") -> enlace
+                            enlace.startsWith("/") -> StreamUrlUtils.resolveUrl(pageUrl, enlace)
+                            else -> StreamUrlUtils.resolveUrl(pageUrl, "/$enlace")
+                        }
+                        if (!absoluto.isNullOrBlank() && absoluto.startsWith("http")) {
+                            val poster = elemento.stringOf("image", "poster", "img", "thumbnail", "cover", "portada")
+                            salida += MediaItem(
+                                id = absoluto.hashCode().toString(),
+                                title = limpiarTitulo(titulo),
+                                url = absoluto,
+                                posterUrl = poster?.let { StreamUrlUtils.resolveUrl(pageUrl, it) },
+                                type = tipo,
+                                providerId = ""
+                            )
+                        }
+                    }
+                    elemento.values.forEach { recorrer(it, profundidad + 1) }
+                }
+                else -> Unit
+            }
+        }
+
+        recorrer(raiz, 0)
+        return salida.distinctBy { it.url }.take(60)
     }
 
     suspend fun loadDetails(spec: SpecModule, pageUrl: String): MediaItem {
@@ -760,10 +812,12 @@ class SpecEngine(
 
         suspend fun pedir(pagina: Int): String {
             val destino = destinoDe(pagina)
-            val cabeceras = mapOf(
+            val cabeceras = mutableMapOf(
                 "Referer" to referer,
                 "X-Requested-With" to "XMLHttpRequest"
             )
+            // Laravel acepta el token por cabecera además del formulario: con las dos va seguro.
+            if (token.isNotBlank()) cabeceras["X-CSRF-TOKEN"] = token
             if (!contrato.usaPost) return fetch(destino, cabeceras)
             val formulario = linkedMapOf<String, String>()
             if (token.isNotBlank()) formulario["_token"] = token
@@ -771,9 +825,17 @@ class SpecEngine(
                 .getOrDefault("")
         }
 
-        val primera = pedir(1)
-        if (primera.isBlank()) return emptyList()
+        var primera = pedir(1)
         var items = episodiosDelJson(primera, contrato.lista)
+        // Si el POST no devolvió la lista (token vencido, ruta que sólo acepta GET…), se
+        // prueba la misma dirección por GET antes de darse por vencido.
+        if (items.isEmpty() && contrato.usaPost) {
+            val porGet = fetch(destinoDe(1), mapOf("Referer" to referer))
+            if (porGet.isNotBlank()) {
+                primera = porGet
+                items = episodiosDelJson(porGet, contrato.lista)
+            }
+        }
         if (items.isEmpty()) return emptyList()
 
         if (contrato.paginado) {
@@ -898,7 +960,61 @@ class SpecEngine(
                 providerId = spec.nombre
             )
         }
+        // Si los selectores de la planilla no encontraron ni una tarjeta, se buscan por su
+        // forma: Inicio y la búsqueda no pueden quedar vacíos porque el sitio cambió el HTML.
+        if (items.isEmpty()) return catalogoAutomatico(pageUrl, html, forcedType)
         return items.distinctBy { it.url }.take(150)
+    }
+
+    /**
+     * Catálogo de respaldo: reconoce tarjetas por su forma (un enlace que lleva una imagen y
+     * un título) sin depender de las clases del sitio. Se descartan las secciones del menú
+     * (géneros, estudio, horario, usuario…) para no llenar Inicio de enlaces que no son fichas.
+     */
+    fun catalogoAutomatico(pageUrl: String, html: String, forcedType: MediaType): List<MediaItem> {
+        if (html.isBlank()) return emptyList()
+        val doc = runCatching { Jsoup.parse(html, pageUrl) }.getOrNull() ?: return emptyList()
+        val descartes = listOf(
+            "/genero/", "/generos/", "/studio/", "/temporada/", "/idioma/", "/usuario/",
+            "/directorio", "/horario", "/comunidad", "/pedidos", "/aplicacion", "/estrenos",
+            "/top/", "/top?", "/buscar", "/ajax/", "/dash/", "/guardado", "/historial",
+            "/login", "/notificaciones", "/perfil", "/salir", "/rss", "/contacto", "/dmca"
+        )
+        val salida = mutableListOf<MediaItem>()
+        for (anchor in doc.select("a[href]").take(1500)) {
+            val href = anchor.attr("href").trim()
+            if (href.isBlank() || href.startsWith("#") || href.startsWith("javascript")) continue
+            val url = StreamUrlUtils.resolveUrl(pageUrl, href) ?: continue
+            if (!url.startsWith("http")) continue
+            val ruta = url.lowercase()
+            if (descartes.any { ruta.contains(it) }) continue
+
+            val imagen = anchor.selectFirst("img")
+            val fondo = anchor.selectFirst("[data-setbg]")
+            val poster = imagen?.let { imageUrl(it) }
+                ?: fondo?.attr("data-setbg")?.trim()?.takeIf { it.isNotBlank() }
+                ?: imageUrl(anchor)
+                ?: continue
+
+            val titulo = imagen?.attr("alt")?.trim().orEmpty()
+                .ifBlank { anchor.attr("title").trim() }
+                .ifBlank {
+                    anchor.selectFirst("h1, h2, h3, h4, h5, h6, .card-title, .title")
+                        ?.text()?.trim().orEmpty()
+                }
+                .ifBlank { anchor.text().trim() }
+            if (titulo.length < 2) continue
+
+            salida += MediaItem(
+                id = url.hashCode().toString(),
+                title = limpiarTitulo(titulo),
+                url = url,
+                posterUrl = StreamUrlUtils.resolveUrl(pageUrl, poster),
+                type = forcedType,
+                providerId = ""
+            )
+        }
+        return salida.distinctBy { it.url }.take(150)
     }
 
     // ---------------------------------------------------------------- ficha
