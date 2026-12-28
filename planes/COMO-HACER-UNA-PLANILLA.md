@@ -71,3 +71,44 @@ Antes de mirar `resolvers`, la app intenta:
 5. El embed en la WebView interna (siempre dentro de la app).
 
 Por eso una planilla mínima ya sirve: con `inicio`, `capitulos` y `servidores` alcanza.
+
+## Capítulos por API con token y paginado (JKAnime y clones)
+
+Hay sitios que no publican la lista de capítulos en el HTML: la piden por AJAX y exigen un
+token. Para esos, `capitulos` acepta estas claves extra (todas opcionales; si no están, todo
+funciona como antes):
+
+```json
+"capitulos": {
+  "tipo": "endpoint",
+  "metodo": "post",
+  "token": "meta[name=csrf-token]",
+  "identificador": "#guardar-anime",
+  "endpoint": "https://jkanime.net/ajax/episodes/{id}/{pagina}",
+  "total": "total",
+  "lista": "data",
+  "porPagina": 16,
+  "urlPatron": "{slug}/{n}/",
+  "imagenBase": "https://cdn.jkdesa.com/assets/images/animes/video/image_thumb/"
+}
+```
+
+- `metodo`: `get` (por defecto) o `post`. Con `post` se envía `_token`.
+- `token`: selector CSS del token dentro de la ficha (`content` del `meta`).
+- `identificador`: selector CSS del id de la serie; se lee de `data-anime`, `data-id`, `value`…
+  y se usa en el `{id}` del endpoint.
+- `{pagina}` en el endpoint activa el paginado: se pide la página 1, se lee `total` y el resto
+  se pide **en paralelo** (tope de 40 páginas).
+- `total` y `lista`: claves del JSON de respuesta (`total`, `data`).
+- `porPagina`: cuántos capítulos trae cada página.
+- `imagenBase`: prefijo para las miniaturas que vienen como nombre suelto (`abc.jpg`).
+
+Los servidores en base64 también se aceptan sin tocar nada:
+
+```js
+var servers = [{ remote: "aHR0cHM6Ly92b2Uuc3gvZS85eTNxbnR2dzJmeXY=", server: "VOE" }];
+```
+
+```json
+"servidores": { "tipo": "javascript", "variable": "var servers =" }
+```

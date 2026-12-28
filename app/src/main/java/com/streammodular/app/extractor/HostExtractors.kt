@@ -46,9 +46,11 @@ class HostExtractors(
             }
             host.contains("netu") || host.contains("hqq") || host.contains("waaw") ->
                 netu(server.url, referer)
-            host.contains("dood") || host.contains("ds2play") || host.contains("d000d") ->
+            host.contains("dood") || host.contains("ds2play") || host.contains("d000d") ||
+                host.contains("d-s.io") ->
                 doodstream(server.url, referer)
-            host.contains("mixdrop") -> mixdrop(server.url, referer)
+            host.contains("mixdrop") || host.contains("mxdrop") || host.contains("mdbekjwqa") ->
+                mixdrop(server.url, referer)
             host.contains("ok.ru") || host.contains("okru") -> {
                 val html = descargar(server.url, referer)
                 val delJson = fuentesOkru(html).map { (calidad, url) ->
@@ -69,7 +71,8 @@ class HostExtractors(
             host.contains("streamwish") || host.contains("vidhide") || host.contains("filelions") ||
                 host.contains("streamhide") || host.contains("hglink") || host.contains("smoothpre") ||
                 host.contains("vadbam") || host.contains("dhcplay") || host.contains("movearnpre") ||
-                host.contains("mmdplay") || host.contains("videowish") || host.contains("playerwish") ->
+                host.contains("mmdplay") || host.contains("videowish") || host.contains("playerwish") ||
+                host.contains("hgcloud") || host.contains("hglink") ->
                 desdePlayer(server.url, referer, server.name.ifBlank { "Streamwish" })
             else -> desdePlayer(server.url, referer, server.name)
         }
@@ -96,7 +99,8 @@ class HostExtractors(
     private fun necesitaNavegador(host: String): Boolean = listOf(
         "mixdrop", "filemoon", "byse", "streamwish", "vidhide", "movearnpre", "dhcplay",
         "filelions", "netu", "hqq", "waaw", "lulustream", "luluvdo", "vidguard", "listeamed",
-        "streamhide", "vidoza", "turbo", "vidmoly", "abyss", "streamhub", "streamvid"
+        "streamhide", "vidoza", "turbo", "vidmoly", "abyss", "streamhub", "streamvid",
+        "d-s.io", "mxdrop", "mdbekjwqa", "hgcloud", "dood", "byse"
     ).any { host.contains(it) }
 
     /** Busca el enlace de video en un HTML ya renderizado por el navegador. */
