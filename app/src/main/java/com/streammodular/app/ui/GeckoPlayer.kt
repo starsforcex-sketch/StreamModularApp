@@ -61,6 +61,7 @@ object MotorGecko {
     private const val PREFS = "stream_modular_prefs"
     private const val CLAVE_ABRIENDO = "gecko_abriendo"
     private const val CLAVE_DESHABILITADO = "gecko_deshabilitado"
+    private const val CLAVE_PREFERIDO = "gecko_preferido"
 
     @Volatile
     private var runtime: GeckoRuntime? = null
@@ -108,6 +109,17 @@ object MotorGecko {
         return true
     }
 
+    /** ¿El usuario eligió el motor avanzado? Por defecto se usa el reproductor interno. */
+    fun prefiereMotor(contexto: Context): Boolean =
+        contexto.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getBoolean(CLAVE_PREFERIDO, false)
+
+    fun preferirMotor(contexto: Context, si: Boolean) {
+        contexto.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putBoolean(CLAVE_PREFERIDO, si)
+            .apply()
+    }
+
     fun marcarAbriendo(contexto: Context) {
         contexto.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putBoolean(CLAVE_ABRIENDO, true)
@@ -144,8 +156,10 @@ fun GeckoPlayerScreen(
     val contexto = LocalContext.current
     var recarga by remember { mutableIntStateOf(0) }
     var cargando by remember(url, recarga) { mutableStateOf(true) }
+    // Se arranca con el reproductor interno, que dibuja siempre. El motor avanzado se
+    // activa con el botón "Motor" y, si falla, la app vuelve sola al interno.
     var usarRespaldo by remember(url, recarga) {
-        mutableStateOf(!MotorGecko.habilitado(contexto))
+        mutableStateOf(!MotorGecko.prefiereMotor(contexto) || !MotorGecko.habilitado(contexto))
     }
 
     EquipoDeReproduccion(
@@ -155,10 +169,14 @@ fun GeckoPlayerScreen(
         cargando = cargando,
         usarRespaldo = usarRespaldo,
         onCargando = { cargando = it },
-        onPedirRespaldo = { usarRespaldo = true },
+        onPedirRespaldo = {
+            MotorGecko.preferirMotor(contexto, false)
+            usarRespaldo = true
+        },
         onRecargar = { recarga++ },
         onProbarMotor = {
             MotorGecko.reintentarMotor(contexto)
+            MotorGecko.preferirMotor(contexto, true)
             usarRespaldo = false
             recarga++
         },
@@ -261,9 +279,9 @@ private fun EquipoDeReproduccion(
                 )
                 Text(
                     text = if (usarRespaldo) {
-                        "Reproductor de la app"
+                        "Reproductor de la app · anuncios bloqueados"
                     } else {
-                        "Reproductor del sitio dentro de la app"
+                        "Motor del sitio dentro de la app"
                     },
                     color = Color.White.copy(alpha = 0.6f),
                     fontSize = 11.sp,
@@ -292,58 +310,94 @@ private fun EquipoDeReproduccion(
 }
 
 /**
- * Reproductor interno del sistema, con la misma limpieza de anuncios que el motor.
- * Es la red de seguridad: si GeckoView no arranca en un teléfono, el video igual se ve.
+ * Reproductor de la app (motor del sistema). Es el que dibuja siempre: carga el player del
+ * sitio, corta las peticiones de publicidad antes de que se descarguen, ignora las ventanas
+ * emergentes y arranca el video solo. Nunca sale a un navegador externo.
  */
-@SuppressLint("SetJavaScriptEnabled")
 @Composable
 private fun RespaldoInterno(url: String, recarga: Int) {
-    AndroidView(
-        modifier = Modifier.fillMaxSize(),
-        factory = { ctx ->
-            val contenedor = FrameLayout(ctx)
-            val vista = WebView(ctx)
-            runCatching {
-                vista.settings.apply {
-                    javaScriptEnabled = true
-                    domStorageEnabled = true
-                    databaseEnabled = true
-                    mediaPlaybackRequiresUserGesture = false
-                    loadsImagesAutomatically = true
-                    cacheMode = android.webkit.WebSettings.LOAD_NO_CACHE
-                }
-                vista.webViewClient = object : WebViewClient() {
-                    override fun onPageFinished(view: WebView, direccion: String) {
-                        runCatching { view.evaluateJavascript(JS_ORDEN, null) }
-                    }
-                }
-                vista.webChromeClient = object : WebChromeClient() {
-                    // Ventanas emergentes del sitio: se ignoran (nunca salen de la app).
-                    override fun onCreateWindow(
-                        view: WebView,
-                        isDialog: Boolean,
-                        isUserGesture: Boolean,
-                        resultMsg: android.os.Message
-                    ): Boolean = true
+    androidx.compose.runtime.key(recarga) {
+        AndroidView(
+            modifier = Modifier.fillMaxSize(),
+            factory = { ctx -> crearReproductor(ctx, url) }
+        )
+    }
+}
+
+@SuppressLint("SetJavaScriptEnabled")
+private fun crearReproductor(ctx: Context, url: String): FrameLayout {
+    val contenedor = FrameLayout(ctx)
+    val vista = WebView(ctx)
+    runCatching {
+        vista.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            databaseEnabled = true
+            mediaPlaybackRequiresUserGesture = false
+            javaScriptCanOpenWindowsAutomatically = false
+            setSupportMultipleWindows(false)
+            cacheMode = android.webkit.WebSettings.LOAD_NO_CACHE
+        }
+        android.webkit.CookieManager.getInstance().setAcceptCookie(true)
+        android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(vista, true)
+        vista.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(
+                view: WebView,
+                request: android.webkit.WebResourceRequest
+            ): android.webkit.WebResourceResponse? {
+                // Los anuncios ni siquiera se descargan: sin ellos no hay carteles que tapen.
+                val destino = request.url?.toString().orEmpty()
+                return if (com.streammodular.app.extractor.FiltroServidores.esAnuncio(destino)) {
+                    respuestaVacia()
+                } else {
+                    null
                 }
             }
-            contenedor.addView(
-                vista,
-                FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT
-                )
-            )
-            runCatching { vista.loadUrl(url) }
-            contenedor
-        },
-        update = { contenedor ->
-            if (recarga > 0) {
-                runCatching { (contenedor.getChildAt(0) as? WebView)?.reload() }
+
+            override fun shouldOverrideUrlLoading(
+                view: WebView,
+                request: android.webkit.WebResourceRequest
+            ): Boolean {
+                val destino = request.url?.toString().orEmpty()
+                if (!destino.startsWith("http")) return true
+                return com.streammodular.app.extractor.FiltroServidores.esAnuncio(destino)
+            }
+
+            override fun onPageFinished(view: WebView, direccion: String) {
+                for (retraso in listOf(300L, 900L, 1_800L, 3_000L, 5_000L, 8_000L)) {
+                    view.postDelayed({
+                        runCatching { view.evaluateJavascript(JS_ORDEN, null) }
+                    }, retraso)
+                }
             }
         }
+        vista.webChromeClient = object : WebChromeClient() {
+            // Ventanas emergentes del sitio: se descartan (nunca salen de la app).
+            override fun onCreateWindow(
+                view: WebView,
+                isDialog: Boolean,
+                isUserGesture: Boolean,
+                resultMsg: android.os.Message
+            ): Boolean = true
+        }
+    }
+    contenedor.addView(
+        vista,
+        FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT
+        )
     )
+    runCatching { vista.loadUrl(url) }
+    return contenedor
 }
+
+private fun respuestaVacia(): android.webkit.WebResourceResponse =
+    android.webkit.WebResourceResponse(
+        "text/plain",
+        "utf-8",
+        java.io.ByteArrayInputStream(ByteArray(0))
+    )
 
 /** Misma limpieza que la extensión del motor: cierra carteles y arranca el video. */
 internal const val JS_ORDEN = """

@@ -65,6 +65,8 @@
 -keep class org.mozilla.javascript.** { *; }
 
 # --- GeckoView (motor de navegador) ---
+# Las optimizaciones de R8 rompen los enlaces JNI del motor (deja la vista en blanco).
+-dontoptimize
 -keep class org.mozilla.geckoview.** { *; }
 -keepclassmembers class org.mozilla.geckoview.** { *; }
 -dontwarn org.mozilla.geckoview.**
