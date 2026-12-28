@@ -83,11 +83,7 @@ class WebViewFetcher(context: Context) {
                 vista.destroy()
             }
             destruirHijas(hijas)
-            intentarSeguro {
-                val caja = contenedor
-                contenedor = null
-                if (caja != null) (caja.parent as? ViewGroup)?.removeView(caja)
-            }
+            sacarCajas()
             if (cont.isActive) cont.resume(resultado)
         }
 
@@ -171,7 +167,7 @@ class WebViewFetcher(context: Context) {
                     if (request.isForMainFrame) terminar(null)
                 }
             }
-            adjuntar(vista)
+            colgarDetras(vista, 1, 1)
             vista.loadUrl(url)
             // Tope duro: si la página nunca avisa que terminó, se corta acá.
             manejador.postDelayed({ terminar(null) }, esperaMs + if (interactuar) 14_000L else 9_000L)
@@ -181,31 +177,21 @@ class WebViewFetcher(context: Context) {
     }
 
     /**
-     * Cuelga la WebView de la ventana actual en un rincón de 1x1 píxel: así el sitio se
-     * dibuja igual que en el navegador (varias páginas no ejecutan su JavaScript sin ventana).
+     * Cajas que se cuelgan de la ventana para que el sitio se dibuje como en un navegador
+     * (varias páginas no ejecutan su JavaScript sin ventana). Se anotan todas: antes eran
+     * dos campos sueltos y, si dos capturas se pisaban, la caja vieja quedaba colgada.
      */
-    private var contenedor: android.widget.FrameLayout? = null
-
-    private fun adjuntar(vista: WebView) {
-        val pantalla = actividad ?: return
-        if (pantalla.isFinishing || pantalla.isDestroyed) return
-        intentarSeguro {
-            val raiz = pantalla.window?.decorView as? ViewGroup ?: return
-            val caja = android.widget.FrameLayout(pantalla)
-            caja.alpha = 0.01f
-            raiz.addView(caja, ViewGroup.LayoutParams(1, 1))
-            caja.addView(vista, ViewGroup.LayoutParams(1, 1))
-            contenedor = caja
-        }
-    }
+    private val cajasColgadas = java.util.Collections.synchronizedList(
+        mutableListOf<android.widget.FrameLayout>()
+    )
 
     /**
-     * Cuelga la WebView de captura en la ventana con tamaño de teléfono pero **transparente**:
-     * invisible para el usuario y con el tamaño que los players exigen para arrancar.
+     * Cuelga la WebView **detrás** de la interfaz de la app (índice 0 del contenedor de la
+     * ventana) y casi invisible. Detrás es la clave: cuando se colgaba adelante, la caja
+     * tapaba la esquina superior izquierda y se comía los toques, entre ellos la flecha de
+     * volver de la ficha. Encima de la app se la veía apenas al fondo.
      */
-    private var motorOculto: android.widget.FrameLayout? = null
-
-    private fun adjuntarMotor(vista: WebView) {
+    private fun colgarDetras(vista: WebView, ancho: Int, alto: Int) {
         val pantalla = actividad ?: return
         if (pantalla.isFinishing || pantalla.isDestroyed) return
         intentarSeguro {
@@ -214,10 +200,22 @@ class WebViewFetcher(context: Context) {
             caja.alpha = 0.01f
             caja.isClickable = false
             caja.isFocusable = false
-            raiz.addView(caja, ViewGroup.LayoutParams(360, 640))
-            caja.addView(vista, ViewGroup.LayoutParams(360, 640))
-            motorOculto = caja
+            // Sin foco y sin toques: el motor invisible nunca debe recibir nada del usuario.
+            caja.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+            caja.isEnabled = false
+            raiz.addView(caja, 0, ViewGroup.LayoutParams(ancho, alto))
+            caja.addView(vista, ViewGroup.LayoutParams(ancho, alto))
+            cajasColgadas += caja
         }
+    }
+
+    /** Descolga todas las cajas de esta captura (si no, quedan viviendo sobre la app). */
+    private fun sacarCajas() {
+        cajasColgadas.toList().forEach { caja ->
+            intentarSeguro { (caja.parent as? ViewGroup)?.removeView(caja) }
+            intentarSeguro { caja.removeAllViews() }
+        }
+        cajasColgadas.clear()
     }
 
     /** Respuesta vacía: corta anuncios sin romper la página. */
@@ -297,11 +295,7 @@ class WebViewFetcher(context: Context) {
                 vista.destroy()
             }
             destruirHijas(hijas)
-            intentarSeguro {
-                val caja = motorOculto
-                motorOculto = null
-                if (caja != null) (caja.parent as? ViewGroup)?.removeView(caja)
-            }
+            sacarCajas()
             if (cont.isActive) cont.resume(ordenarCapturas(hallados.values.toList()))
         }
 
@@ -412,7 +406,7 @@ class WebViewFetcher(context: Context) {
                     return true
                 }
             }
-            adjuntarMotor(vista)
+            colgarDetras(vista, 360, 640)
             vista.loadUrl(url, mapOf("Referer" to url))
             // Tope duro.
             manejador.postDelayed({ terminar() }, esperaMs + 4_000L)
