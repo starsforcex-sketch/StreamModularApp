@@ -45,6 +45,8 @@ data class StreamUiState(
     val playingTitle: String = "",
     /** true mientras el motor busca el enlace del servidor tocado. */
     val isPreparingServer: Boolean = false,
+    /** true si el servidor se está reproduciendo con el motor de navegador (GeckoView). */
+    val sitioEnMotor: Boolean = false,
     /** Aviso cuando el servidor no entregó un enlace reproducible. */
     val motorMensaje: String? = null,
     val intentosMotor: Int = 0,
@@ -505,19 +507,18 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
 
-        // Si es un embed, se extrae el enlace y se reproduce con el ExoPlayer de la app.
-        // La WebView del sitio no se muestra nunca: como mucho trabaja de forma invisible.
+        // Servidor sin enlace propio (embed): se reproduce con el motor de navegador de la
+        // app, que ejecuta el player del sitio sin salir de la aplicación y con los anuncios
+        // cerrados. Así reproduce aunque el hosting no entregue el m3u8.
         _uiState.update {
             it.copy(
                 playingServer = server,
                 playingTitle = title,
-                isPreparingServer = true,
+                isPreparingServer = false,
                 motorMensaje = null,
-                intentosMotor = 0
+                sitioEnMotor = true
             )
         }
-        val pageUrl = episode?.url ?: media?.url ?: server.url
-        viewModelScope.launch { buscarVideoDelServidor(server, pageUrl) }
     }
 
     /** Vuelve a intentar sacar el enlace del servidor que está sonando. */
@@ -694,7 +695,12 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
 
     fun closePlayer() {
         _uiState.update {
-            it.copy(playingServer = null, isPreparingServer = false, motorMensaje = null)
+            it.copy(
+                playingServer = null,
+                isPreparingServer = false,
+                motorMensaje = null,
+                sitioEnMotor = false
+            )
         }
     }
 

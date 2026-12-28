@@ -63,3 +63,10 @@
 -dontwarn javax.script.**
 -dontwarn org.mozilla.javascript.**
 -keep class org.mozilla.javascript.** { *; }
+
+# --- GeckoView (motor de navegador) ---
+-keep class org.mozilla.geckoview.** { *; }
+-keepclassmembers class org.mozilla.geckoview.** { *; }
+-dontwarn org.mozilla.geckoview.**
+-keep class org.mozilla.gecko.** { *; }
+-dontwarn org.mozilla.gecko.**
