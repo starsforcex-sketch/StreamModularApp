@@ -236,8 +236,10 @@ class SpecEngine(
             }
         }
         val sufijos = listOf(
-            " Online Gratis", " Online HD", " Online", " gratis", " Sub Español", " sub español",
-            " Español Latino", " en HD", " HD"
+            " Todos los Episodios en Español", " Todos los Episodios Subtitulados",
+            " Todos los Episodios", " Todos los Capitulos", " Todos los Capítulos",
+            " Episodios Completos", " Online Gratis", " Online HD", " Online", " gratis",
+            " Sub Español", " sub español", " Español Latino", " en HD", " HD"
         )
         cambiado = true
         while (cambiado) {
@@ -819,9 +821,13 @@ class SpecEngine(
     fun parseDetails(spec: SpecModule, pageUrl: String, html: String): MediaItem {
         val doc = Jsoup.parse(html, pageUrl)
         val ogTitle = doc.selectFirst("meta[property=og:title]")?.attr("content")?.trim()
-        val title = ogTitle?.takeIf { it.isNotBlank() }
-            ?: doc.selectFirst("h1")?.text()?.trim()?.takeIf { it.isNotBlank() }
-            ?: doc.title().ifBlank { pageUrl.substringAfterLast('/') }
+        // El título también se limpia: los sitios le pegan "Todos los Episodios en Español"
+        // y eso terminaba siendo el nombre de la serie en la ficha.
+        val title = limpiarTitulo(
+            ogTitle?.takeIf { it.isNotBlank() }
+                ?: doc.selectFirst("h1")?.text()?.trim()?.takeIf { it.isNotBlank() }
+                ?: doc.title().ifBlank { pageUrl.substringAfterLast('/') }
+        ).ifBlank { pageUrl.substringAfterLast('/') }
 
         val poster = selectFirstNonBlank(doc, spec.ficha.portada)?.let { imageUrl(it) }
             ?.let { StreamUrlUtils.resolveUrl(pageUrl, it) }

@@ -16,6 +16,18 @@ class SpecEngineTest {
 
     private val engine = SpecEngine()
 
+    @Test
+    fun `el relleno de SEO no queda pegado al titulo`() {
+        assertEquals(
+            "Dragon Ball Super: Beerus",
+            engine.limpiarTitulo("Dragon Ball Super: Beerus Todos los Episodios en Español")
+        )
+        assertEquals(
+            "Kimetsu no Yaiba",
+            engine.limpiarTitulo("Kimetsu no Yaiba Todos los Episodios")
+        )
+    }
+
     /** Planilla mínima para AnimeFLV y clones (servidores en JavaScript o data-*). */
     private val planillaAnime = """
         {
