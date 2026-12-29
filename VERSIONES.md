@@ -11,7 +11,7 @@ tal cual estaba, código y APK incluidos.
 | Etiqueta | `v2.4` |
 | Fecha | 28-12-2026 |
 | APK | `apk/streammodular-prueba.apk` · 6.360.011 B |
-| md5 | `9d59486f2a4434a5e9b7bd7c4984f251` |
+| md5 | `59092c45e3980c3d885b7bd02c152c85` |
 
 El capítulo de VerAnime seguía sin reproducir. Cambios en el motor invisible:
 
@@ -29,7 +29,8 @@ El capítulo de VerAnime seguía sin reproducir. Cambios en el motor invisible:
 - **Diagnóstico real**: el motor anota embed, Referer, agente, si la página cargó, cuántos
   pedidos vio, cuántos eran de video, cuántos enlaces sacó y por qué terminó. Si el
   reproductor falla, anota el código de error. Todo eso se muestra debajo del mensaje
-  "No se pudo reproducir acá" y en el diálogo de Diagnóstico de la ficha.
+  "No se pudo reproducir acá" (en una cajita que se desplaza) y en el diálogo de
+  Diagnóstico de la ficha.
 - `UrlScanner`: fuera el `!!` de `root["streams"]`.
 - El título de la ficha ya no arrastra el relleno de SEO ("… Todos los Episodios en
   Español"): se limpia con `limpiarTitulo`, con test.
