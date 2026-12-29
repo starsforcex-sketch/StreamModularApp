@@ -81,12 +81,29 @@ class EstadoLocal(app: Application) : AndroidViewModel(app) {
     /** Aviso efímero (snackbar): "Venta registrada", "Sin stock", etc. */
     var mensaje by mutableStateOf<String?>(null)
 
-    /** El catálogo filtrado por lo que se está escribiendo. */
+    /** Categorías ya cargadas (Bebidas, Limpieza…), para ofrecerlas al cargar. */
+    var categorias by mutableStateOf<List<String>>(emptyList())
+        private set
+
+    /** Categoría elegida en el inicio; null = todas. */
+    var categoriaActiva by mutableStateOf<String?>(null)
+        private set
+
+    /**
+     * El catálogo que se ve en el inicio: primero se filtra por la categoría elegida y
+     * después por lo que se escribe en el buscador.
+     */
     val visibles: List<Producto>
         get() {
+            val categoria = categoriaActiva
+            val porCategoria = if (categoria == null) {
+                todos
+            } else {
+                todos.filter { it.categoria?.equals(categoria, ignoreCase = true) == true }
+            }
             val consulta = LocalDb.buscable(busqueda)
-            if (consulta.isEmpty()) return todos
-            return todos.filter { LocalDb.buscable(it.nombre).contains(consulta) }
+            if (consulta.isEmpty()) return porCategoria
+            return porCategoria.filter { LocalDb.buscable(it.nombre).contains(consulta) }
         }
 
     init {
@@ -101,8 +118,16 @@ class EstadoLocal(app: Application) : AndroidViewModel(app) {
             dias = repositorio.totalesPorDia()
             historicos = repositorio.totalesHistoricos()
             filasStock = repositorio.filasStock()
+            categorias = repositorio.categorias()
+            // Si la categoría elegida se quedó sin productos, se vuelve a "Todas".
+            if (categoriaActiva != null && categoriaActiva !in categorias) categoriaActiva = null
             cargando = false
         }
+    }
+
+    /** Toca una categoría en el inicio (null = todas). */
+    fun filtrarPorCategoria(categoria: String?) {
+        categoriaActiva = categoria
     }
 
     fun cargarMovimientos(productoId: Long) {

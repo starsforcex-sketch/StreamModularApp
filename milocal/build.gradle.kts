@@ -12,9 +12,9 @@ android {
         applicationId = "com.milocal.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 8
-        // 1.7: caja sin ticket promedio.
-        versionName = "1.7"
+        versionCode = 9
+        // 1.8: categorías en el inicio y al cargar el producto.
+        versionName = "1.8"
     }
 
     // Firma FIJA: si no hay clave, el servidor firma con la de debug y cada versión

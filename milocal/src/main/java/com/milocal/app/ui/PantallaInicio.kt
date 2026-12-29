@@ -25,6 +25,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -63,13 +64,18 @@ fun PantallaInicio(
                 contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 100.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                item(key = "categorias") { FilaCategorias(estado) }
                 item(key = "resumen") { ResumenMini(estado) }
                 item(key = "titulo") {
                     Text(
-                        text = if (estado.busqueda.isBlank()) {
-                            "Catálogo (${estado.todos.size})"
-                        } else {
-                            "${estado.visibles.size} resultado(s) para \"${estado.busqueda}\""
+                        text = when {
+                            estado.busqueda.isNotBlank() && estado.categoriaActiva != null ->
+                                "${estado.visibles.size} en ${estado.categoriaActiva} · \"${estado.busqueda}\""
+                            estado.busqueda.isNotBlank() ->
+                                "${estado.visibles.size} resultado(s) para \"${estado.busqueda}\""
+                            estado.categoriaActiva != null ->
+                                "${estado.categoriaActiva} (${estado.visibles.size})"
+                            else -> "Catálogo (${estado.todos.size})"
                         },
                         style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -130,6 +136,41 @@ private fun BarraBuscador(estado: EstadoLocal) {
             ),
             modifier = Modifier.fillMaxWidth()
         )
+    }
+}
+
+/**
+ * Categorías en filas de tres. "Todas" muestra el catálogo completo; las demás filtran.
+ */
+@Composable
+private fun FilaCategorias(estado: EstadoLocal) {
+    if (estado.categorias.isEmpty()) return
+    val opciones: List<String?> = listOf(null) + estado.categorias
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        opciones.chunked(3).forEach { fila ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                fila.forEach { categoria ->
+                    FilterChip(
+                        selected = estado.categoriaActiva == categoria,
+                        onClick = { estado.filtrarPorCategoria(categoria) },
+                        label = {
+                            Text(
+                                text = categoria ?: "Todas",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                fontSize = 13.sp
+                            )
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                // Huecos para que las filas incompletas no se estiren.
+                repeat(3 - fila.size) { Spacer(modifier = Modifier.weight(1f)) }
+            }
+        }
     }
 }
 

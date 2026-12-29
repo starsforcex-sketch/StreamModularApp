@@ -29,6 +29,7 @@ class LocalDb(contexto: Context) :
                 controla_stock INTEGER NOT NULL DEFAULT 1,
                 minimo INTEGER NOT NULL DEFAULT 0,
                 foto TEXT,
+                categoria TEXT,
                 vendidos INTEGER NOT NULL DEFAULT 0,
                 creado_ms INTEGER NOT NULL,
                 actualizado_ms INTEGER NOT NULL
@@ -70,6 +71,10 @@ class LocalDb(contexto: Context) :
     }
 
     override fun onUpgrade(db: SQLiteDatabase, anterior: Int, nueva: Int) {
+        if (anterior < 3) {
+            // Cada producto puede tener una categoría (opcional): "Bebidas", "Limpieza"…
+            db.execSQL("ALTER TABLE productos ADD COLUMN categoria TEXT")
+        }
         if (anterior < 2) {
             // Las ventas pasan a agruparse: cada venta vieja queda como su propio grupo.
             db.execSQL("ALTER TABLE ventas ADD COLUMN grupo INTEGER NOT NULL DEFAULT 0")
@@ -79,7 +84,7 @@ class LocalDb(contexto: Context) :
 
     companion object {
         private const val NOMBRE = "milocal.db"
-        private const val VERSION = 2
+        private const val VERSION = 3
 
         /** "Café con leche" y "cafe con leche" tienen que encontrarse igual. */
         fun buscable(texto: String): String {
@@ -123,6 +128,7 @@ class DaoLocal(private val db: SQLiteDatabase) {
             put("controla_stock", if (p.controlaStock) 1 else 0)
             put("minimo", p.minimo)
             put("foto", p.foto)
+            put("categoria", p.categoria)
             put("vendidos", p.vendidos)
             put("creado_ms", ahora)
             put("actualizado_ms", ahora)
@@ -140,6 +146,7 @@ class DaoLocal(private val db: SQLiteDatabase) {
             put("controla_stock", if (p.controlaStock) 1 else 0)
             put("minimo", p.minimo)
             put("foto", p.foto)
+            put("categoria", p.categoria)
             put("actualizado_ms", ahora)
         }
         db.update("productos", valores, "id = ?", arrayOf(p.id.toString()))
@@ -444,6 +451,23 @@ class DaoLocal(private val db: SQLiteDatabase) {
             lista
         }
 
+    /** Categorías que ya se usaron, para ofrecerlas al cargar un producto nuevo. */
+    fun categorias(): List<String> {
+        val lista = mutableListOf<String>()
+        db.rawQuery(
+            "SELECT DISTINCT categoria FROM productos " +
+                "WHERE categoria IS NOT NULL AND TRIM(categoria) <> '' " +
+                "ORDER BY categoria COLLATE NOCASE ASC",
+            null
+        ).use { c ->
+            while (c.moveToNext()) {
+                val categoria = c.getString(0)
+                if (!categoria.isNullOrBlank()) lista += categoria
+            }
+        }
+        return lista
+    }
+
     // ------------------------------------------------------------- conversores
 
     private fun leerProducto(c: Cursor) = Producto(
@@ -454,7 +478,8 @@ class DaoLocal(private val db: SQLiteDatabase) {
         controlaStock = c.getInt(c.getColumnIndexOrThrow("controla_stock")) != 0,
         foto = c.getString(c.getColumnIndexOrThrow("foto")),
         vendidos = c.getInt(c.getColumnIndexOrThrow("vendidos")),
-        minimo = c.getInt(c.getColumnIndexOrThrow("minimo"))
+        minimo = c.getInt(c.getColumnIndexOrThrow("minimo")),
+        categoria = c.getString(c.getColumnIndexOrThrow("categoria"))
     )
 
     private fun leerVenta(c: Cursor) = Venta(

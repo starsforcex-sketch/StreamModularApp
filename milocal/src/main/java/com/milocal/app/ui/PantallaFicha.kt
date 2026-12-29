@@ -29,6 +29,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -50,6 +51,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.milocal.app.datos.Dinero
@@ -79,6 +81,10 @@ fun PantallaFicha(
     var controlaStock by remember { mutableStateOf(original?.controlaStock ?: true) }
     var minimoTexto by remember { mutableStateOf((original?.minimo ?: 0).toString()) }
     var rutaFoto by remember { mutableStateOf(original?.foto) }
+    var categoria by remember { mutableStateOf(original?.categoria ?: "") }
+    var escribiendoCategoria by remember {
+        mutableStateOf(original?.categoria?.let { it.isNotBlank() && it !in estado.categorias } == true)
+    }
 
     var error by remember { mutableStateOf<String?>(null) }
     var eligiendoFoto by remember { mutableStateOf(false) }
@@ -132,7 +138,8 @@ fun PantallaFicha(
             controlaStock = controlaStock,
             foto = rutaFoto,
             vendidos = original?.vendidos ?: 0,
-            minimo = minimoTexto.toIntOrNull() ?: 0
+            minimo = minimoTexto.toIntOrNull() ?: 0,
+            categoria = categoria.trim().ifEmpty { null }
         )
         guardando = true
         error = null
@@ -253,6 +260,72 @@ fun PantallaFicha(
                     label = { Text("Avisar cuando queden menos de… (opcional)") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            // ------------------------------------------------------ categoría
+            Spacer(modifier = Modifier.height(16.dp))
+            Text("Categoría", fontWeight = FontWeight.SemiBold)
+            Text(
+                "Sirve para agrupar los productos en el inicio (por ejemplo: Bebidas).",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+
+            estado.categorias.chunked(3).forEach { fila ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    fila.forEach { guardada ->
+                        FilterChip(
+                            selected = !escribiendoCategoria && categoria == guardada,
+                            onClick = {
+                                categoria = guardada
+                                escribiendoCategoria = false
+                            },
+                            label = {
+                                Text(guardada, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 13.sp)
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    repeat(3 - fila.size) { Spacer(modifier = Modifier.weight(1f)) }
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FilterChip(
+                    selected = escribiendoCategoria,
+                    onClick = {
+                        escribiendoCategoria = true
+                        if (categoria in estado.categorias) categoria = ""
+                    },
+                    label = { Text("Otra categoría", fontSize = 13.sp) }
+                )
+                if (categoria.isNotBlank() || escribiendoCategoria) {
+                    FilterChip(
+                        selected = false,
+                        onClick = {
+                            categoria = ""
+                            escribiendoCategoria = false
+                        },
+                        label = { Text("Quitar", fontSize = 13.sp) }
+                    )
+                }
+            }
+
+            if (escribiendoCategoria) {
+                Spacer(modifier = Modifier.height(6.dp))
+                OutlinedTextField(
+                    value = categoria,
+                    onValueChange = { categoria = it },
+                    label = { Text("Nueva categoría") },
+                    placeholder = { Text("Ej: Bebidas") },
+                    singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
             }

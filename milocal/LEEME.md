@@ -5,8 +5,10 @@ guarda en el teléfono (SQLite), sin cuentas ni servidores.
 
 ## Qué hace
 
-- **Inicio**: buscador fijo arriba y el catálogo completo abajo, con foto, precio y stock.
-- **Producto**: se carga con foto (cámara o galería), nombre y precio. Nada más.
+- **Inicio**: buscador fijo arriba, las categorías en filas de tres ("Todas" + las que
+  hayas creado) y el catálogo abajo, con foto, precio y stock.
+- **Producto**: se carga con foto (cámara o galería), nombre, precio y categoría opcional
+  (se elige una de las que ya existen o se escribe una nueva con "Otra categoría").
 - **Vender varios productos juntos**: cada "Agregar" suma el producto a la venta en
   curso; abajo queda fija la barra con el total que va sumando. "Ver y cobrar" muestra
   las cantidades, la forma de pago y el total, y cobra todo junto (una sola venta).

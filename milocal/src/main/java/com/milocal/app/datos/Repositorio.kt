@@ -98,6 +98,8 @@ class Repositorio(private val contexto: Context) {
 
     suspend fun filasStock(): List<FilaStock> = enIo { dao.filasStock() }
 
+    suspend fun categorias(): List<String> = enIo { dao.categorias() }
+
     // ------------------------------------------------------------- respaldo
 
     suspend fun respaldoJson(nombreLocal: String): String =
