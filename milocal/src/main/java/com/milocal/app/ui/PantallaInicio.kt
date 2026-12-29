@@ -1,7 +1,6 @@
 package com.milocal.app.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -300,7 +299,8 @@ private fun SeccionCategoria(
 
 /**
  * Producto en la grilla: foto cuadrada, nombre, precio y stock.
- * Tocar la tarjeta lo agrega a la venta; el lápiz abre la ficha para editarlo.
+ * Sólo el botón "Agregar" lo suma a la venta (tocar la tarjeta no hace nada);
+ * el lápiz abre la ficha para editarlo.
  */
 @Composable
 private fun TarjetaProducto(
@@ -310,7 +310,8 @@ private fun TarjetaProducto(
     onAgregar: () -> Unit
 ) {
     Card(
-        modifier = modificador.clickable(onClick = onAgregar),
+        // La tarjeta NO agrega: sólo el botón. Así un toque al pasar no carga el producto.
+        modifier = modificador,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {

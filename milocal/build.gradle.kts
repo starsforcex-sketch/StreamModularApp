@@ -12,9 +12,9 @@ android {
         applicationId = "com.milocal.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 12
-        // 2.1: botón "Agregar" a la vista en cada producto.
-        versionName = "2.1"
+        versionCode = 13
+        // 2.2: sólo el botón Agregar suma; la tarjeta no reacciona.
+        versionName = "2.2"
     }
 
     // Firma FIJA: si no hay clave, el servidor firma con la de debug y cada versión
