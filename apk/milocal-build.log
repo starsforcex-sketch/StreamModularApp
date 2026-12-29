@@ -1,13 +1,15 @@
 ### Errores
 
 ### Resumen
-BUILD SUCCESSFUL in 2m 46s
+BUILD SUCCESSFUL in 1m 44s
 48 actionable tasks: 48 executed
 APK release
 
 ### Últimas líneas
-> Task :milocal:buildKotlinToolingMetadata
+> Task :milocal:processReleaseMainManifest
+> Task :milocal:processReleaseManifest
 > Task :milocal:processReleaseManifestForPackage
+> Task :milocal:buildKotlinToolingMetadata
 > Task :milocal:javaPreCompileRelease
 > Task :milocal:extractProguardFiles
 > Task :milocal:mergeReleaseJniLibFolders
@@ -18,14 +20,12 @@ APK release
 Unable to strip the following libraries, packaging them as they are: libandroidx.graphics.path.so.
 
 > Task :milocal:desugarReleaseFileDependencies
-> Task :milocal:extractReleaseNativeSymbolTables
 > Task :milocal:mergeReleaseStartupProfile
+> Task :milocal:extractReleaseNativeSymbolTables
 > Task :milocal:mergeReleaseNativeDebugMetadata NO-SOURCE
-> Task :milocal:checkReleaseDuplicateClasses
 > Task :milocal:mergeReleaseArtProfile
-> Task :milocal:compileReleaseKotlin
-> Task :milocal:mergeExtDexRelease
-
+> Task :milocal:checkReleaseDuplicateClasses
+> Task :milocal:mergeReleaseShaders
 > Task :milocal:compileReleaseKotlin
 w: file:///home/runner/work/StreamModularApp/StreamModularApp/milocal/src/main/java/com/milocal/app/datos/LocalDb.kt:226:21 Type argument for reified type parameter 'T' was inferred to the intersection of ['Number' & 'Comparable<*>']. Reification of an intersection type results in the common supertype being used. This may lead to subtle issues and an explicit type argument is encouraged. This will become an error in a future release. See https://youtrack.jetbrains.com/issue/KT-71420.
 w: file:///home/runner/work/StreamModularApp/StreamModularApp/milocal/src/main/java/com/milocal/app/datos/LocalDb.kt:257:25 Type argument for reified type parameter 'T' was inferred to the intersection of ['Number' & 'Comparable<*>']. Reification of an intersection type results in the common supertype being used. This may lead to subtle issues and an explicit type argument is encouraged. This will become an error in a future release. See https://youtrack.jetbrains.com/issue/KT-71420.
@@ -35,13 +35,13 @@ w: file:///home/runner/work/StreamModularApp/StreamModularApp/milocal/src/main/j
 w: file:///home/runner/work/StreamModularApp/StreamModularApp/milocal/src/main/java/com/milocal/app/ui/Carrito.kt:250:35 'val Icons.Filled.ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.ArrowBack.
 w: file:///home/runner/work/StreamModularApp/StreamModularApp/milocal/src/main/java/com/milocal/app/ui/PantallaFicha.kt:156:36 'val Icons.Filled.ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.ArrowBack.
 
+> Task :milocal:mergeExtDexRelease
 > Task :milocal:compileReleaseJavaWithJavac NO-SOURCE
 > Task :milocal:generateReleaseLintVitalReportModel
 > Task :milocal:dexBuilderRelease
-> Task :milocal:mergeReleaseGlobalSynthetics
-> Task :milocal:mergeReleaseShaders
 > Task :milocal:compileReleaseShaders NO-SOURCE
 > Task :milocal:generateReleaseAssets UP-TO-DATE
+> Task :milocal:mergeReleaseGlobalSynthetics
 > Task :milocal:mergeReleaseAssets
 > Task :milocal:compressReleaseAssets
 > Task :milocal:extractReleaseVersionControlInfo
@@ -61,8 +61,8 @@ w: file:///home/runner/work/StreamModularApp/StreamModularApp/milocal/src/main/j
 > Task :milocal:lintVitalReportRelease
 > Task :milocal:lintVitalRelease
 > Task :milocal:assembleRelease
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1798569870627.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1798570887468.json
 
-BUILD SUCCESSFUL in 2m 46s
+BUILD SUCCESSFUL in 1m 44s
 48 actionable tasks: 48 executed
 APK release
