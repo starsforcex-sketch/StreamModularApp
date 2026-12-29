@@ -488,7 +488,8 @@ class ProviderManager(
                     WebViewFetcher.AGENTE_ESCRITORIO to 12_000L,
                     WebViewFetcher.AGENTE_MOVIL to 12_000L
                 ).map { (agente, espera) ->
-                    kotlinx.coroutines.async {
+                    // `async` hereda el scope de coroutineScope: las dos pasadas corren juntas.
+                    async {
                         intentarSeguro {
                             kotlinx.coroutines.withTimeoutOrNull(espera + 10_000L) {
                                 WebViewFetcher(appContext)
