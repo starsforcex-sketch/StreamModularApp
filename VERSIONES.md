@@ -10,8 +10,8 @@ tal cual estaba, código y APK incluidos.
 |---|---|
 | Etiqueta | `v2.5` |
 | Fecha | 28-12-2026 |
-| APK | `apk/streammodular-prueba.apk` |
-| md5 | _se completa al compilar_ |
+| APK | `apk/streammodular-prueba.apk` · 6.392.779 B |
+| md5 | `fa70702d852a70ef200ed0d48baf3bd2` |
 
 El video ya se capturaba (Blogger → `videoplayback`), pero el primer intento se rendía
 antes de tiempo y la app ofrecía una sola calidad.
