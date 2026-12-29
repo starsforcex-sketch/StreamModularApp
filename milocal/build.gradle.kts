@@ -12,9 +12,9 @@ android {
         applicationId = "com.milocal.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 9
-        // 1.8: categorías en el inicio y al cargar el producto.
-        versionName = "1.8"
+        versionCode = 10
+        // 1.9: las categorías encabezan el catálogo del inicio.
+        versionName = "1.9"
     }
 
     // Firma FIJA: si no hay clave, el servidor firma con la de debug y cada versión

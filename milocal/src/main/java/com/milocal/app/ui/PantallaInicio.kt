@@ -64,9 +64,9 @@ fun PantallaInicio(
                 contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 100.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                item(key = "categorias") { FilaCategorias(estado) }
                 item(key = "resumen") { ResumenMini(estado) }
                 item(key = "titulo") {
+                    Column(modifier = Modifier.padding(top = 4.dp)) {
                     Text(
                         text = when {
                             estado.busqueda.isNotBlank() && estado.categoriaActiva != null ->
@@ -77,10 +77,13 @@ fun PantallaInicio(
                                 "${estado.categoriaActiva} (${estado.visibles.size})"
                             else -> "Catálogo (${estado.todos.size})"
                         },
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 4.dp, top = 6.dp, bottom = 2.dp)
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(start = 4.dp, bottom = 6.dp)
                     )
+                    // Las categorías van justo acá, arriba de los productos y en filas de tres.
+                    FilaCategorias(estado)
+                    }
                 }
                 if (estado.visibles.isEmpty()) {
                     item(key = "vacio") { CatalogoVacio(sinProductos = estado.todos.isEmpty()) }
