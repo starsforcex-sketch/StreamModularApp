@@ -4,6 +4,26 @@ Cada versión queda anclada con una etiqueta de git (`v2.1`, `v2.2`, …). Para 
 una anterior alcanza con pedirlo: se hace `git reset --hard <etiqueta>` y la app vuelve
 tal cual estaba, código y APK incluidos.
 
+## 2.3 — Blogger / Google Video
+
+| | |
+|---|---|
+| Etiqueta | `v2.3` |
+| Fecha | 28-12-2026 |
+| APK | `apk/streammodular-prueba.apk` |
+| md5 | _se completa al compilar_ |
+
+Sitios como VerAnime no usan un hosting de video: sirven el capítulo con **Blogger
+(Google Video)**, que entrega el archivo como `videoplayback?itag=…`, sin extensión.
+
+- `esMedio()` acepta esos pedidos: antes el motor los veía pasar y los descartaba, así que
+  el capítulo quedaba "sin servidor".
+- `detectStreamType()` los clasifica como MP4 (o WEBM si el `mime` es webm).
+- `detectQuality()` lee la calidad del `itag` (18 → 360p, 22 → 720p, 137 → 1080p, 38 → 4K).
+- Orden de captura: primero los `itag` progresivos (22, 18, 37…) porque traen audio y video
+  juntos; los fragmentos DASH sueltos quedan al final para no abrir un video mudo.
+- Tests nuevos en `GoogleVideoTest`.
+
 ## 2.2 — arranca limpio
 
 | | |

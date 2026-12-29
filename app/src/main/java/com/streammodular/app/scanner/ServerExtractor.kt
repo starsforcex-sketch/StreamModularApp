@@ -25,6 +25,13 @@ object StreamUrlUtils {
 
     fun detectStreamType(url: String): StreamType {
         val clean = url.substringBefore('?').substringBefore('#').lowercase()
+        // Google Video (Blogger, Drive): pide `videoplayback?…` sin extensión y el
+        // formato viene en el parámetro `mime`.
+        if (url.lowercase().contains("videoplayback")) {
+            return if (url.lowercase().contains("mime=video%2fwebm") ||
+                url.lowercase().contains("mime=video/webm")
+            ) StreamType.WEBM else StreamType.MP4
+        }
         return when {
             clean.endsWith(".m3u8") -> StreamType.HLS
             clean.endsWith(".mpd") -> StreamType.DASH
@@ -35,6 +42,7 @@ object StreamUrlUtils {
     }
 
     fun detectQuality(text: String): String {
+        calidadPorItag(text)?.let { return it }
         val lower = text.lowercase()
         return when {
             "2160" in lower || "4k" in lower -> "4K"
@@ -43,6 +51,25 @@ object StreamUrlUtils {
             "480" in lower -> "480p"
             "360" in lower -> "360p"
             else -> "Auto"
+        }
+    }
+
+    /**
+     * Calidad de un enlace de Google Video: el `itag` es la resolución real del archivo.
+     * Sin esto todos los enlaces de Blogger quedaban como "Auto".
+     */
+    private fun calidadPorItag(url: String): String? {
+        val itag = Regex("""[?&]itag=(\d{1,3})""").find(url)
+            ?.groupValues?.getOrNull(1)?.toIntOrNull() ?: return null
+        return when (itag) {
+            38, 266 -> "4K"
+            37, 46, 96, 137, 299, 301 -> "1080p"
+            22, 45, 84, 136, 247, 298, 300, 302 -> "720p"
+            44, 59, 135, 212, 244 -> "480p"
+            18, 43, 134, 243 -> "360p"
+            133, 242 -> "240p"
+            160 -> "144p"
+            else -> null
         }
     }
 

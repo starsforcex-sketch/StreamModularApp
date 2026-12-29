@@ -1,0 +1,156 @@
+{
+  "formato": "streamer-modular/2",
+  "modulo": {
+    "nombre": "VerAnime",
+    "baseUrl": "https://veranimeonline.co",
+    "version": 1
+  },
+  "inicio": {
+    "peliculas": "",
+    "series": "/",
+    "tarjeta": "#dt-seasons article.item, #dt-tvshows article.item, #archive-content article.item",
+    "titulo": ".data h3 a, h3 a",
+    "poster": ".poster img, img"
+  },
+  "buscador": {
+    "ruta": "/?s={q}",
+    "tarjeta": "article.item"
+  },
+  "ficha": {
+    "sinopsis": ".resumotemp .wp-content p",
+    "generos": ".sgeneros a",
+    "portada": ""
+  },
+  "temporadas": {
+    "bloque": ".se-c"
+  },
+  "capitulos": {
+    "tipo": "dom",
+    "enlace": "ul.episodios .episodiotitle a"
+  },
+  "servidores": {
+    "tipo": "dom",
+    "selector": "#playex iframe[src], .play-box-iframe iframe[src]"
+  },
+  "resolvers": [
+    {
+      "nombre": "Mixdrop",
+      "coincide": "mixdrop.ag,mixdrop.co,mixdrop.to,mixdrop.sx,mixdrop.bz,mixdrop.io",
+      "patron": "wurl\\s*[=:]\\s*[\"']((?://|https?://)[^\"']+)[\"']",
+      "selector": "",
+      "atributo": ""
+    },
+    {
+      "nombre": "Filemoon",
+      "coincide": "bysesukior.com,filemoon.sx,filemoon.to,filemoon.in,filemoon.link",
+      "patron": "(?:file|hls|src)\\s*[=:]\\s*[\"'](https?://[^\"']+\\.m3u8[^\"']*)[\"']",
+      "selector": "",
+      "atributo": ""
+    },
+    {
+      "nombre": "Streamwish",
+      "coincide": "dhcplay.com,streamwish.to,streamwish.com,sfastwish.com,awish.pro,embedwish.com",
+      "patron": "(?:file|hls|src)\\s*[=:]\\s*[\"'](https?://[^\"']+\\.m3u8[^\"']*)[\"']",
+      "selector": "",
+      "atributo": ""
+    },
+    {
+      "nombre": "Vidhide",
+      "coincide": "movearnpre.com,vidhide.com,vidhidepro.com,vidhidepre.com,vidhidevip.com",
+      "patron": "(?:file|hls|src)\\s*[=:]\\s*[\"'](https?://[^\"']+\\.m3u8[^\"']*)[\"']",
+      "selector": "",
+      "atributo": ""
+    },
+    {
+      "nombre": "Voe",
+      "coincide": "voe.sx,voe.to,voe.si",
+      "patron": "\"source\"\\s*:\\s*\"(https?://[^\"]+\\.(?:m3u8|mp4)[^\"]*)\"",
+      "selector": "",
+      "atributo": ""
+    },
+    {
+      "nombre": "Okru",
+      "coincide": "ok.ru,okru",
+      "patron": "\"hlsManifestUrl\"\\s*:\\s*\"([^\"]+\\.m3u8[^\"]*)\"",
+      "selector": "",
+      "atributo": ""
+    },
+    {
+      "nombre": "Doodstream",
+      "coincide": "doodstream.com,dood.so,dooood.com,d0000d.com,ds2play.com,dsvplay.com,dood.la",
+      "patron": "",
+      "selector": "",
+      "atributo": ""
+    },
+    {
+      "nombre": "Mp4upload",
+      "coincide": "mp4upload.com",
+      "patron": "\"file\"\\s*:\\s*\"(https?://[^\"]+\\.mp4[^\"]*)\"",
+      "selector": "",
+      "atributo": ""
+    },
+    {
+      "nombre": "Filelions",
+      "coincide": "filelions.to,filelions.com,filelions.live,filelions.online,lionsfile.com,als4k.com",
+      "patron": "(?:file|hls|src)\\s*[=:]\\s*[\"'](https?://[^\"']+\\.m3u8[^\"']*)[\"']",
+      "selector": "",
+      "atributo": ""
+    },
+    {
+      "nombre": "Lulustream",
+      "coincide": "lulustream.com,luluvdo.com,lulu.st",
+      "patron": "(?:file|hls|src)\\s*[=:]\\s*[\"'](https?://[^\"']+\\.m3u8[^\"']*)[\"']",
+      "selector": "",
+      "atributo": ""
+    },
+    {
+      "nombre": "Streamhide",
+      "coincide": "streamhide.to,streamhide.com,guccihide.com,ahvsh.com,watchsb.com",
+      "patron": "(?:file|hls|src)\\s*[=:]\\s*[\"'](https?://[^\"']+\\.m3u8[^\"']*)[\"']",
+      "selector": "",
+      "atributo": ""
+    },
+    {
+      "nombre": "Netu / HQQ",
+      "coincide": "netu.tv,netu.ac,netu.host,hqq.tv,waaw.tv",
+      "patron": "(?:hls|file|src)\\s*[=:]\\s*[\"'](https?://[^\"']+\\.m3u8[^\"']*)[\"']",
+      "selector": "",
+      "atributo": ""
+    },
+    {
+      "nombre": "Vidguard / Listeamed",
+      "coincide": "vidguard.to,vidguard.com,vgembed.com,listeamed.net",
+      "patron": "(?:file|src|contentUrl)\\s*[=:]\\s*[\"'](https?://[^\"']+(?:m3u8|mp4)[^\"']*)[\"']",
+      "selector": "",
+      "atributo": ""
+    },
+    {
+      "nombre": "Vidoza",
+      "coincide": "vidoza.net,vidoza.co,vidoza.org",
+      "patron": "(?:src|file|source)\\s*[=:]\\s*[\"'](https?://[^\"']+\\.mp4[^\"']*)[\"']",
+      "selector": "",
+      "atributo": ""
+    },
+    {
+      "nombre": "Turbo",
+      "coincide": "turbo.vi,turboviplay.com,embturbotv.com,turbovip.net",
+      "patron": "(?:file|src)\\s*[:=]\\s*[\"'](https?://[^\"']+\\.(?:m3u8|mp4)[^\"']*)[\"']",
+      "selector": "",
+      "atributo": ""
+    },
+    {
+      "nombre": "Vidmoly",
+      "coincide": "vidmoly.to,vidmoly.me,vidmoly.net,vidmoly.biz",
+      "patron": "(?:file|src)\\s*[:=]\\s*[\"'](https?://[^\"']+\\.m3u8[^\"']*)[\"']",
+      "selector": "",
+      "atributo": ""
+    },
+    {
+      "nombre": "Waffle",
+      "coincide": "waffle.wtf,streamwaffle.com",
+      "patron": "(?:file|src)\\s*[:=]\\s*[\"'](https?://[^\"']+\\.m3u8[^\"']*)[\"']",
+      "selector": "",
+      "atributo": ""
+    }
+  ]
+}

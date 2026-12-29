@@ -449,7 +449,42 @@ class WebViewFetcher(context: Context) {
             u.contains(".mp4") -> 2
             else -> 3
         }
-        return lista.distinctBy { it.url }.sortedBy { peso(it.url) }
+        fun rangoCalidad(u: String): Int = when (
+            com.streammodular.app.scanner.StreamUrlUtils.detectQuality(u)
+        ) {
+            "4K" -> 5
+            "1080p" -> 4
+            "720p" -> 3
+            "480p" -> 2
+            "360p" -> 1
+            "240p" -> 0
+            "144p" -> -1
+            else -> -2
+        }
+        /**
+         * Los `videoplayback` de Google traen varias versiones del mismo video. Los `itag`
+         * 22 y 18 son progresivos (audio y video juntos); los demás son fragmentos DASH
+         * sin audio, que ExoPlayer reproduciría mudos o rotos. Por eso primero lo que se
+         * reproduce entero y, dentro de eso, la mejor calidad.
+         */
+        fun progresivo(u: String): Int {
+            val itag = Regex("""[?&]itag=(\d{1,3})""").find(u)
+                ?.groupValues?.getOrNull(1)?.toIntOrNull() ?: return 0
+            return when (itag) {
+                37, 38 -> 3        // 1080p / 4K con audio
+                22 -> 2            // 720p con audio
+                18, 43, 59 -> 1    // 360p con audio
+                else -> -1         // fragmento DASH: sin audio
+            }
+        }
+        return lista.distinctBy { it.url }
+            .sortedWith(
+                compareBy(
+                    { peso(it.url) },
+                    { -progresivo(it.url) },
+                    { -rangoCalidad(it.url) }
+                )
+            )
     }
 
     private fun esListaDeReproduccion(url: String): Boolean {
@@ -468,6 +503,9 @@ class WebViewFetcher(context: Context) {
         ) {
             return false
         }
+        // Google Video (Blogger, Drive) entrega el archivo por `videoplayback`, sin
+        // extensión: es video igual y es el que usan los sitios tipo VerAnime.
+        if (u.contains("videoplayback")) return true
         return u.contains(".m3u8") || u.contains(".mpd") || u.contains(".mp4") ||
             u.contains(".m4s") || u.contains("/hls/") || u.contains("playlist") ||
             u.contains("/manifest") || u.contains(".ism")
