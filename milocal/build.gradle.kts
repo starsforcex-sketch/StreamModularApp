@@ -70,7 +70,8 @@ dependencies {
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
-    implementation("androidx.compose.material:material-icons-extended")
+    // Sólo los iconos del paquete básico: el extendido suma ~9 MB al APK.
+    implementation("androidx.compose.material:material-icons-core")
 
     // Fotos de los productos (archivos locales).
     implementation("io.coil-kt:coil-compose:2.7.0")
