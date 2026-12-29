@@ -7,20 +7,24 @@ import org.json.JSONObject
 import java.io.File
 
 /**
- * Copia de seguridad en un archivo.
+ * Copia de seguridad completa en un solo archivo JSON.
  *
- * El archivo es un JSON legible: si algún día hay que recuperar los datos, se restaura
- * desde la propia app (Productos → Stock → Copia de seguridad → Restaurar).
- * Las fotos van adentro del archivo, así la copia sirve aunque se borre la app.
+ * Guarda **todo**: los productos (con su foto, su categoría y su historial de stock) y
+ * todas las ventas con sus líneas. Al restaurar en un teléfono nuevo la app queda igual
+ * que antes: mismos precios, mismo stock, mismas ventas y mismos totales por día.
+ *
+ * Las ventas restauradas no vuelven a descontar stock (el stock que se restaura ya es el
+ * actual) y no se duplican si la copia se restaura dos veces.
  */
 object Respaldo {
 
-    private const val VERSION = 1
+    private const val VERSION = 2
     private const val MAXIMO_FOTO = 400_000
 
     data class Resultado(
         val importados: Int = 0,
         val actualizados: Int = 0,
+        val ventas: Int = 0,
         val error: String? = null
     )
 
@@ -29,6 +33,8 @@ object Respaldo {
         val hoy = java.time.LocalDate.now().toString()
         return "milocal-$hoy.json"
     }
+
+    // ------------------------------------------------------------------ guardar
 
     fun construir(contexto: Context, dao: DaoLocal, nombreLocal: String): String {
         val raiz = JSONObject()
@@ -46,20 +52,32 @@ object Respaldo {
             o.put("controla_stock", p.controlaStock)
             o.put("minimo", p.minimo)
             o.put("vendidos", p.vendidos)
+            p.categoria?.let { o.put("categoria", it) }
             val foto = p.foto?.let { fotoABase64(it) }
             if (foto != null) o.put("foto_base64", foto)
+
+            val historial = JSONArray()
+            dao.movimientos(p.id, limite = 500).forEach { m ->
+                val d = JSONObject()
+                d.put("fecha", m.fechaMs)
+                d.put("tipo", m.tipo.name)
+                d.put("delta", m.delta)
+                d.put("quedan", m.quedan)
+                m.nota?.let { d.put("nota", it) }
+                historial.put(d)
+            }
+            if (historial.length() > 0) o.put("historial", historial)
             productos.put(o)
         }
         raiz.put("productos", productos)
 
-        // Las ventas y los movimientos van como archivo histórico: no se re-importan
-        // (volver a cargarlas duplicaría la plata), pero quedan guardadas.
         val ventas = JSONArray()
         dao.ventasEntre(0L, Long.MAX_VALUE).groupBy { it.grupo }.forEach { (grupo, lineas) ->
             val o = JSONObject()
             o.put("grupo", grupo)
             o.put("fecha", lineas.first().fechaMs)
             o.put("pago", lineas.first().pago.name)
+            o.put("anulada", lineas.all { it.anulada })
             o.put("total_centavos", lineas.sumOf { it.totalCentavos })
             val items = JSONArray()
             lineas.forEach { linea ->
@@ -73,14 +91,18 @@ object Respaldo {
             ventas.put(o)
         }
         raiz.put("ventas", ventas)
+
         return raiz.toString(2)
     }
+
+    // ---------------------------------------------------------------- restaurar
 
     fun restaurar(contexto: Context, dao: DaoLocal, texto: String): Resultado {
         return try {
             val raiz = JSONObject(texto)
             val productos = raiz.optJSONArray("productos")
                 ?: return Resultado(error = "Ese archivo no parece una copia de Mi Local")
+
             val existentes = dao.productos().associateBy { LocalDb.buscable(it.nombre) }
             var importados = 0
             var actualizados = 0
@@ -99,8 +121,10 @@ object Respaldo {
                 val controla = o.optBoolean("controla_stock", true)
                 val minimo = o.optInt("minimo", 0)
                 val vendidos = o.optInt("vendidos", 0)
+                val categoria = o.optString("categoria", "").takeIf { it.isNotBlank() }
 
                 val previo = existentes[LocalDb.buscable(nombre)]
+                val idProducto: Long
                 if (previo == null) {
                     val nuevo = Producto(
                         nombre = nombre,
@@ -109,27 +133,96 @@ object Respaldo {
                         controlaStock = controla,
                         foto = foto,
                         vendidos = vendidos,
-                        minimo = minimo
+                        minimo = minimo,
+                        categoria = categoria
                     )
-                    dao.insertarProducto(nuevo, ahora)
+                    idProducto = dao.insertarProducto(nuevo, ahora)
                     importados++
                 } else {
+                    // Si el producto ya existe, la copia manda: se pisa con lo respaldado.
                     val actualizado = previo.copy(
                         precioCentavos = precio,
                         stock = stock,
                         controlaStock = controla,
                         minimo = minimo,
+                        vendidos = vendidos,
+                        categoria = categoria ?: previo.categoria,
                         foto = foto ?: previo.foto
                     )
                     dao.actualizarProducto(actualizado, ahora)
+                    idProducto = previo.id
                     actualizados++
                 }
+
+                // Historial de stock del producto (no cambia el stock, es sólo el registro).
+                val historial = o.optJSONArray("historial")
+                if (historial != null && historial.length() > 0) {
+                    dao.borrarMovimientos(idProducto)
+                    for (k in 0 until historial.length()) {
+                        val m = historial.getJSONObject(k)
+                        val tipo = TipoMovimiento.entries
+                            .firstOrNull { it.name == m.optString("tipo") } ?: TipoMovimiento.AJUSTE
+                        dao.anotarMovimientoEn(
+                            productoId = idProducto,
+                            fechaMs = m.optLong("fecha", ahora),
+                            tipo = tipo,
+                            delta = m.optInt("delta", 0),
+                            quedan = m.optInt("quedan", 0),
+                            nota = m.optString("nota", "").takeIf { it.isNotBlank() }
+                        )
+                    }
+                }
             }
-            Resultado(importados = importados, actualizados = actualizados)
+
+            // ------------------------------------------------------------- ventas
+            var ventasImportadas = 0
+            val ventas = raiz.optJSONArray("ventas")
+            if (ventas != null && ventas.length() > 0) {
+                // Para no duplicar si se restaura dos veces: fecha + total de cada venta.
+                val yaEstan = dao.ventasEntre(0L, Long.MAX_VALUE)
+                    .groupBy { it.grupo }
+                    .map { (_, lineas) -> "${lineas.first().fechaMs}|${lineas.sumOf { it.totalCentavos }}" }
+                    .toMutableSet()
+
+                for (i in 0 until ventas.length()) {
+                    val o = ventas.getJSONObject(i)
+                    val fecha = o.optLong("fecha", 0L)
+                    val pago = FormaPago.desde(o.optString("pago", "EFECTIVO"))
+                    val anulada = o.optBoolean("anulada", false)
+                    val items = o.optJSONArray("items") ?: continue
+
+                    val lineas = mutableListOf<Triple<String, Int, Long>>()
+                    for (j in 0 until items.length()) {
+                        val d = items.getJSONObject(j)
+                        val nombreProducto = d.optString("producto", "").trim()
+                        val cantidad = d.optInt("cantidad", 0)
+                        val precioUnitario = d.optLong("precio_centavos", 0L)
+                        if (nombreProducto.isEmpty() || cantidad <= 0) continue
+                        lineas += Triple(nombreProducto, cantidad, precioUnitario)
+                    }
+                    if (lineas.isEmpty()) continue
+
+                    val total = lineas.sumOf { it.second * it.third }
+                    val clave = "$fecha|$total"
+                    if (clave in yaEstan) continue
+
+                    dao.insertarVentaRespaldo(fecha, pago, anulada, lineas)
+                    yaEstan += clave
+                    ventasImportadas++
+                }
+            }
+
+            Resultado(
+                importados = importados,
+                actualizados = actualizados,
+                ventas = ventasImportadas
+            )
         } catch (e: Exception) {
             Resultado(error = "No pude leer la copia: ${e.message}")
         }
     }
+
+    // ------------------------------------------------------------------ fotos
 
     private fun fotoABase64(ruta: String): String? = try {
         val archivo = File(ruta)

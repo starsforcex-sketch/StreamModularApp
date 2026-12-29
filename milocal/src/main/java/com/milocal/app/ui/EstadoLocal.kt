@@ -294,7 +294,8 @@ class EstadoLocal(app: Application) : AndroidViewModel(app) {
             mensaje = resultado.error ?: buildString {
                 append("Copia restaurada: ")
                 append("${resultado.importados} producto(s) nuevo(s)")
-                if (resultado.actualizados > 0) append(" y ${resultado.actualizados} actualizado(s)")
+                if (resultado.actualizados > 0) append(", ${resultado.actualizados} actualizado(s)")
+                if (resultado.ventas > 0) append(" y ${resultado.ventas} venta(s)")
             }
         }
     }

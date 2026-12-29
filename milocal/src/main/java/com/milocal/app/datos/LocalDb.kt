@@ -180,6 +180,30 @@ class DaoLocal(private val db: SQLiteDatabase) {
         db.insert("movimientos", null, valores)
     }
 
+    /** Igual que anotarMovimiento pero con la fecha del respaldo (para restaurar). */
+    fun anotarMovimientoEn(
+        productoId: Long,
+        fechaMs: Long,
+        tipo: TipoMovimiento,
+        delta: Int,
+        quedan: Int,
+        nota: String?
+    ) {
+        val valores = ContentValues().apply {
+            put("fecha_ms", fechaMs)
+            put("producto_id", productoId)
+            put("tipo", tipo.name)
+            put("delta", delta)
+            put("quedan", quedan)
+            put("nota", nota)
+        }
+        db.insert("movimientos", null, valores)
+    }
+
+    fun borrarMovimientos(productoId: Long) {
+        db.delete("movimientos", "producto_id = ?", arrayOf(productoId.toString()))
+    }
+
     fun movimientos(productoId: Long, limite: Int = 40): List<Movimiento> {
         val lista = mutableListOf<Movimiento>()
         db.rawQuery(
@@ -320,6 +344,46 @@ class DaoLocal(private val db: SQLiteDatabase) {
         } finally {
             db.endTransaction()
         }
+    }
+
+    /**
+     * Inserta una venta que viene de una copia de seguridad.
+     * No toca el stock: el stock restaurado ya es el actual (la venta ya estaba hecha).
+     */
+    fun insertarVentaRespaldo(
+        fechaMs: Long,
+        pago: FormaPago,
+        anulada: Boolean,
+        lineas: List<Triple<String, Int, Long>>
+    ): Long {
+        var grupo = -1L
+        db.beginTransaction()
+        try {
+            grupo = db.rawQuery("SELECT IFNULL(MAX(grupo), 0) + 1 FROM ventas", null).use { c ->
+                if (c.moveToNext()) c.getLong(0) else 1L
+            }
+            lineas.forEach { linea ->
+                val nombre = linea.first
+                val cantidad = linea.second
+                val precioUnitario = linea.third
+                val valores = ContentValues().apply {
+                    put("grupo", grupo)
+                    put("fecha_ms", fechaMs)
+                    put("producto_id", 0L)
+                    put("producto_nombre", nombre)
+                    put("precio_centavos", precioUnitario)
+                    put("cantidad", cantidad)
+                    put("total_centavos", precioUnitario * cantidad)
+                    put("pago", pago.name)
+                    put("anulada", if (anulada) 1 else 0)
+                }
+                db.insert("ventas", null, valores)
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        return grupo
     }
 
     fun ventasEntre(desdeMs: Long, hastaMs: Long): List<Venta> {

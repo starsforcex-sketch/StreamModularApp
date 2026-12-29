@@ -22,8 +22,10 @@ guarda en el teléfono (SQLite), sin cuentas ni servidores.
 - **Caja**: total del día, separado por forma de pago, ticket promedio, ventas del día y
   los días anteriores: tocando un día se ve cuánto se hizo y qué productos se vendieron.
   Se puede compartir el cierre. Una venta anulada se borra (deja el stock como estaba).
-- **Copia de seguridad**: guarda un archivo `milocal-AAAA-MM-DD.json` en el teléfono con
-  todos los productos (fotos incluidas) y las ventas. Se restaura desde ese archivo.
+- **Copia de seguridad** (menú ⋮ de la pestaña Stock): guarda un archivo
+  `milocal-AAAA-MM-DD.json` con **todo**: productos (fotos, categoría, historial de stock)
+  y todas las ventas con sus líneas. Al restaurar queda igual que antes: mismos precios,
+  mismo stock, mismas ventas y mismos totales por día. Restaurar dos veces no duplica.
 
 ## Detalles
 

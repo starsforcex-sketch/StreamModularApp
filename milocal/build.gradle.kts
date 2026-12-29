@@ -12,9 +12,9 @@ android {
         applicationId = "com.milocal.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 13
-        // 2.2: sólo el botón Agregar suma; la tarjeta no reacciona.
-        versionName = "2.2"
+        versionCode = 14
+        // 2.3: la copia de seguridad guarda y restaura todo (productos, historial y ventas).
+        versionName = "2.3"
     }
 
     // Firma FIJA: si no hay clave, el servidor firma con la de debug y cada versión
