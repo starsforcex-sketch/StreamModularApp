@@ -90,3 +90,24 @@ data class DiaConTotal(
     val totalCentavos: Long,
     val cantidadVentas: Int
 )
+
+/** Números de todo el negocio (no sólo de hoy): lo que suma la pestaña Stock. */
+data class TotalesHistoricos(
+    val dineroCentavos: Long = 0,
+    val ventas: Int = 0,
+    val unidadesVendidas: Int = 0,
+    val unidadesEnStock: Int = 0,
+    val valorInventarioCentavos: Long = 0
+)
+
+/** Una fila de la pestaña Stock: el producto con sus tres números. */
+data class FilaStock(
+    val producto: Producto,
+    val registradas: Int,
+    val vendidas: Int,
+    val quedan: Int
+) {
+    /** 0f..1f para la barrita: qué parte de lo que entró ya salió. */
+    val avance: Float
+        get() = if (registradas <= 0) 0f else (vendidas.toFloat() / registradas).coerceIn(0f, 1f)
+}

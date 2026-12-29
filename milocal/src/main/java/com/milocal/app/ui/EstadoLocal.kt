@@ -10,12 +10,14 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.milocal.app.datos.DiaConTotal
 import com.milocal.app.datos.Dinero
+import com.milocal.app.datos.FilaStock
 import com.milocal.app.datos.FormaPago
 import com.milocal.app.datos.LocalDb
 import com.milocal.app.datos.Movimiento
 import com.milocal.app.datos.Producto
 import com.milocal.app.datos.Repositorio
 import com.milocal.app.datos.ResumenDia
+import com.milocal.app.datos.TotalesHistoricos
 import com.milocal.app.datos.Venta
 import kotlinx.coroutines.launch
 
@@ -47,6 +49,13 @@ class EstadoLocal(app: Application) : AndroidViewModel(app) {
     var dias by mutableStateOf<List<DiaConTotal>>(emptyList())
         private set
 
+    /** Números de todo el negocio: es lo que muestra la pestaña Stock. */
+    var historicos by mutableStateOf(TotalesHistoricos())
+        private set
+
+    var filasStock by mutableStateOf<List<FilaStock>>(emptyList())
+        private set
+
     var movimientos by mutableStateOf<List<Movimiento>>(emptyList())
         private set
 
@@ -74,6 +83,8 @@ class EstadoLocal(app: Application) : AndroidViewModel(app) {
             ventasHoy = repositorio.ventasDeHoy()
             resumenHoy = repositorio.resumenDeHoy()
             dias = repositorio.totalesPorDia()
+            historicos = repositorio.totalesHistoricos()
+            filasStock = repositorio.filasStock()
             cargando = false
         }
     }

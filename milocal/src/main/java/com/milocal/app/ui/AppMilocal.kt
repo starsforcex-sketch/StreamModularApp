@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
@@ -76,6 +77,12 @@ fun AppMilocal() {
                 NavigationBarItem(
                     selected = pestana == 1,
                     onClick = { pestana = 1 },
+                    icon = { Icon(Icons.Default.List, contentDescription = null) },
+                    label = { Text("Stock") }
+                )
+                NavigationBarItem(
+                    selected = pestana == 2,
+                    onClick = { pestana = 2 },
                     icon = { Icon(Icons.Default.ShoppingCart, contentDescription = null) },
                     label = { Text("Caja") }
                 )
@@ -99,8 +106,8 @@ fun AppMilocal() {
                 .fillMaxSize()
                 .padding(relleno)
         ) {
-            if (pestana == 0) {
-                PantallaInicio(
+            when (pestana) {
+                0 -> PantallaInicio(
                     estado = estado,
                     onAbrir = { producto ->
                         productoEnFicha = producto
@@ -108,8 +115,14 @@ fun AppMilocal() {
                     },
                     onVender = { producto -> productoAVender = producto }
                 )
-            } else {
-                PantallaCaja(estado = estado)
+                1 -> PantallaStock(
+                    estado = estado,
+                    onAbrir = { producto ->
+                        productoEnFicha = producto
+                        fichaVisible = true
+                    }
+                )
+                else -> PantallaCaja(estado = estado)
             }
         }
     }

@@ -92,6 +92,10 @@ class Repositorio(contexto: Context) {
 
     suspend fun totalesPorDia(): List<DiaConTotal> = enIo { dao.totalesPorDia() }
 
+    suspend fun totalesHistoricos(): TotalesHistoricos = enIo { dao.totalesHistoricos() }
+
+    suspend fun filasStock(): List<FilaStock> = enIo { dao.filasStock() }
+
     /** Texto listo para mandar por WhatsApp al cerrar el día. */
     suspend fun cierreDelDiaParaCompartir(): String = enIo {
         val inicio = DaoLocal.inicioDelDia()

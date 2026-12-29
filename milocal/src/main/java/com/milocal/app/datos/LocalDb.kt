@@ -323,6 +323,68 @@ class DaoLocal(private val db: SQLiteDatabase) {
         return lista
     }
 
+    /** Dinero y unidades de todas las ventas (histórico) + lo que hay en el depósito. */
+    fun totalesHistoricos(): TotalesHistoricos {
+        var ventas = 0
+        var dinero = 0L
+        var unidades = 0
+        db.rawQuery(
+            "SELECT COUNT(*), IFNULL(SUM(total_centavos), 0), IFNULL(SUM(cantidad), 0) " +
+                "FROM ventas WHERE anulada = 0",
+            null
+        ).use { c ->
+            if (c.moveToNext()) {
+                ventas = c.getInt(0)
+                dinero = c.getLong(1)
+                unidades = c.getInt(2)
+            }
+        }
+        var enStock = 0
+        var valor = 0L
+        db.rawQuery(
+            "SELECT IFNULL(SUM(CASE WHEN controla_stock = 1 THEN stock ELSE 0 END), 0), " +
+                "IFNULL(SUM(CASE WHEN controla_stock = 1 THEN stock * precio_centavos ELSE 0 END), 0) " +
+                "FROM productos",
+            null
+        ).use { c ->
+            if (c.moveToNext()) {
+                enStock = c.getInt(0)
+                valor = c.getLong(1)
+            }
+        }
+        return TotalesHistoricos(
+            dineroCentavos = dinero,
+            ventas = ventas,
+            unidadesVendidas = unidades,
+            unidadesEnStock = enStock,
+            valorInventarioCentavos = valor
+        )
+    }
+
+    /**
+     * Filas de stock: por cada producto, cuántas unidades se registraron (entraron),
+     * cuántas se vendieron y cuántas quedan.
+     */
+    fun filasStock(): List<FilaStock> =
+        db.rawQuery(
+            "SELECT * FROM productos ORDER BY nombre COLLATE NOCASE ASC",
+            null
+        ).use { c ->
+            val lista = mutableListOf<FilaStock>()
+            while (c.moveToNext()) {
+                val p = leerProducto(c)
+                val vendidas = p.vendidos
+                val quedan = if (p.controlaStock) p.stock else 0
+                lista += FilaStock(
+                    producto = p,
+                    registradas = vendidas + quedan,
+                    vendidas = vendidas,
+                    quedan = quedan
+                )
+            }
+            lista
+        }
+
     // ------------------------------------------------------------- conversores
 
     private fun leerProducto(c: Cursor) = Producto(

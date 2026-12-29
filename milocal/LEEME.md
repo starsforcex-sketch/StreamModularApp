@@ -9,6 +9,9 @@ guarda en el teléfono (SQLite), sin cuentas ni servidores.
 - **Producto**: se carga con foto (cámara o galería), nombre y precio. Nada más.
 - **Vender**: dos toques — cantidad y forma de pago (efectivo/transferencia). Descuenta
   stock y queda en la caja del día.
+- **Stock**: dinero vendido en total, ventas registradas, unidades vendidas y en stock,
+  valor del inventario, y por producto cuántas se registraron, cuántas se vendieron y
+  cuántas quedan.
 - **Caja**: total del día, separado por forma de pago, ticket promedio, ventas del día
   (con opción de anular) y totales de los últimos 14 días. Se puede compartir el cierre.
 
