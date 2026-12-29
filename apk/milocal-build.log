@@ -1,15 +1,17 @@
 ### Errores
 
 ### Resumen
-BUILD SUCCESSFUL in 2m 39s
+BUILD SUCCESSFUL in 1m 46s
 48 actionable tasks: 48 executed
 APK release
 
 ### Últimas líneas
+> Task :milocal:processReleaseMainManifest
+> Task :milocal:processReleaseManifest
 > Task :milocal:buildKotlinToolingMetadata
 > Task :milocal:processReleaseManifestForPackage
-> Task :milocal:javaPreCompileRelease
 > Task :milocal:extractProguardFiles
+> Task :milocal:javaPreCompileRelease
 > Task :milocal:mergeReleaseJniLibFolders
 > Task :milocal:processReleaseResources
 > Task :milocal:mergeReleaseNativeLibs
@@ -18,14 +20,11 @@ APK release
 Unable to strip the following libraries, packaging them as they are: libandroidx.graphics.path.so.
 
 > Task :milocal:desugarReleaseFileDependencies
-> Task :milocal:mergeReleaseStartupProfile
 > Task :milocal:extractReleaseNativeSymbolTables
-> Task :milocal:checkReleaseDuplicateClasses
+> Task :milocal:mergeReleaseStartupProfile
 > Task :milocal:mergeReleaseNativeDebugMetadata NO-SOURCE
+> Task :milocal:checkReleaseDuplicateClasses
 > Task :milocal:mergeReleaseArtProfile
-> Task :milocal:compileReleaseKotlin
-> Task :milocal:mergeExtDexRelease
-
 > Task :milocal:compileReleaseKotlin
 w: file:///home/runner/work/StreamModularApp/StreamModularApp/milocal/src/main/java/com/milocal/app/datos/LocalDb.kt:233:21 Type argument for reified type parameter 'T' was inferred to the intersection of ['Number' & 'Comparable<*>']. Reification of an intersection type results in the common supertype being used. This may lead to subtle issues and an explicit type argument is encouraged. This will become an error in a future release. See https://youtrack.jetbrains.com/issue/KT-71420.
 w: file:///home/runner/work/StreamModularApp/StreamModularApp/milocal/src/main/java/com/milocal/app/datos/LocalDb.kt:264:25 Type argument for reified type parameter 'T' was inferred to the intersection of ['Number' & 'Comparable<*>']. Reification of an intersection type results in the common supertype being used. This may lead to subtle issues and an explicit type argument is encouraged. This will become an error in a future release. See https://youtrack.jetbrains.com/issue/KT-71420.
@@ -35,6 +34,7 @@ w: file:///home/runner/work/StreamModularApp/StreamModularApp/milocal/src/main/j
 w: file:///home/runner/work/StreamModularApp/StreamModularApp/milocal/src/main/java/com/milocal/app/ui/Carrito.kt:250:35 'val Icons.Filled.ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.ArrowBack.
 w: file:///home/runner/work/StreamModularApp/StreamModularApp/milocal/src/main/java/com/milocal/app/ui/PantallaFicha.kt:163:36 'val Icons.Filled.ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.ArrowBack.
 
+> Task :milocal:mergeExtDexRelease
 > Task :milocal:compileReleaseJavaWithJavac NO-SOURCE
 > Task :milocal:generateReleaseLintVitalReportModel
 > Task :milocal:dexBuilderRelease
@@ -46,13 +46,13 @@ w: file:///home/runner/work/StreamModularApp/StreamModularApp/milocal/src/main/j
 > Task :milocal:compressReleaseAssets
 > Task :milocal:extractReleaseVersionControlInfo
 > Task :milocal:processReleaseJavaRes
-> Task :milocal:optimizeReleaseResources
 > Task :milocal:mergeReleaseJavaResource
 > Task :milocal:collectReleaseDependencies
 > Task :milocal:sdkReleaseDependencyData
 > Task :milocal:validateSigningRelease
 > Task :milocal:writeReleaseAppMetadata
 > Task :milocal:writeReleaseSigningConfigVersions
+> Task :milocal:optimizeReleaseResources
 > Task :milocal:mergeDexRelease
 > Task :milocal:compileReleaseArtProfile
 > Task :milocal:packageRelease
@@ -61,8 +61,8 @@ w: file:///home/runner/work/StreamModularApp/StreamModularApp/milocal/src/main/j
 > Task :milocal:lintVitalReportRelease
 > Task :milocal:lintVitalRelease
 > Task :milocal:assembleRelease
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1798573303797.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1798573819609.json
 
-BUILD SUCCESSFUL in 2m 39s
+BUILD SUCCESSFUL in 1m 46s
 48 actionable tasks: 48 executed
 APK release
