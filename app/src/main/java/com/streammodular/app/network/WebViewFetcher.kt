@@ -197,7 +197,10 @@ class WebViewFetcher(context: Context) {
         intentarSeguro {
             val raiz = pantalla.window?.decorView as? ViewGroup ?: return
             val caja = android.widget.FrameLayout(pantalla)
-            caja.alpha = 0.01f
+            // No hace falta transparencia: al estar DETRAS del contenido de la app no se
+            // ve igual, y asi el navegador se pinta entero (hay players que no arrancan
+            // si su caja queda translucida).
+            caja.alpha = 1f
             caja.isClickable = false
             caja.isFocusable = false
             // Sin foco y sin toques: el motor invisible nunca debe recibir nada del usuario.
@@ -261,11 +264,16 @@ class WebViewFetcher(context: Context) {
      * Es el extractor universal: funciona aunque el enlace esté cifrado, ofuscado o armado
      * por JavaScript, porque no buscamos el enlace: esperamos a que el player lo pida.
      */
-    suspend fun capturarStreams(url: String, esperaMs: Long = 9000L): List<CapturaVideo> {
+    suspend fun capturarStreams(
+        url: String,
+        esperaMs: Long = 9000L,
+        agente: String = AGENTE_ESCRITORIO,
+        referer: String = ""
+    ): List<CapturaVideo> {
         if (url.isBlank()) return emptyList()
         return withContext(Dispatchers.Main.immediate) {
             intentarSeguro {
-                suspendCancellableCoroutine { cont -> capturar(url, esperaMs, cont) }
+                suspendCancellableCoroutine { cont -> capturar(url, esperaMs, agente, referer, cont) }
             }.getOrDefault(emptyList())
         }
     }
@@ -273,8 +281,13 @@ class WebViewFetcher(context: Context) {
     private fun capturar(
         url: String,
         esperaMs: Long,
+        agente: String,
+        referer: String,
         cont: CancellableContinuation<List<CapturaVideo>>
     ) {
+        // El Referer importa: hay tokens (Blogger, Google) que sólo valen para el sitio
+        // que incrusta el reproductor. Se usa el de la página del capítulo, no el embed.
+        val referencia = referer.ifBlank { url }
         val vista = intentarSeguro { WebView(appContext) }.getOrNull()
         if (vista == null) {
             if (cont.isActive) cont.resume(emptyList())
@@ -282,6 +295,11 @@ class WebViewFetcher(context: Context) {
         }
         var cerrado = false
         val hallados = linkedMapOf<String, CapturaVideo>()
+        // Datos para el informe: si no se captura nada, hay que poder ver por qué.
+        var pedidos = 0
+        var mediosVistos = 0
+        var paginaCargada = false
+        var motivo = "se agoto el tiempo"
         // Ventanas hijas creadas por el sitio: hay que destruirlas o quedan vivas para siempre.
         val hijas = mutableListOf<WebView>()
 
@@ -296,16 +314,42 @@ class WebViewFetcher(context: Context) {
             }
             destruirHijas(hijas)
             sacarCajas()
+            com.streammodular.app.spec.Diagnostico.anotar(
+                buildString {
+                    append("Motor invisible\n")
+                    append("embed: ").append(url).append('\n')
+                    append("pagina del capitulo: ").append(referencia).append('\n')
+                    append("agente: ")
+                    append(if (agente == AGENTE_MOVIL) "movil" else "escritorio").append('\n')
+                    append("pagina cargada: ").append(if (paginaCargada) "si" else "NO").append('\n')
+                    append("pedidos vistos: ").append(pedidos).append('\n')
+                    append("pedidos de video: ").append(mediosVistos).append('\n')
+                    append("enlaces unicos: ").append(hallados.size).append('\n')
+                    append("fin: ").append(motivo).append('\n')
+                    hallados.keys.take(4).forEach { append("· ").append(it.take(160)).append('\n') }
+                }
+            )
             if (cont.isActive) cont.resume(ordenarCapturas(hallados.values.toList()))
         }
 
         fun anotar(destino: String, cabeceras: Map<String, String>?) {
             if (!esMedio(destino) || hallados.containsKey(destino)) return
+            mediosVistos++
+            // Con el primero alcanza: se deja un margen por si aparecen mas calidades.
+            if (hallados.isEmpty()) {
+                manejador.postDelayed({
+                    if (cerrado) return@postDelayed
+                    if (hallados.isNotEmpty()) {
+                        motivo = "capturado"
+                        terminar()
+                    }
+                }, 3_500L)
+            }
             // Cabeceras reales del pedido: el CDN exige el mismo Referer/Origin y, casi
             // siempre, la cookie de sesión que dejó el embed.
             val reales = buildMap {
                 cabeceras?.forEach { (clave, valor) -> if (valor.isNotBlank()) put(clave, valor) }
-                if (none { it.key.equals("Referer", true) }) put("Referer", url)
+                if (none { it.key.equals("Referer", true) }) put("Referer", referencia)
                 if (none { it.key.equals("User-Agent", true) }) put("User-Agent", USER_AGENT_ESCRITORIO)
                 if (none { it.key.equals("Cookie", true) }) {
                     val galletas = intentarSeguro { CookieManager.getInstance().getCookie(destino) }
@@ -315,10 +359,10 @@ class WebViewFetcher(context: Context) {
             }
             val referer = reales.entries.firstOrNull { it.key.equals("Referer", true) }?.value
                 ?: reales.entries.firstOrNull { it.key.equals("Origin", true) }?.value
-                ?: url
-            val agente = reales.entries.firstOrNull { it.key.equals("User-Agent", true) }?.value
-                ?: USER_AGENT_ESCRITORIO
-            hallados[destino] = CapturaVideo(destino, referer, agente, reales)
+                ?: referencia
+            val agenteReal = reales.entries.firstOrNull { it.key.equals("User-Agent", true) }?.value
+                ?: agente
+            hallados[destino] = CapturaVideo(destino, referer, agenteReal, reales)
         }
 
         /** Corta en cuanto aparece un m3u8 (o sigue esperando). */
@@ -340,7 +384,7 @@ class WebViewFetcher(context: Context) {
                 loadsImagesAutomatically = false
                 blockNetworkImage = true
                 cacheMode = WebSettings.LOAD_NO_CACHE
-                userAgentString = USER_AGENT_ESCRITORIO
+                userAgentString = agente
             }
             CookieManager.getInstance().setAcceptCookie(true)
             CookieManager.getInstance().setAcceptThirdPartyCookies(vista, true)
@@ -352,11 +396,13 @@ class WebViewFetcher(context: Context) {
                     // Anuncios y analítica: se cortan antes de descargarse, así el player
                     // no se queda esperando cortinillas ni ventanas emergentes.
                     if (esAnuncio(request.url.toString())) return respuestaVacia()
+                    pedidos++
                     intentarSeguro { anotar(request.url.toString(), request.requestHeaders) }
                     return null
                 }
 
                 override fun onPageFinished(view: WebView, pageUrl: String) {
+                    paginaCargada = true
                     // Varios empujones: primero se cierran los carteles de publicidad y
                     // recién después el player puede arrancar (si no, todo queda tapado).
                     for (retraso in listOf(300L, 900L, 1600L, 2400L, 3400L, 4600L)) {
@@ -368,10 +414,14 @@ class WebViewFetcher(context: Context) {
                     }
                     // Toques reales sobre el motor: hay players que sólo arrancan con
                     // gesto de usuario y no con `video.play()` por JavaScript.
-                    for (retraso in listOf(800L, 1_700L, 2_900L)) {
+                    val toques = listOf(
+                        600L to 0.5f, 1_300L to 0.42f, 2_100L to 0.58f,
+                        2_900L to 0.5f, 3_700L to 0.66f
+                    )
+                    for ((retraso, punto) in toques) {
                         manejador.postDelayed({
                             if (cerrado) return@postDelayed
-                            tocarMotor(view, 0.5f)
+                            tocarMotor(view, punto)
                         }, retraso)
                     }
                     // Se revisa enseguida y cada segundo: normalmente el video aparece en 2-3 s.
@@ -407,9 +457,18 @@ class WebViewFetcher(context: Context) {
                 }
             }
             colgarDetras(vista, 360, 640)
-            vista.loadUrl(url, mapOf("Referer" to url))
+            // Pegada detras de la app se pinta igual de grande: los reproductores que
+            // dibujan dentro de un canvas o miden su caja arrancan sin problema.
+            intentarSeguro {
+                vista.onResume()
+                vista.resumeTimers()
+            }
+            vista.loadUrl(url, mapOf("Referer" to referencia))
             // Tope duro.
-            manejador.postDelayed({ terminar() }, esperaMs + 4_000L)
+            manejador.postDelayed({
+                if (!cerrado) motivo = "se agoto el tiempo"
+                terminar()
+            }, esperaMs + 4_000L)
         }.onFailure { terminar() }
 
         cont.invokeOnCancellation { terminar() }
@@ -525,9 +584,17 @@ class WebViewFetcher(context: Context) {
         @Volatile
         var actividad: android.app.Activity? = null
 
-        private const val USER_AGENT_ESCRITORIO =
+        /** Navegador de escritorio: los sitios muestran su reproductor "completo". */
+        const val AGENTE_ESCRITORIO =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) " +
                 "Chrome/131.0.0.0 Safari/537.36"
+
+        /** Celular real: algunos players (Blogger, por ejemplo) sirven otro reproductor. */
+        const val AGENTE_MOVIL =
+            "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) " +
+                "Chrome/131.0.0.0 Mobile Safari/537.36"
+
+        private const val USER_AGENT_ESCRITORIO = AGENTE_ESCRITORIO
 
         /** Toca el primer botón de servidor para que el sitio dibuje su reproductor. */
         private val JS_TOCAR_SERVIDOR = """

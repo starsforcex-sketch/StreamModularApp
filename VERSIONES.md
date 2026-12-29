@@ -4,6 +4,34 @@ Cada versión queda anclada con una etiqueta de git (`v2.1`, `v2.2`, …). Para 
 una anterior alcanza con pedirlo: se hace `git reset --hard <etiqueta>` y la app vuelve
 tal cual estaba, código y APK incluidos.
 
+## 2.4 — captura de Blogger puesta a prueba
+
+| | |
+|---|---|
+| Etiqueta | `v2.4` |
+| Fecha | 28-12-2026 |
+| APK | `apk/streammodular-prueba.apk` |
+| md5 | _se completa al compilar_ |
+
+El capítulo de VerAnime seguía sin reproducir. Cambios en el motor invisible:
+
+- **Referer del capítulo**: la captura ahora carga el embed con el Referer de la página
+  del capítulo (antes mandaba el del propio embed). Los tokens de Google sólo valen para
+  el sitio que incrusta el reproductor.
+- **Dos pasadas en paralelo**: escritorio y celular. Blogger sirve reproductores distintos
+  según el navegador, así que se prueban los dos a la vez y se juntan los enlaces.
+- **La WebView se pinta entera** (antes `alpha = 0.01`): sigue detrás de la app, invisible,
+  pero algunos reproductores no arrancan si su caja es translúcida o no se dibuja.
+- `onResume()` + `resumeTimers()`: los temporizadores del navegador no quedan frenados.
+- **Salida en cuanto aparece el primer enlace** (3,5 s de margen): antes había que esperar
+  a un `m3u8` que en Blogger nunca llega.
+- Cinco toques repartidos en vez de tres en el centro.
+- **Diagnóstico real**: el motor anota embed, Referer, agente, si la página cargó, cuántos
+  pedidos vio, cuántos eran de video, cuántos enlaces sacó y por qué terminó. Si el
+  reproductor falla, anota el código de error. Todo eso se muestra debajo del mensaje
+  "No se pudo reproducir acá" y en el diálogo de Diagnóstico de la ficha.
+- `UrlScanner`: fuera el `!!` de `root["streams"]`.
+
 ## 2.3 — Blogger / Google Video
 
 | | |

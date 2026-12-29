@@ -14,8 +14,8 @@ android {
         minSdk = 26
         targetSdk = 35
         // 2.1 es la base de trabajo: se sube en cada tanda de cambios (2.2, 2.3...).
-        versionCode = 23
-        versionName = "2.3"
+        versionCode = 24
+        versionName = "2.4"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

@@ -480,11 +480,24 @@ class ProviderManager(
 
         // 3) Captura del video real reproduciendo el embed en una WebView oculta.
         if (capturasHechas.get() < MAX_CAPTURAS && capturasHechas.incrementAndGet() <= MAX_CAPTURAS) {
-            val capturados = intentarSeguro {
-                kotlinx.coroutines.withTimeoutOrNull(26_000L) {
-                    WebViewFetcher(appContext).capturarStreams(server.url, esperaMs = 20_000L)
-                }.orEmpty()
-            }.getOrDefault(emptyList())
+            // Dos pasadas en paralelo: escritorio y celular. Algunos hostings (Blogger es
+            // el caso) sirven un reproductor distinto según el navegador, y el token sólo
+            // vale desde la página del capítulo: por eso se le pasa ese Referer.
+            val capturados = kotlinx.coroutines.coroutineScope {
+                listOf(
+                    WebViewFetcher.AGENTE_ESCRITORIO to 12_000L,
+                    WebViewFetcher.AGENTE_MOVIL to 12_000L
+                ).map { (agente, espera) ->
+                    kotlinx.coroutines.async {
+                        intentarSeguro {
+                            kotlinx.coroutines.withTimeoutOrNull(espera + 10_000L) {
+                                WebViewFetcher(appContext)
+                                    .capturarStreams(server.url, espera, agente, pageUrl)
+                            }.orEmpty()
+                        }.getOrDefault(emptyList())
+                    }
+                }.awaitAll().flatten().distinctBy { it.url }
+            }
             // Los anuncios también se sirven como `.mp4`: sólo se aceptan capturas creíbles.
             val utiles = capturados.filter { captura -> FiltroServidores.capturaCreible(server.url, captura.url) }
             if (utiles.isNotEmpty()) {

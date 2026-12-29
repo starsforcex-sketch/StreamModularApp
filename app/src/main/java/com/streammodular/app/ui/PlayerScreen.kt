@@ -610,6 +610,13 @@ private fun ExoPlayerSurface(
             override fun onPlayerError(error: PlaybackException) {
                 errorMessage = describePlaybackError(error)
                 isBuffering = false
+                // Queda anotado para el diagnóstico: dice si el enlace capturado sirve.
+                com.streammodular.app.spec.Diagnostico.anotar(
+                    "Reproductor\nfuente: ${server.url.take(180)}\n" +
+                        "tipo: ${server.streamType}\ncalidad: ${server.quality}\n" +
+                        "error: ${error.errorCodeName}\n" +
+                        "detalle: ${(error.cause?.message ?: error.message).orEmpty().take(220)}"
+                )
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {

@@ -590,8 +590,17 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
             } else if (directo == null) {
                 actual.copy(
                     isPreparingServer = false,
-                    motorMensaje = "No se pudo sacar el video de " +
-                        "${server.name.ifBlank { "este servidor" }}. Probá otro servidor o reintentá."
+                    motorMensaje = buildString {
+                        append("No se pudo sacar el video de ")
+                        append(server.name.ifBlank { "este servidor" })
+                        append(". Probá otro servidor o reintentá.")
+                        // El detalle va abajo: sirve para arreglar el sitio sin adivinar.
+                        val informe = com.streammodular.app.spec.Diagnostico.ultimo.trim()
+                        if (informe.isNotBlank()) {
+                            append("\n\n")
+                            append(informe.take(600))
+                        }
+                    }
                 )
             } else {
                 actual.copy(

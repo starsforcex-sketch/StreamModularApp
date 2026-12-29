@@ -205,8 +205,9 @@ class UrlScanner(
                 else -> null
             }
 
-            if (root is JsonObject && root["streams"] is JsonArray) {
-                root["streams"]!!.jsonArray.forEachIndexed { idx, el ->
+            val listaStreams = (root as? JsonObject)?.get("streams") as? JsonArray
+            if (listaStreams != null) {
+                listaStreams.forEachIndexed { idx, el ->
                     val obj = el.jsonObject
                     val streamUrl = obj.str("url") ?: obj.str("file") ?: obj.str("src")
                     if (streamUrl != null) {
