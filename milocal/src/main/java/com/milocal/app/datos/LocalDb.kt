@@ -30,6 +30,7 @@ class LocalDb(contexto: Context) :
                 minimo INTEGER NOT NULL DEFAULT 0,
                 foto TEXT,
                 categoria TEXT,
+                orden INTEGER NOT NULL DEFAULT 0,
                 vendidos INTEGER NOT NULL DEFAULT 0,
                 creado_ms INTEGER NOT NULL,
                 actualizado_ms INTEGER NOT NULL
@@ -71,6 +72,12 @@ class LocalDb(contexto: Context) :
     }
 
     override fun onUpgrade(db: SQLiteDatabase, anterior: Int, nueva: Int) {
+        if (anterior < 4) {
+            // Orden manual dentro de la categoría: se puede cambiar manteniendo apretado
+            // un producto y arrastrándolo. Arranca con el orden en que se cargaron.
+            db.execSQL("ALTER TABLE productos ADD COLUMN orden INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("UPDATE productos SET orden = id")
+        }
         if (anterior < 3) {
             // Cada producto puede tener una categoría (opcional): "Bebidas", "Limpieza"…
             db.execSQL("ALTER TABLE productos ADD COLUMN categoria TEXT")
@@ -84,7 +91,7 @@ class LocalDb(contexto: Context) :
 
     companion object {
         private const val NOMBRE = "milocal.db"
-        private const val VERSION = 3
+        private const val VERSION = 4
 
         /** "Café con leche" y "cafe con leche" tienen que encontrarse igual. */
         fun buscable(texto: String): String {
@@ -102,7 +109,10 @@ class DaoLocal(private val db: SQLiteDatabase) {
 
     fun productos(): List<Producto> {
         val lista = mutableListOf<Producto>()
-        db.rawQuery("SELECT * FROM productos ORDER BY nombre COLLATE NOCASE ASC", null).use { c ->
+        db.rawQuery(
+            "SELECT * FROM productos ORDER BY orden ASC, nombre COLLATE NOCASE ASC",
+            null
+        ).use { c ->
             while (c.moveToNext()) lista += leerProducto(c)
         }
         return lista
@@ -120,7 +130,11 @@ class DaoLocal(private val db: SQLiteDatabase) {
         ).use { c -> c.moveToFirst() }
 
     fun insertarProducto(p: Producto, ahora: Long): Long {
+        val siguiente = db.rawQuery("SELECT IFNULL(MAX(orden), 0) + 1 FROM productos", null).use { c ->
+            if (c.moveToNext()) c.getInt(0) else 1
+        }
         val valores = ContentValues().apply {
+            put("orden", siguiente)
             put("nombre", p.nombre.trim())
             put("nombre_buscable", LocalDb.buscable(p.nombre))
             put("precio_centavos", p.precioCentavos)
@@ -150,6 +164,20 @@ class DaoLocal(private val db: SQLiteDatabase) {
             put("actualizado_ms", ahora)
         }
         db.update("productos", valores, "id = ?", arrayOf(p.id.toString()))
+    }
+
+    /** Deja los productos en el orden recibido (1, 2, 3…) y lo guarda. */
+    fun ordenarComo(ids: List<Long>) {
+        db.beginTransaction()
+        try {
+            ids.forEachIndexed { indice, id ->
+                val valores = ContentValues().apply { put("orden", indice + 1) }
+                db.update("productos", valores, "id = ?", arrayOf(id.toString()))
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
     }
 
     fun borrarProducto(id: Long) {
@@ -543,7 +571,8 @@ class DaoLocal(private val db: SQLiteDatabase) {
         foto = c.getString(c.getColumnIndexOrThrow("foto")),
         vendidos = c.getInt(c.getColumnIndexOrThrow("vendidos")),
         minimo = c.getInt(c.getColumnIndexOrThrow("minimo")),
-        categoria = c.getString(c.getColumnIndexOrThrow("categoria"))
+        categoria = c.getString(c.getColumnIndexOrThrow("categoria")),
+        orden = c.getInt(c.getColumnIndexOrThrow("orden"))
     )
 
     private fun leerVenta(c: Cursor) = Venta(

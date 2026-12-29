@@ -1,6 +1,14 @@
 package com.milocal.app.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,6 +42,10 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -42,6 +54,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.milocal.app.datos.Producto
+import kotlin.math.roundToInt
 
 /**
  * Pantalla principal: buscador arriba y el catálogo en grillas de tres productos.
@@ -90,7 +103,8 @@ fun PantallaInicio(
                             titulo = seccion.first,
                             productos = seccion.second,
                             onAbrir = onAbrir,
-                            onAgregar = onAgregar
+                            onAgregar = onAgregar,
+                            onReordenar = { ids -> estado.reordenar(ids) }
                         )
                     }
                 }
@@ -250,14 +264,30 @@ private fun FilaCategorias(estado: EstadoLocal) {
     }
 }
 
-/** Una categoría con sus productos en filas de tres. */
+/**
+ * Una categoría con sus productos en filas de tres.
+ *
+ * Manteniendo apretado un producto se puede arrastrar a otra posición: mientras se
+ * arrastra, la casilla de destino queda marcada con un borde y al soltar se guarda el
+ * orden nuevo (vale sólo dentro de la categoría).
+ */
 @Composable
 private fun SeccionCategoria(
     titulo: String,
     productos: List<Producto>,
     onAbrir: (Producto) -> Unit,
-    onAgregar: (Producto) -> Unit
+    onAgregar: (Producto) -> Unit,
+    onReordenar: (List<Long>) -> Unit
 ) {
+    var idArrastrado by remember { mutableStateOf<Long?>(null) }
+    var indiceOrigen by remember { mutableStateOf(-1) }
+    var indiceDestino by remember { mutableStateOf(-1) }
+    var desplazamiento by remember { mutableStateOf(Offset.Zero) }
+    var anchoCelda by remember { mutableStateOf(0f) }
+    var altoCelda by remember { mutableStateOf(0f) }
+
+    val separacionPx = with(LocalDensity.current) { 8.dp.toPx() }
+
     Column(modifier = Modifier.padding(top = 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -277,24 +307,122 @@ private fun SeccionCategoria(
             )
         }
         Spacer(modifier = Modifier.height(6.dp))
-        productos.chunked(3).forEach { fila ->
+        productos.chunked(3).forEachIndexed { indiceFila, fila ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                fila.forEach { producto ->
-                    TarjetaProducto(
-                        producto = producto,
-                        modificador = Modifier.weight(1f),
-                        onAbrir = { onAbrir(producto) },
-                        onAgregar = { onAgregar(producto) }
-                    )
+                fila.forEachIndexed { indiceColumna, producto ->
+                    val indice = indiceFila * 3 + indiceColumna
+                    val arrastrado = idArrastrado == producto.id
+                    val esDestino = idArrastrado != null && indiceDestino == indice && !arrastrado
+
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .onSizeChanged { tamano ->
+                                if (anchoCelda == 0f && tamano.width > 0) {
+                                    anchoCelda = tamano.width.toFloat()
+                                    altoCelda = tamano.height.toFloat()
+                                }
+                            }
+                            .zIndex(if (arrastrado) 2f else 0f)
+                            .graphicsLayer {
+                                if (arrastrado) {
+                                    translationX = desplazamiento.x
+                                    translationY = desplazamiento.y
+                                    scaleX = 1.04f
+                                    scaleY = 1.04f
+                                    alpha = 0.95f
+                                }
+                            }
+                            .then(
+                                if (esDestino) {
+                                    Modifier.border(
+                                        width = 2.dp,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        shape = RoundedCornerShape(12.dp)
+                                    )
+                                } else {
+                                    Modifier
+                                }
+                            )
+                            .pointerInput(producto.id, productos.size, anchoCelda, altoCelda, separacionPx) {
+                                detectDragGesturesAfterLongPress(
+                                    onDragStart = {
+                                        idArrastrado = producto.id
+                                        indiceOrigen = indice
+                                        indiceDestino = indice
+                                        desplazamiento = Offset.Zero
+                                    },
+                                    onDrag = { cambio, delta ->
+                                        cambio.consume()
+                                        desplazamiento += delta
+                                        indiceDestino = casillaDestino(
+                                            origen = indice,
+                                            desplazamiento = desplazamiento,
+                                            pasoX = anchoCelda + separacionPx,
+                                            pasoY = altoCelda + separacionPx,
+                                            total = productos.size
+                                        )
+                                    },
+                                    onDragEnd = {
+                                        val desde = indiceOrigen
+                                        val hasta = indiceDestino
+                                        idArrastrado = null
+                                        desplazamiento = Offset.Zero
+                                        indiceOrigen = -1
+                                        indiceDestino = -1
+                                        if (desde in productos.indices &&
+                                            hasta in productos.indices &&
+                                            desde != hasta
+                                        ) {
+                                            val nuevo = productos.toMutableList()
+                                            val movido = nuevo.removeAt(desde)
+                                            nuevo.add(hasta.coerceIn(0, nuevo.size), movido)
+                                            onReordenar(nuevo.map { it.id })
+                                        }
+                                    },
+                                    onDragCancel = {
+                                        idArrastrado = null
+                                        desplazamiento = Offset.Zero
+                                        indiceOrigen = -1
+                                        indiceDestino = -1
+                                    }
+                                )
+                            }
+                    ) {
+                        TarjetaProducto(
+                            producto = producto,
+                            modificador = Modifier.fillMaxWidth(),
+                            onAbrir = { onAbrir(producto) },
+                            onAgregar = { onAgregar(producto) }
+                        )
+                    }
                 }
                 repeat(3 - fila.size) { Spacer(modifier = Modifier.weight(1f)) }
             }
             Spacer(modifier = Modifier.height(8.dp))
         }
     }
+}
+
+/** A qué casilla de la grilla (de 3 por fila) corresponde el arrastre. */
+private fun casillaDestino(
+    origen: Int,
+    desplazamiento: Offset,
+    pasoX: Float,
+    pasoY: Float,
+    total: Int
+): Int {
+    if (pasoX <= 0f || pasoY <= 0f || total <= 0) return origen
+    val filaOrigen = origen / 3
+    val columnaOrigen = origen % 3
+    val filas = (desplazamiento.y / pasoY).roundToInt()
+    val columnas = (desplazamiento.x / pasoX).roundToInt()
+    val fila = (filaOrigen + filas).coerceAtLeast(0)
+    val columna = (columnaOrigen + columnas).coerceIn(0, 2)
+    return (fila * 3 + columna).coerceIn(0, total - 1)
 }
 
 /**

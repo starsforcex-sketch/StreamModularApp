@@ -125,6 +125,14 @@ class EstadoLocal(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Guarda el orden en que quedaron los productos después de arrastrarlos. */
+    fun reordenar(idsEnOrden: List<Long>) {
+        viewModelScope.launch {
+            repositorio.reordenar(idsEnOrden)
+            refrescar()
+        }
+    }
+
     /** Toca una categoría en el inicio (null = todas). */
     fun filtrarPorCategoria(categoria: String?) {
         categoriaActiva = categoria

@@ -16,7 +16,9 @@ data class Producto(
     val vendidos: Int = 0,
     val minimo: Int = 0,
     /** "Bebidas", "Limpieza"… Sirve para filtrar el catálogo del inicio. */
-    val categoria: String? = null
+    val categoria: String? = null,
+    /** Posición elegida por el usuario dentro de su categoría (se cambia arrastrando). */
+    val orden: Int = 0
 ) {
     val agotado: Boolean get() = controlaStock && stock <= 0
 

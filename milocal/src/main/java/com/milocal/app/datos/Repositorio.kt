@@ -100,6 +100,9 @@ class Repositorio(private val contexto: Context) {
 
     suspend fun categorias(): List<String> = enIo { dao.categorias() }
 
+    /** Guarda el orden nuevo de los productos de una categoría (arrastrar y soltar). */
+    suspend fun reordenar(idsEnOrden: List<Long>) = enIo { dao.ordenarComo(idsEnOrden) }
+
     // ------------------------------------------------------------- respaldo
 
     suspend fun respaldoJson(nombreLocal: String): String =
