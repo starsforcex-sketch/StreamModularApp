@@ -85,9 +85,7 @@ data class ResumenDia(
     val transferenciaCentavos: Long = 0,
     val cantidadVentas: Int = 0,
     val unidades: Int = 0
-) {
-    val ticketCentavos: Long get() = if (cantidadVentas == 0) 0L else totalCentavos / cantidadVentas
-}
+)
 
 /** Total de un día ya cerrado, para la lista de últimos días. */
 data class DiaConTotal(

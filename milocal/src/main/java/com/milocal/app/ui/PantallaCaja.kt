@@ -106,10 +106,7 @@ fun PantallaCaja(estado: EstadoLocal) {
                             DatoCaja("Transferencia", precio(estado.resumenHoy.transferenciaCentavos), Modifier.weight(1f))
                         }
                         Spacer(modifier = Modifier.height(10.dp))
-                        Row(modifier = Modifier.fillMaxWidth()) {
-                            DatoCaja("Ventas", "${estado.resumenHoy.cantidadVentas}", Modifier.weight(1f))
-                            DatoCaja("Ticket promedio", precio(estado.resumenHoy.ticketCentavos), Modifier.weight(1f))
-                        }
+                        DatoCaja("Ventas", "${estado.resumenHoy.cantidadVentas}", Modifier.fillMaxWidth())
                         Spacer(modifier = Modifier.height(12.dp))
                         Text(
                             text = if (detalleHoy) "Ocultar detalle" else "Ver detalle (qué se vendió hoy)",

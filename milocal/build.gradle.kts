@@ -12,9 +12,9 @@ android {
         applicationId = "com.milocal.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 7
-        // 1.6: copia de seguridad en el menú y caja con la fecha y el detalle del día.
-        versionName = "1.6"
+        versionCode = 8
+        // 1.7: caja sin ticket promedio.
+        versionName = "1.7"
     }
 
     // Firma FIJA: si no hay clave, el servidor firma con la de debug y cada versión
