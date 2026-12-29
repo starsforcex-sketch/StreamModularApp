@@ -199,7 +199,7 @@ class EstadoLocal(app: Application) : AndroidViewModel(app) {
     }
 
     /** Cobra todo el carrito: varias líneas, un total, una forma de pago. */
-    fun cobrar(pago: FormaPago) {
+    fun cobrar(pago: FormaPago, cambioCentavos: Long? = null) {
         val items = carrito
         if (items.isEmpty()) return
         viewModelScope.launch {
@@ -207,7 +207,11 @@ class EstadoLocal(app: Application) : AndroidViewModel(app) {
             val total = items.sumOf { it.totalCentavos }
             carrito = emptyList()
             refrescar()
-            mensaje = "Cobrado: ${Dinero.formatear(total)} (${pago.etiqueta})"
+            mensaje = when {
+                cambioCentavos == null -> "Cobrado: ${Dinero.formatear(total)} (${pago.etiqueta})"
+                cambioCentavos <= 0L -> "Cobrado: ${Dinero.formatear(total)} — pago justo"
+                else -> "Cobrado: ${Dinero.formatear(total)} — cambio ${Dinero.formatear(cambioCentavos)}"
+            }
         }
     }
 

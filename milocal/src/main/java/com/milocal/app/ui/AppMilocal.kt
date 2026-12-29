@@ -149,8 +149,8 @@ fun AppMilocal() {
                 estado.vaciarCarrito()
                 carritoAbierto = false
             },
-            onCobrar = { pago ->
-                estado.cobrar(pago)
+            onCobrar = { pago, cambio ->
+                estado.cobrar(pago, cambio)
                 carritoAbierto = false
             }
         )

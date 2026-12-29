@@ -11,6 +11,8 @@ guarda en el teléfono (SQLite), sin cuentas ni servidores.
   curso; abajo queda fija la barra con el total que va sumando. "Ver y cobrar" muestra
   las cantidades, la forma de pago y el total, y cobra todo junto (una sola venta).
   Descuenta el stock de cada producto y queda en la caja del día.
+- **Cambio**: al cobrar en efectivo se escribe con cuánto paga el cliente (o se toca el
+  billete) y la app muestra el cambio a devolver; avisa si la plata no alcanza.
 - **Stock**: dinero vendido en total y ventas registradas; por producto, cuántas unidades
   se registraron, cuántas se vendieron y cuántas quedan (sin sumas globales).
 - **Caja**: total del día, separado por forma de pago, ticket promedio, ventas del día
