@@ -39,7 +39,13 @@ class GoogleVideoTest {
         assertEquals("720p", StreamUrlUtils.detectQuality(progresivo720))
         assertEquals("1080p", StreamUrlUtils.detectQuality(dash1080))
         assertEquals("360p", StreamUrlUtils.detectQuality(webm360))
-        assertEquals("4K", StreamUrlUtils.detectQuality("$progresivo720&itag=38"))
+        // Se mira el primer `itag` de la dirección, así que el caso se prueba aparte.
+        assertEquals(
+            "4K",
+            StreamUrlUtils.detectQuality(
+                "https://redirector.googlevideo.com/videoplayback?itag=38&mime=video%2Fmp4"
+            )
+        )
     }
 
     @Test
