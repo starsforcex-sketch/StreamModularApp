@@ -1,26 +1,28 @@
 ### Errores
 
 ### Resumen
-BUILD SUCCESSFUL in 2m 30s
+BUILD SUCCESSFUL in 2m 39s
 48 actionable tasks: 48 executed
 APK release
 
 ### Últimas líneas
 > Task :milocal:buildKotlinToolingMetadata
+> Task :milocal:processReleaseManifestForPackage
 > Task :milocal:javaPreCompileRelease
 > Task :milocal:extractProguardFiles
 > Task :milocal:mergeReleaseJniLibFolders
-> Task :milocal:processReleaseManifestForPackage
-> Task :milocal:mergeReleaseNativeLibs
 > Task :milocal:processReleaseResources
+> Task :milocal:mergeReleaseNativeLibs
 
 > Task :milocal:stripReleaseDebugSymbols
 Unable to strip the following libraries, packaging them as they are: libandroidx.graphics.path.so.
 
-> Task :milocal:checkReleaseDuplicateClasses
 > Task :milocal:desugarReleaseFileDependencies
 > Task :milocal:mergeReleaseStartupProfile
 > Task :milocal:extractReleaseNativeSymbolTables
+> Task :milocal:checkReleaseDuplicateClasses
+> Task :milocal:mergeReleaseNativeDebugMetadata NO-SOURCE
+> Task :milocal:mergeReleaseArtProfile
 > Task :milocal:compileReleaseKotlin
 > Task :milocal:mergeExtDexRelease
 
@@ -35,23 +37,21 @@ w: file:///home/runner/work/StreamModularApp/StreamModularApp/milocal/src/main/j
 
 > Task :milocal:compileReleaseJavaWithJavac NO-SOURCE
 > Task :milocal:generateReleaseLintVitalReportModel
-> Task :milocal:mergeReleaseNativeDebugMetadata NO-SOURCE
 > Task :milocal:dexBuilderRelease
-> Task :milocal:mergeReleaseArtProfile
+> Task :milocal:mergeReleaseGlobalSynthetics
 > Task :milocal:mergeReleaseShaders
 > Task :milocal:compileReleaseShaders NO-SOURCE
 > Task :milocal:generateReleaseAssets UP-TO-DATE
-> Task :milocal:mergeReleaseGlobalSynthetics
 > Task :milocal:mergeReleaseAssets
 > Task :milocal:compressReleaseAssets
 > Task :milocal:extractReleaseVersionControlInfo
 > Task :milocal:processReleaseJavaRes
+> Task :milocal:optimizeReleaseResources
 > Task :milocal:mergeReleaseJavaResource
 > Task :milocal:collectReleaseDependencies
 > Task :milocal:sdkReleaseDependencyData
 > Task :milocal:validateSigningRelease
 > Task :milocal:writeReleaseAppMetadata
-> Task :milocal:optimizeReleaseResources
 > Task :milocal:writeReleaseSigningConfigVersions
 > Task :milocal:mergeDexRelease
 > Task :milocal:compileReleaseArtProfile
@@ -61,8 +61,8 @@ w: file:///home/runner/work/StreamModularApp/StreamModularApp/milocal/src/main/j
 > Task :milocal:lintVitalReportRelease
 > Task :milocal:lintVitalRelease
 > Task :milocal:assembleRelease
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1798572836205.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1798573303797.json
 
-BUILD SUCCESSFUL in 2m 30s
+BUILD SUCCESSFUL in 2m 39s
 48 actionable tasks: 48 executed
 APK release
