@@ -12,9 +12,9 @@ android {
         applicationId = "com.milocal.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 16
-        // 2.5: reordenar productos arrastrando (dentro de su categoría).
-        versionName = "2.5"
+        versionCode = 17
+        // 2.6: reordenar también las categorías arrastrando.
+        versionName = "2.6"
     }
 
     // Firma FIJA: si no hay clave, el servidor firma con la de debug y cada versión

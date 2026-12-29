@@ -231,31 +231,125 @@ private fun ResumenMini(estado: EstadoLocal) {
     }
 }
 
-/** Categorías en filas de tres: "Todas" y las que se hayan creado. */
+/**
+ * Categorías en filas de tres. "Todas" va siempre primera y fija; las demás se pueden
+ * mantener apretadas y arrastrar para cambiar el orden del inicio (queda guardado).
+ */
 @Composable
 private fun FilaCategorias(estado: EstadoLocal) {
-    if (estado.categorias.isEmpty()) return
-    val opciones: List<String?> = listOf(null) + estado.categorias
+    val categorias = estado.categorias
+    if (categorias.isEmpty()) return
+
+    var categoriaArrastrada by remember { mutableStateOf<String?>(null) }
+    var indiceDestino by remember { mutableStateOf(-1) }
+    var desplazamiento by remember { mutableStateOf(Offset.Zero) }
+    var anchoCelda by remember { mutableStateOf(0f) }
+    var altoCelda by remember { mutableStateOf(0f) }
+
+    val separacionPx = with(LocalDensity.current) { 6.dp.toPx() }
+    val opciones: List<String?> = listOf(null) + categorias
+
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        opciones.chunked(3).forEach { fila ->
+        opciones.chunked(3).forEachIndexed { indiceFila, fila ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                fila.forEach { categoria ->
-                    FilterChip(
-                        selected = estado.categoriaActiva == categoria,
-                        onClick = { estado.filtrarPorCategoria(categoria) },
-                        label = {
-                            Text(
-                                text = categoria ?: "Todas",
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                fontSize = 13.sp
+                fila.forEachIndexed { indiceColumna, categoria ->
+                    val indice = indiceFila * 3 + indiceColumna
+                    val arrastrada = categoria != null && categoriaArrastrada == categoria
+                    val esDestino = categoriaArrastrada != null &&
+                        indiceDestino == indice &&
+                        !arrastrada
+
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .onSizeChanged { tamano ->
+                                if (anchoCelda == 0f && tamano.width > 0) {
+                                    anchoCelda = tamano.width.toFloat()
+                                    altoCelda = tamano.height.toFloat()
+                                }
+                            }
+                            .zIndex(if (arrastrada) 2f else 0f)
+                            .graphicsLayer {
+                                if (arrastrada) {
+                                    translationX = desplazamiento.x
+                                    translationY = desplazamiento.y
+                                    scaleX = 1.05f
+                                    scaleY = 1.05f
+                                }
+                            }
+                            .then(
+                                if (esDestino) {
+                                    Modifier.border(
+                                        width = 2.dp,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        shape = RoundedCornerShape(50)
+                                    )
+                                } else {
+                                    Modifier
+                                }
                             )
-                        },
-                        modifier = Modifier.weight(1f)
-                    )
+                            .then(
+                                if (categoria == null) {
+                                    Modifier
+                                } else {
+                                    Modifier.pointerInput(categoria, categorias, anchoCelda, altoCelda) {
+                                        detectDragGesturesAfterLongPress(
+                                            onDragStart = {
+                                                categoriaArrastrada = categoria
+                                                indiceDestino = indice
+                                                desplazamiento = Offset.Zero
+                                            },
+                                            onDrag = { cambio, delta ->
+                                                cambio.consume()
+                                                desplazamiento += delta
+                                                indiceDestino = casillaDestino(
+                                                    origen = indice,
+                                                    desplazamiento = desplazamiento,
+                                                    pasoX = anchoCelda + separacionPx,
+                                                    pasoY = altoCelda + separacionPx,
+                                                    total = opciones.size
+                                                )
+                                            },
+                                            onDragEnd = {
+                                                val desde = opciones.indexOfFirst { it == categoria }
+                                                val hasta = indiceDestino
+                                                categoriaArrastrada = null
+                                                desplazamiento = Offset.Zero
+                                                indiceDestino = -1
+                                                if (desde > 0 && hasta in opciones.indices && desde != hasta) {
+                                                    val nuevo = opciones.toMutableList()
+                                                    val movida = nuevo.removeAt(desde)
+                                                    nuevo.add(hasta.coerceIn(1, nuevo.size - 1), movida)
+                                                    estado.reordenarCategorias(nuevo.filterNotNull())
+                                                }
+                                            },
+                                            onDragCancel = {
+                                                categoriaArrastrada = null
+                                                desplazamiento = Offset.Zero
+                                                indiceDestino = -1
+                                            }
+                                        )
+                                    }
+                                }
+                            )
+                    ) {
+                        FilterChip(
+                            selected = estado.categoriaActiva == categoria,
+                            onClick = { estado.filtrarPorCategoria(categoria) },
+                            label = {
+                                Text(
+                                    text = categoria ?: "Todas",
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    fontSize = 13.sp
+                                )
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
                 }
                 repeat(3 - fila.size) { Spacer(modifier = Modifier.weight(1f)) }
             }

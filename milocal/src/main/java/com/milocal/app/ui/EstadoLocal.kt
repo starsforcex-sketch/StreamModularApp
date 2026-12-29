@@ -118,11 +118,35 @@ class EstadoLocal(app: Application) : AndroidViewModel(app) {
             dias = repositorio.totalesPorDia()
             historicos = repositorio.totalesHistoricos()
             filasStock = repositorio.filasStock()
-            categorias = repositorio.categorias()
+            categorias = ordenarCategorias(repositorio.categorias())
             // Si la categoría elegida se quedó sin productos, se vuelve a "Todas".
             if (categoriaActiva != null && categoriaActiva !in categorias) categoriaActiva = null
             cargando = false
         }
+    }
+
+    /**
+     * Respeta el orden de categorías que eligió el usuario (se guarda en las preferencias);
+     * las categorías nuevas quedan al final.
+     */
+    private fun ordenarCategorias(desdeBase: List<String>): List<String> {
+        val guardado = preferencias.getString("categorias_orden", "")
+            ?.split("|")
+            ?.filter { it.isNotBlank() }
+            ?: emptyList()
+        val elegidas = guardado.mapNotNull { nombre ->
+            desdeBase.firstOrNull { it.equals(nombre, ignoreCase = true) }
+        }
+        val nuevas = desdeBase.filter { categoria ->
+            elegidas.none { it.equals(categoria, ignoreCase = true) }
+        }
+        return elegidas + nuevas
+    }
+
+    /** Nuevo orden de las categorías en el inicio (se arrastran igual que los productos). */
+    fun reordenarCategorias(nuevas: List<String>) {
+        categorias = nuevas
+        preferencias.edit().putString("categorias_orden", nuevas.joinToString("|")).apply()
     }
 
     /** Guarda el orden en que quedaron los productos después de arrastrarlos. */
