@@ -1,58 +1,58 @@
 ### Errores
 
 ### Resumen
-BUILD SUCCESSFUL in 1m 45s
+BUILD SUCCESSFUL in 1m 40s
 48 actionable tasks: 48 executed
 APK release
 
 ### Últimas líneas
 > Task :milocal:processReleaseManifest
 > Task :milocal:buildKotlinToolingMetadata
-> Task :milocal:processReleaseManifestForPackage
 > Task :milocal:javaPreCompileRelease
 > Task :milocal:extractProguardFiles
 > Task :milocal:mergeReleaseJniLibFolders
-> Task :milocal:processReleaseResources
 > Task :milocal:mergeReleaseNativeLibs
+> Task :milocal:processReleaseManifestForPackage
+> Task :milocal:checkReleaseDuplicateClasses
+> Task :milocal:desugarReleaseFileDependencies
+> Task :milocal:mergeReleaseStartupProfile
+> Task :milocal:processReleaseResources
 
 > Task :milocal:stripReleaseDebugSymbols
 Unable to strip the following libraries, packaging them as they are: libandroidx.graphics.path.so.
 
-> Task :milocal:desugarReleaseFileDependencies
-> Task :milocal:mergeReleaseStartupProfile
+> Task :milocal:mergeExtDexRelease
 > Task :milocal:extractReleaseNativeSymbolTables
-> Task :milocal:checkReleaseDuplicateClasses
 > Task :milocal:mergeReleaseNativeDebugMetadata NO-SOURCE
 > Task :milocal:mergeReleaseArtProfile
-
-> Task :milocal:compileReleaseKotlin
-w: file:///home/runner/work/StreamModularApp/StreamModularApp/milocal/src/main/java/com/milocal/app/datos/LocalDb.kt:226:21 Type argument for reified type parameter 'T' was inferred to the intersection of ['Number' & 'Comparable<*>']. Reification of an intersection type results in the common supertype being used. This may lead to subtle issues and an explicit type argument is encouraged. This will become an error in a future release. See https://youtrack.jetbrains.com/issue/KT-71420.
-w: file:///home/runner/work/StreamModularApp/StreamModularApp/milocal/src/main/java/com/milocal/app/datos/LocalDb.kt:257:25 Type argument for reified type parameter 'T' was inferred to the intersection of ['Number' & 'Comparable<*>']. Reification of an intersection type results in the common supertype being used. This may lead to subtle issues and an explicit type argument is encouraged. This will become an error in a future release. See https://youtrack.jetbrains.com/issue/KT-71420.
-w: file:///home/runner/work/StreamModularApp/StreamModularApp/milocal/src/main/java/com/milocal/app/datos/LocalDb.kt:298:29 Type argument for reified type parameter 'T' was inferred to the intersection of ['Number' & 'Comparable<*>']. Reification of an intersection type results in the common supertype being used. This may lead to subtle issues and an explicit type argument is encouraged. This will become an error in a future release. See https://youtrack.jetbrains.com/issue/KT-71420.
-w: file:///home/runner/work/StreamModularApp/StreamModularApp/milocal/src/main/java/com/milocal/app/ui/AppMilocal.kt:89:49 'val Icons.Filled.List: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.List.
-w: file:///home/runner/work/StreamModularApp/StreamModularApp/milocal/src/main/java/com/milocal/app/ui/Carrito.kt:97:39 'val Icons.Filled.ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.ArrowBack.
-w: file:///home/runner/work/StreamModularApp/StreamModularApp/milocal/src/main/java/com/milocal/app/ui/Carrito.kt:178:35 'val Icons.Filled.ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.ArrowBack.
-w: file:///home/runner/work/StreamModularApp/StreamModularApp/milocal/src/main/java/com/milocal/app/ui/PantallaFicha.kt:156:36 'val Icons.Filled.ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.ArrowBack.
-
-> Task :milocal:mergeExtDexRelease
-> Task :milocal:compileReleaseJavaWithJavac NO-SOURCE
-> Task :milocal:generateReleaseLintVitalReportModel
-> Task :milocal:dexBuilderRelease
-> Task :milocal:mergeReleaseGlobalSynthetics
 > Task :milocal:mergeReleaseShaders
 > Task :milocal:compileReleaseShaders NO-SOURCE
 > Task :milocal:generateReleaseAssets UP-TO-DATE
 > Task :milocal:mergeReleaseAssets
 > Task :milocal:compressReleaseAssets
 > Task :milocal:extractReleaseVersionControlInfo
-> Task :milocal:processReleaseJavaRes
-> Task :milocal:optimizeReleaseResources
-> Task :milocal:mergeReleaseJavaResource
 > Task :milocal:collectReleaseDependencies
+> Task :milocal:optimizeReleaseResources
 > Task :milocal:sdkReleaseDependencyData
 > Task :milocal:validateSigningRelease
 > Task :milocal:writeReleaseAppMetadata
 > Task :milocal:writeReleaseSigningConfigVersions
+
+> Task :milocal:compileReleaseKotlin
+w: file:///home/runner/work/StreamModularApp/StreamModularApp/milocal/src/main/java/com/milocal/app/datos/LocalDb.kt:226:21 Type argument for reified type parameter 'T' was inferred to the intersection of ['Number' & 'Comparable<*>']. Reification of an intersection type results in the common supertype being used. This may lead to subtle issues and an explicit type argument is encouraged. This will become an error in a future release. See https://youtrack.jetbrains.com/issue/KT-71420.
+w: file:///home/runner/work/StreamModularApp/StreamModularApp/milocal/src/main/java/com/milocal/app/datos/LocalDb.kt:257:25 Type argument for reified type parameter 'T' was inferred to the intersection of ['Number' & 'Comparable<*>']. Reification of an intersection type results in the common supertype being used. This may lead to subtle issues and an explicit type argument is encouraged. This will become an error in a future release. See https://youtrack.jetbrains.com/issue/KT-71420.
+w: file:///home/runner/work/StreamModularApp/StreamModularApp/milocal/src/main/java/com/milocal/app/datos/LocalDb.kt:298:29 Type argument for reified type parameter 'T' was inferred to the intersection of ['Number' & 'Comparable<*>']. Reification of an intersection type results in the common supertype being used. This may lead to subtle issues and an explicit type argument is encouraged. This will become an error in a future release. See https://youtrack.jetbrains.com/issue/KT-71420.
+w: file:///home/runner/work/StreamModularApp/StreamModularApp/milocal/src/main/java/com/milocal/app/ui/AppMilocal.kt:89:49 'val Icons.Filled.List: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.List.
+w: file:///home/runner/work/StreamModularApp/StreamModularApp/milocal/src/main/java/com/milocal/app/ui/Carrito.kt:122:39 'val Icons.Filled.ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.ArrowBack.
+w: file:///home/runner/work/StreamModularApp/StreamModularApp/milocal/src/main/java/com/milocal/app/ui/Carrito.kt:250:35 'val Icons.Filled.ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.ArrowBack.
+w: file:///home/runner/work/StreamModularApp/StreamModularApp/milocal/src/main/java/com/milocal/app/ui/PantallaFicha.kt:156:36 'val Icons.Filled.ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.ArrowBack.
+
+> Task :milocal:compileReleaseJavaWithJavac NO-SOURCE
+> Task :milocal:generateReleaseLintVitalReportModel
+> Task :milocal:dexBuilderRelease
+> Task :milocal:mergeReleaseGlobalSynthetics
+> Task :milocal:processReleaseJavaRes
+> Task :milocal:mergeReleaseJavaResource
 > Task :milocal:mergeDexRelease
 > Task :milocal:compileReleaseArtProfile
 > Task :milocal:packageRelease
@@ -61,8 +61,8 @@ w: file:///home/runner/work/StreamModularApp/StreamModularApp/milocal/src/main/j
 > Task :milocal:lintVitalReportRelease
 > Task :milocal:lintVitalRelease
 > Task :milocal:assembleRelease
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1798568585901.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1798569007922.json
 
-BUILD SUCCESSFUL in 1m 45s
+BUILD SUCCESSFUL in 1m 40s
 48 actionable tasks: 48 executed
 APK release
