@@ -1,7 +1,7 @@
 ### Errores
 
 ### Resumen
-BUILD SUCCESSFUL in 2m 32s
+BUILD SUCCESSFUL in 2m 12s
 48 actionable tasks: 48 executed
 APK release
 
@@ -12,20 +12,20 @@ APK release
 > Task :milocal:extractProguardFiles
 > Task :milocal:mergeReleaseJniLibFolders
 > Task :milocal:mergeReleaseNativeLibs
+> Task :milocal:desugarReleaseFileDependencies
 > Task :milocal:processReleaseManifestForPackage
 > Task :milocal:checkReleaseDuplicateClasses
 
 > Task :milocal:stripReleaseDebugSymbols
 Unable to strip the following libraries, packaging them as they are: libandroidx.graphics.path.so.
 
-> Task :milocal:desugarReleaseFileDependencies
 > Task :milocal:mergeReleaseStartupProfile
 > Task :milocal:extractReleaseNativeSymbolTables
 > Task :milocal:processReleaseResources
 > Task :milocal:mergeExtDexRelease
 > Task :milocal:mergeReleaseNativeDebugMetadata NO-SOURCE
-> Task :milocal:mergeReleaseShaders
 > Task :milocal:mergeReleaseArtProfile
+> Task :milocal:mergeReleaseShaders
 > Task :milocal:compileReleaseShaders NO-SOURCE
 > Task :milocal:generateReleaseAssets UP-TO-DATE
 > Task :milocal:mergeReleaseAssets
@@ -34,9 +34,9 @@ Unable to strip the following libraries, packaging them as they are: libandroidx
 > Task :milocal:collectReleaseDependencies
 > Task :milocal:sdkReleaseDependencyData
 > Task :milocal:validateSigningRelease
+> Task :milocal:optimizeReleaseResources
 > Task :milocal:writeReleaseAppMetadata
 > Task :milocal:writeReleaseSigningConfigVersions
-> Task :milocal:optimizeReleaseResources
 
 > Task :milocal:compileReleaseKotlin
 w: file:///home/runner/work/StreamModularApp/StreamModularApp/milocal/src/main/java/com/milocal/app/datos/LocalDb.kt:285:21 Type argument for reified type parameter 'T' was inferred to the intersection of ['Number' & 'Comparable<*>']. Reification of an intersection type results in the common supertype being used. This may lead to subtle issues and an explicit type argument is encouraged. This will become an error in a future release. See https://youtrack.jetbrains.com/issue/KT-71420.
@@ -61,8 +61,8 @@ w: file:///home/runner/work/StreamModularApp/StreamModularApp/milocal/src/main/j
 > Task :milocal:lintVitalReportRelease
 > Task :milocal:lintVitalRelease
 > Task :milocal:assembleRelease
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1798576616654.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1798577447452.json
 
-BUILD SUCCESSFUL in 2m 32s
+BUILD SUCCESSFUL in 2m 12s
 48 actionable tasks: 48 executed
 APK release
