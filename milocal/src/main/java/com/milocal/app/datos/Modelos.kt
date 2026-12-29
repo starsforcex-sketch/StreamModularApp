@@ -1,0 +1,92 @@
+package com.milocal.app.datos
+
+/**
+ * Un producto del local: lo que se busca, lo que se cobra y lo que queda.
+ *
+ * Los precios se guardan en **centavos** (números enteros) para que no se acumulen
+ * errores de redondeo al sumar la caja del día.
+ */
+data class Producto(
+    val id: Long = 0,
+    val nombre: String,
+    val precioCentavos: Long,
+    val stock: Int = 0,
+    val controlaStock: Boolean = true,
+    val foto: String? = null,
+    val vendidos: Int = 0,
+    val minimo: Int = 0
+) {
+    val agotado: Boolean get() = controlaStock && stock <= 0
+
+    val porAgotarse: Boolean get() = controlaStock && minimo > 0 && stock in 1..minimo
+
+    /** Texto corto del stock para mostrar en la lista. */
+    val textoStock: String
+        get() = when {
+            !controlaStock -> "Sin control de stock"
+            stock <= 0 -> "Agotado"
+            stock == 1 -> "Queda 1"
+            else -> "Quedan $stock"
+        }
+}
+
+/** Forma de pago de la venta: es lo que separa el cierre de caja. */
+enum class FormaPago(val etiqueta: String) {
+    EFECTIVO("Efectivo"),
+    TRANSFERENCIA("Transferencia");
+
+    companion object {
+        fun desde(texto: String?): FormaPago =
+            entries.firstOrNull { it.name == texto } ?: EFECTIVO
+    }
+}
+
+/** Una venta registrada. */
+data class Venta(
+    val id: Long = 0,
+    val fechaMs: Long,
+    val productoId: Long,
+    val productoNombre: String,
+    val precioCentavos: Long,
+    val cantidad: Int,
+    val totalCentavos: Long,
+    val pago: FormaPago,
+    val anulada: Boolean = false
+)
+
+/** Todo cambio de stock queda anotado: así se puede reconstruir qué pasó. */
+enum class TipoMovimiento(val etiqueta: String) {
+    VENTA("Venta"),
+    CARGA("Entró mercadería"),
+    RECUENTO("Recuento"),
+    AJUSTE("Ajuste"),
+    ANULACION("Venta anulada")
+}
+
+data class Movimiento(
+    val id: Long = 0,
+    val fechaMs: Long,
+    val productoId: Long,
+    val tipo: TipoMovimiento,
+    val delta: Int,
+    val quedan: Int,
+    val nota: String? = null
+)
+
+/** Números del día para el cierre de caja. */
+data class ResumenDia(
+    val totalCentavos: Long = 0,
+    val efectivoCentavos: Long = 0,
+    val transferenciaCentavos: Long = 0,
+    val cantidadVentas: Int = 0,
+    val unidades: Int = 0
+) {
+    val ticketCentavos: Long get() = if (cantidadVentas == 0) 0L else totalCentavos / cantidadVentas
+}
+
+/** Total de un día ya cerrado, para la lista de últimos días. */
+data class DiaConTotal(
+    val dia: String,
+    val totalCentavos: Long,
+    val cantidadVentas: Int
+)

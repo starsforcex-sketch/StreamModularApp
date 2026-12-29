@@ -19,3 +19,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "StreamModularApp"
 include(":app")
+// Segunda app del repositorio: catálogo y ventas del local (APK aparte).
+include(":milocal")

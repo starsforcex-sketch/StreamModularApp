@@ -1,0 +1,21 @@
+# Mi Local
+
+Catálogo, precios, stock y caja del día para un local. Funciona sin internet: todo se
+guarda en el teléfono (SQLite), sin cuentas ni servidores.
+
+## Qué hace
+
+- **Inicio**: buscador fijo arriba y el catálogo completo abajo, con foto, precio y stock.
+- **Producto**: se carga con foto (cámara o galería), nombre y precio. Nada más.
+- **Vender**: dos toques — cantidad y forma de pago (efectivo/transferencia). Descuenta
+  stock y queda en la caja del día.
+- **Caja**: total del día, separado por forma de pago, ticket promedio, ventas del día
+  (con opción de anular) y totales de los últimos 14 días. Se puede compartir el cierre.
+
+## Detalles
+
+- Precios guardados en centavos (enteros) para que la suma de la caja no arrastre errores.
+- Busca sin importar mayúsculas ni acentos ("cafe" encuentra "Café").
+- Todo cambio de stock queda en un historial (venta, mercadería, recuento, anulación).
+- Las fotos se achican a 900 px y quedan en la carpeta privada de la app.
+- Se puede vender aunque el stock figure en 0 (avisa, pero no bloquea).

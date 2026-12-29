@@ -1,0 +1,234 @@
+package com.milocal.app.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.milocal.app.datos.Venta
+
+/** Caja del día: lo vendido, separado por forma de pago, y todas las ventas de hoy. */
+@Composable
+fun PantallaCaja(estado: EstadoLocal) {
+    var ventaAAnular by remember { mutableStateOf<Venta?>(null) }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.primary)
+                .statusBarsPadding()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Caja de hoy",
+                    color = Color.White,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = estado.nombreLocal,
+                    color = Color.White.copy(alpha = 0.75f),
+                    fontSize = 12.sp
+                )
+            }
+            IconButton(onClick = { estado.compartirCierre() }) {
+                Icon(Icons.Default.Share, contentDescription = "Compartir el cierre", tint = Color.White)
+            }
+        }
+
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 100.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            item(key = "total") {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Text("Total del día", fontSize = 13.sp)
+                        Text(
+                            text = precio(estado.resumenHoy.totalCentavos),
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Row(modifier = Modifier.fillMaxWidth()) {
+                            DatoCaja("Efectivo", precio(estado.resumenHoy.efectivoCentavos), Modifier.weight(1f))
+                            DatoCaja("Transferencia", precio(estado.resumenHoy.transferenciaCentavos), Modifier.weight(1f))
+                        }
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Row(modifier = Modifier.fillMaxWidth()) {
+                            DatoCaja("Ventas", "${estado.resumenHoy.cantidadVentas}", Modifier.weight(1f))
+                            DatoCaja("Ticket promedio", precio(estado.resumenHoy.ticketCentavos), Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+
+            item(key = "titulo") {
+                Text(
+                    text = "Ventas de hoy (${estado.ventasHoy.size})",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 4.dp, top = 8.dp)
+                )
+            }
+
+            if (estado.ventasHoy.isEmpty()) {
+                item(key = "sinventas") {
+                    Text(
+                        "Todavía no hay ventas hoy. Buscá un producto en la pestaña Productos y tocá Vender.",
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(4.dp)
+                    )
+                }
+            } else {
+                items(estado.ventasHoy, key = { it.id }) { venta ->
+                    FilaVenta(venta, onAnular = { ventaAAnular = venta })
+                }
+            }
+
+            if (estado.dias.isNotEmpty()) {
+                item(key = "dias") {
+                    Text(
+                        text = "Últimos días",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 4.dp, top = 12.dp)
+                    )
+                }
+                items(estado.dias, key = { it.dia }) { dia ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(dia.dia, modifier = Modifier.weight(1f), fontSize = 14.sp)
+                        Text(
+                            "${dia.cantidadVentas} venta(s)",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(precio(dia.totalCentavos), fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        }
+    }
+
+    ventaAAnular?.let { venta ->
+        AlertDialog(
+            onDismissRequest = { ventaAAnular = null },
+            title = { Text("¿Anular esta venta?") },
+            text = {
+                Text(
+                    "${venta.productoNombre} x${venta.cantidad} — ${precio(venta.totalCentavos)}\n\n" +
+                        "El stock vuelve a como estaba y la venta deja de contar en la caja."
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    estado.anularVenta(venta)
+                    ventaAAnular = null
+                }) { Text("Anular") }
+            },
+            dismissButton = {
+                TextButton(onClick = { ventaAAnular = null }) { Text("Cancelar") }
+            }
+        )
+    }
+}
+
+@Composable
+private fun DatoCaja(titulo: String, valor: String, modificador: Modifier = Modifier) {
+    Column(modifier = modificador) {
+        Text(titulo, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(valor, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+private fun FilaVenta(venta: Venta, onAnular: () -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = venta.productoNombre,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 15.sp
+                )
+                Text(
+                    text = "${horaDe(venta.fechaMs)} · ${venta.pago.etiqueta} · x${venta.cantidad}",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    text = precio(venta.totalCentavos),
+                    fontWeight = FontWeight.Bold,
+                    color = if (venta.anulada) {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    } else {
+                        MaterialTheme.colorScheme.primary
+                    }
+                )
+                if (venta.anulada) {
+                    Text("anulada", fontSize = 11.sp, color = MaterialTheme.colorScheme.error)
+                } else {
+                    TextButton(onClick = onAnular, contentPadding = PaddingValues(0.dp)) {
+                        Text("Anular", fontSize = 12.sp)
+                    }
+                }
+            }
+        }
+    }
+}

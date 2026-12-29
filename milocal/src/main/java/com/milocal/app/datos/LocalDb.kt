@@ -1,0 +1,376 @@
+package com.milocal.app.datos
+
+import android.content.ContentValues
+import android.content.Context
+import android.database.Cursor
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
+import java.text.Normalizer
+import java.util.Locale
+import java.util.TimeZone
+
+/**
+ * Base de datos local (SQLite, sin dependencias extra).
+ *
+ * Todo vive en el teléfono: la app funciona sin internet y sin cuentas.
+ */
+class LocalDb(contexto: Context) :
+    SQLiteOpenHelper(contexto.applicationContext, NOMBRE, null, VERSION) {
+
+    override fun onCreate(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE productos (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                nombre TEXT NOT NULL,
+                nombre_buscable TEXT NOT NULL,
+                precio_centavos INTEGER NOT NULL,
+                stock INTEGER NOT NULL DEFAULT 0,
+                controla_stock INTEGER NOT NULL DEFAULT 1,
+                minimo INTEGER NOT NULL DEFAULT 0,
+                foto TEXT,
+                vendidos INTEGER NOT NULL DEFAULT 0,
+                creado_ms INTEGER NOT NULL,
+                actualizado_ms INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+        db.execSQL("CREATE INDEX idx_productos_buscable ON productos(nombre_buscable)")
+        db.execSQL(
+            """
+            CREATE TABLE ventas (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                fecha_ms INTEGER NOT NULL,
+                producto_id INTEGER NOT NULL,
+                producto_nombre TEXT NOT NULL,
+                precio_centavos INTEGER NOT NULL,
+                cantidad INTEGER NOT NULL,
+                total_centavos INTEGER NOT NULL,
+                pago TEXT NOT NULL,
+                anulada INTEGER NOT NULL DEFAULT 0
+            )
+            """.trimIndent()
+        )
+        db.execSQL("CREATE INDEX idx_ventas_fecha ON ventas(fecha_ms)")
+        db.execSQL(
+            """
+            CREATE TABLE movimientos (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                fecha_ms INTEGER NOT NULL,
+                producto_id INTEGER NOT NULL,
+                tipo TEXT NOT NULL,
+                delta INTEGER NOT NULL,
+                quedan INTEGER NOT NULL,
+                nota TEXT
+            )
+            """.trimIndent()
+        )
+        db.execSQL("CREATE INDEX idx_mov_producto ON movimientos(producto_id)")
+    }
+
+    override fun onUpgrade(db: SQLiteDatabase, anterior: Int, nueva: Int) {
+        // Primera versión: no hay migraciones todavía.
+    }
+
+    companion object {
+        private const val NOMBRE = "milocal.db"
+        private const val VERSION = 1
+
+        /** "Café con leche" y "cafe con leche" tienen que encontrarse igual. */
+        fun buscable(texto: String): String {
+            val sinAcentos = Normalizer.normalize(texto, Normalizer.Form.NFD)
+                .replace(Regex("\\p{Mn}+"), "")
+            return sinAcentos.lowercase(Locale.ROOT).trim()
+        }
+    }
+}
+
+/** Acceso a los datos. Las consultas pesadas se llaman desde IO (ver Repositorio). */
+class DaoLocal(private val db: SQLiteDatabase) {
+
+    // ---------------------------------------------------------------- productos
+
+    fun productos(): List<Producto> {
+        val lista = mutableListOf<Producto>()
+        db.rawQuery("SELECT * FROM productos ORDER BY nombre COLLATE NOCASE ASC", null).use { c ->
+            while (c.moveToNext()) lista += leerProducto(c)
+        }
+        return lista
+    }
+
+    fun producto(id: Long): Producto? =
+        db.rawQuery("SELECT * FROM productos WHERE id = ?", arrayOf(id.toString())).use { c ->
+            if (c.moveToNext()) leerProducto(c) else null
+        }
+
+    fun existeNombre(buscable: String, exceptoId: Long): Boolean =
+        db.rawQuery(
+            "SELECT 1 FROM productos WHERE nombre_buscable = ? AND id <> ? LIMIT 1",
+            arrayOf(buscable, exceptoId.toString())
+        ).use { c -> c.moveToFirst() }
+
+    fun insertarProducto(p: Producto, ahora: Long): Long {
+        val valores = ContentValues().apply {
+            put("nombre", p.nombre.trim())
+            put("nombre_buscable", LocalDb.buscable(p.nombre))
+            put("precio_centavos", p.precioCentavos)
+            put("stock", p.stock)
+            put("controla_stock", if (p.controlaStock) 1 else 0)
+            put("minimo", p.minimo)
+            put("foto", p.foto)
+            put("vendidos", p.vendidos)
+            put("creado_ms", ahora)
+            put("actualizado_ms", ahora)
+        }
+        return db.insert("productos", null, valores)
+    }
+
+    fun actualizarProducto(p: Producto, ahora: Long) {
+        val valores = ContentValues().apply {
+            put("nombre", p.nombre.trim())
+            put("nombre_buscable", LocalDb.buscable(p.nombre))
+            put("precio_centavos", p.precioCentavos)
+            // El stock también se puede corregir desde la ficha (recuento del mes).
+            put("stock", p.stock)
+            put("controla_stock", if (p.controlaStock) 1 else 0)
+            put("minimo", p.minimo)
+            put("foto", p.foto)
+            put("actualizado_ms", ahora)
+        }
+        db.update("productos", valores, "id = ?", arrayOf(p.id.toString()))
+    }
+
+    fun borrarProducto(id: Long) {
+        db.delete("productos", "id = ?", arrayOf(id.toString()))
+        db.delete("movimientos", "producto_id = ?", arrayOf(id.toString()))
+    }
+
+    /** Deja el stock en un número exacto y lo anota en el historial. */
+    fun fijarStock(producto: Producto, nuevo: Int, tipo: TipoMovimiento, nota: String?) {
+        val delta = nuevo - producto.stock
+        val valores = ContentValues().apply {
+            put("stock", nuevo)
+            put("actualizado_ms", System.currentTimeMillis())
+        }
+        db.update("productos", valores, "id = ?", arrayOf(producto.id.toString()))
+        anotarMovimiento(producto.id, tipo, delta, nuevo, nota)
+    }
+
+    fun anotarMovimiento(productoId: Long, tipo: TipoMovimiento, delta: Int, quedan: Int, nota: String?) {
+        val valores = ContentValues().apply {
+            put("fecha_ms", System.currentTimeMillis())
+            put("producto_id", productoId)
+            put("tipo", tipo.name)
+            put("delta", delta)
+            put("quedan", quedan)
+            put("nota", nota)
+        }
+        db.insert("movimientos", null, valores)
+    }
+
+    fun movimientos(productoId: Long, limite: Int = 40): List<Movimiento> {
+        val lista = mutableListOf<Movimiento>()
+        db.rawQuery(
+            "SELECT * FROM movimientos WHERE producto_id = ? ORDER BY fecha_ms DESC, id DESC LIMIT ?",
+            arrayOf(productoId.toString(), limite.toString())
+        ).use { c ->
+            while (c.moveToNext()) lista += leerMovimiento(c)
+        }
+        return lista
+    }
+
+    // ------------------------------------------------------------------ ventas
+
+    /**
+     * Registra la venta y mueve el stock en una sola transacción: o queda todo, o no
+     * queda nada (una venta cobrada sin descontar stock sería un descuadre invisible).
+     */
+    fun vender(producto: Producto, cantidad: Int, pago: FormaPago, ahora: Long): Long {
+        var idVenta = -1L
+        db.beginTransaction()
+        try {
+            val total = producto.precioCentavos * cantidad
+            val valores = ContentValues().apply {
+                put("fecha_ms", ahora)
+                put("producto_id", producto.id)
+                put("producto_nombre", producto.nombre)
+                put("precio_centavos", producto.precioCentavos)
+                put("cantidad", cantidad)
+                put("total_centavos", total)
+                put("pago", pago.name)
+                put("anulada", 0)
+            }
+            idVenta = db.insert("ventas", null, valores)
+
+            val nuevoStock = if (producto.controlaStock) {
+                (producto.stock - cantidad).coerceAtLeast(0)
+            } else {
+                producto.stock
+            }
+            db.execSQL(
+                "UPDATE productos SET vendidos = vendidos + ?, stock = ?, actualizado_ms = ? WHERE id = ?",
+                arrayOf(cantidad, nuevoStock, ahora, producto.id)
+            )
+            if (producto.controlaStock) {
+                anotarMovimiento(producto.id, TipoMovimiento.VENTA, -cantidad, nuevoStock, pago.etiqueta)
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        return idVenta
+    }
+
+    /** Anula una venta: devuelve el stock y deja el rastro en el historial. */
+    fun anularVenta(ventaId: Long, ahora: Long) {
+        db.beginTransaction()
+        try {
+            val venta = db.rawQuery("SELECT * FROM ventas WHERE id = ?", arrayOf(ventaId.toString())).use { c ->
+                if (c.moveToNext()) leerVenta(c) else null
+            }
+            if (venta != null && !venta.anulada) {
+                db.execSQL("UPDATE ventas SET anulada = 1 WHERE id = ?", arrayOf(ventaId))
+                val producto = producto(venta.productoId)
+                if (producto != null) {
+                    val nuevoStock = if (producto.controlaStock) {
+                        producto.stock + venta.cantidad
+                    } else {
+                        producto.stock
+                    }
+                    db.execSQL(
+                        "UPDATE productos SET vendidos = MAX(vendidos - ?, 0), stock = ?, actualizado_ms = ? WHERE id = ?",
+                        arrayOf(venta.cantidad, nuevoStock, ahora, producto.id)
+                    )
+                    anotarMovimiento(
+                        producto.id,
+                        TipoMovimiento.ANULACION,
+                        venta.cantidad,
+                        nuevoStock,
+                        "Se anuló una venta"
+                    )
+                }
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    fun ventasEntre(desdeMs: Long, hastaMs: Long): List<Venta> {
+        val lista = mutableListOf<Venta>()
+        db.rawQuery(
+            "SELECT * FROM ventas WHERE fecha_ms >= ? AND fecha_ms < ? ORDER BY fecha_ms DESC",
+            arrayOf(desdeMs.toString(), hastaMs.toString())
+        ).use { c ->
+            while (c.moveToNext()) lista += leerVenta(c)
+        }
+        return lista
+    }
+
+    fun resumenEntre(desdeMs: Long, hastaMs: Long): ResumenDia {
+        var total = 0L
+        var efectivo = 0L
+        var transferencia = 0L
+        var cantidad = 0
+        var unidades = 0
+        db.rawQuery(
+            """
+            SELECT COUNT(*) AS n, IFNULL(SUM(total_centavos), 0) AS t,
+                   IFNULL(SUM(cantidad), 0) AS u,
+                   IFNULL(SUM(CASE WHEN pago = 'EFECTIVO' THEN total_centavos ELSE 0 END), 0) AS e,
+                   IFNULL(SUM(CASE WHEN pago = 'TRANSFERENCIA' THEN total_centavos ELSE 0 END), 0) AS tr
+            FROM ventas WHERE anulada = 0 AND fecha_ms >= ? AND fecha_ms < ?
+            """.trimIndent(),
+            arrayOf(desdeMs.toString(), hastaMs.toString())
+        ).use { c ->
+            if (c.moveToNext()) {
+                cantidad = c.getInt(0)
+                total = c.getLong(1)
+                unidades = c.getInt(2)
+                efectivo = c.getLong(3)
+                transferencia = c.getLong(4)
+            }
+        }
+        return ResumenDia(
+            totalCentavos = total,
+            efectivoCentavos = efectivo,
+            transferenciaCentavos = transferencia,
+            cantidadVentas = cantidad,
+            unidades = unidades
+        )
+    }
+
+    /** Totales de los últimos días (para ver cómo viene la semana). */
+    fun totalesPorDia(limite: Int = 14): List<DiaConTotal> {
+        val lista = mutableListOf<DiaConTotal>()
+        db.rawQuery(
+            """
+            SELECT strftime('%Y-%m-%d', fecha_ms / 1000, 'unixepoch', 'localtime') AS dia,
+                   SUM(total_centavos) AS t, COUNT(*) AS n
+            FROM ventas WHERE anulada = 0
+            GROUP BY dia ORDER BY dia DESC LIMIT ?
+            """.trimIndent(),
+            arrayOf(limite.toString())
+        ).use { c ->
+            while (c.moveToNext()) {
+                lista += DiaConTotal(
+                    dia = c.getString(0) ?: "",
+                    totalCentavos = c.getLong(1),
+                    cantidadVentas = c.getInt(2)
+                )
+            }
+        }
+        return lista
+    }
+
+    // ------------------------------------------------------------- conversores
+
+    private fun leerProducto(c: Cursor) = Producto(
+        id = c.getLong(c.getColumnIndexOrThrow("id")),
+        nombre = c.getString(c.getColumnIndexOrThrow("nombre")),
+        precioCentavos = c.getLong(c.getColumnIndexOrThrow("precio_centavos")),
+        stock = c.getInt(c.getColumnIndexOrThrow("stock")),
+        controlaStock = c.getInt(c.getColumnIndexOrThrow("controla_stock")) != 0,
+        foto = c.getString(c.getColumnIndexOrThrow("foto")),
+        vendidos = c.getInt(c.getColumnIndexOrThrow("vendidos")),
+        minimo = c.getInt(c.getColumnIndexOrThrow("minimo"))
+    )
+
+    private fun leerVenta(c: Cursor) = Venta(
+        id = c.getLong(c.getColumnIndexOrThrow("id")),
+        fechaMs = c.getLong(c.getColumnIndexOrThrow("fecha_ms")),
+        productoId = c.getLong(c.getColumnIndexOrThrow("producto_id")),
+        productoNombre = c.getString(c.getColumnIndexOrThrow("producto_nombre")),
+        precioCentavos = c.getLong(c.getColumnIndexOrThrow("precio_centavos")),
+        cantidad = c.getInt(c.getColumnIndexOrThrow("cantidad")),
+        totalCentavos = c.getLong(c.getColumnIndexOrThrow("total_centavos")),
+        pago = FormaPago.desde(c.getString(c.getColumnIndexOrThrow("pago"))),
+        anulada = c.getInt(c.getColumnIndexOrThrow("anulada")) != 0
+    )
+
+    private fun leerMovimiento(c: Cursor) = Movimiento(
+        id = c.getLong(c.getColumnIndexOrThrow("id")),
+        fechaMs = c.getLong(c.getColumnIndexOrThrow("fecha_ms")),
+        productoId = c.getLong(c.getColumnIndexOrThrow("producto_id")),
+        tipo = TipoMovimiento.entries.firstOrNull {
+            it.name == c.getString(c.getColumnIndexOrThrow("tipo"))
+        } ?: TipoMovimiento.AJUSTE,
+        delta = c.getInt(c.getColumnIndexOrThrow("delta")),
+        quedan = c.getInt(c.getColumnIndexOrThrow("quedan")),
+        nota = c.getString(c.getColumnIndexOrThrow("nota"))
+    )
+
+    companion object {
+        /** Desde las 00:00 de hoy, hora del teléfono. */
+        fun inicioDelDia(ahoraMs: Long = System.currentTimeMillis()): Long {
+            val zona = TimeZone.getDefault()
+            val calendario = java.util.Calendar.getInstance(zona)
+            calendario.timeInMillis = ahoraMs
+            calendario.set(java.util.Calendar.HOUR_OF_DAY, 0)
+            calendario.set(java.util.Calendar.MINUTE, 0)
+            calendario.set(java.util.Calendar.SECOND, 0)
+            calendario.set(java.util.Calendar.MILLISECOND, 0)
+            return calendario.timeInMillis
+        }
+    }
+}
