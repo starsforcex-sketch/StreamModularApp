@@ -11,9 +11,8 @@ guarda en el teléfono (SQLite), sin cuentas ni servidores.
   curso; abajo queda fija la barra con el total que va sumando. "Ver y cobrar" muestra
   las cantidades, la forma de pago y el total, y cobra todo junto (una sola venta).
   Descuenta el stock de cada producto y queda en la caja del día.
-- **Stock**: dinero vendido en total, ventas registradas, unidades vendidas y en stock,
-  valor del inventario, y por producto cuántas se registraron, cuántas se vendieron y
-  cuántas quedan.
+- **Stock**: dinero vendido en total y ventas registradas; por producto, cuántas unidades
+  se registraron, cuántas se vendieron y cuántas quedan (sin sumas globales).
 - **Caja**: total del día, separado por forma de pago, ticket promedio, ventas del día
   (con opción de anular) y totales de los últimos 14 días. Se puede compartir el cierre.
 

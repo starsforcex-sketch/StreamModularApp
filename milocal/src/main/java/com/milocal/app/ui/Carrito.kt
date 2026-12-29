@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -88,7 +89,20 @@ fun DialogoCarrito(
 
     AlertDialog(
         onDismissRequest = onCerrar,
-        title = { Text("Venta actual") },
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                // Vuelve a la lista de productos sin perder lo que ya está en la venta.
+                IconButton(onClick = onCerrar, modifier = Modifier.size(30.dp)) {
+                    Icon(
+                        Icons.Default.ArrowBack,
+                        contentDescription = "Volver a los productos",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Venta actual")
+            }
+        },
         text = {
             Column {
                 Column(
@@ -110,6 +124,15 @@ fun DialogoCarrito(
                                 onQuitar = { onQuitar(item.productoId) }
                             )
                         }
+                    }
+                }
+
+                if (items.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        TextButton(onClick = onVaciar) { Text("Vaciar la venta", fontSize = 12.sp) }
                     }
                 }
 
@@ -150,7 +173,15 @@ fun DialogoCarrito(
             ) { Text("Cobrar ${precio(total)}") }
         },
         dismissButton = {
-            TextButton(onClick = onVaciar, enabled = items.isNotEmpty()) { Text("Vaciar") }
+            TextButton(onClick = onCerrar) {
+                Icon(
+                    Icons.Default.ArrowBack,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Seguir agregando")
+            }
         }
     )
 }

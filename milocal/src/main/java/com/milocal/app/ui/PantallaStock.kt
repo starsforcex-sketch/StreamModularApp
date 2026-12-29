@@ -86,53 +86,9 @@ fun PantallaStock(estado: EstadoLocal, onAbrir: (com.milocal.app.datos.Producto)
                 }
             }
 
-            // ------------------------------------------------------ divisiones
-            item(key = "unidades") {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Text(
-                            text = "Unidades",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Row(modifier = Modifier.fillMaxWidth()) {
-                            DatoGrande(
-                                titulo = "Vendidas",
-                                valor = "${estado.historicos.unidadesVendidas}",
-                                modificador = Modifier.weight(1f)
-                            )
-                            DatoGrande(
-                                titulo = "En stock",
-                                valor = "${estado.historicos.unidadesEnStock}",
-                                modificador = Modifier.weight(1f)
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Row(modifier = Modifier.fillMaxWidth()) {
-                            DatoGrande(
-                                titulo = "Productos cargados",
-                                valor = "${estado.filasStock.size}",
-                                modificador = Modifier.weight(1f)
-                            )
-                            DatoGrande(
-                                titulo = "Valor del inventario",
-                                valor = precio(estado.historicos.valorInventarioCentavos),
-                                modificador = Modifier.weight(1f)
-                            )
-                        }
-                    }
-                }
-            }
-
             item(key = "titulo-inventario") {
                 Text(
-                    text = "Inventario por producto",
+                    text = "Inventario por producto (${estado.filasStock.size})",
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(start = 4.dp, top = 10.dp)
@@ -154,14 +110,6 @@ fun PantallaStock(estado: EstadoLocal, onAbrir: (com.milocal.app.datos.Producto)
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun DatoGrande(titulo: String, valor: String, modificador: Modifier = Modifier) {
-    Column(modifier = modificador) {
-        Text(titulo, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(valor, fontSize = 18.sp, fontWeight = FontWeight.Bold)
     }
 }
 

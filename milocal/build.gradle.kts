@@ -12,9 +12,9 @@ android {
         applicationId = "com.milocal.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        // 1.2: venta con varios productos (carrito) y caja agrupada.
-        versionName = "1.2"
+        versionCode = 4
+        // 1.3: botón atrás en la venta en curso y stock sin sumas globales.
+        versionName = "1.3"
     }
 
     // Firma FIJA: si no hay clave, el servidor firma con la de debug y cada versión
