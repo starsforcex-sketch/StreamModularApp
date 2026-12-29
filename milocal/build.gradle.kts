@@ -12,9 +12,9 @@ android {
         applicationId = "com.milocal.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 11
-        // 2.0: inicio con grilla de tres y secciones por categoría.
-        versionName = "2.0"
+        versionCode = 12
+        // 2.1: botón "Agregar" a la vista en cada producto.
+        versionName = "2.1"
     }
 
     // Firma FIJA: si no hay clave, el servidor firma con la de debug y cada versión
