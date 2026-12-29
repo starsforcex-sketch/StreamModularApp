@@ -2,6 +2,7 @@ package com.milocal.app.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -41,7 +42,7 @@ fun AppMilocal() {
     var pestana by rememberSaveable { mutableStateOf(0) }
     var fichaVisible by remember { mutableStateOf(false) }
     var productoEnFicha by remember { mutableStateOf<Producto?>(null) }
-    var productoAVender by remember { mutableStateOf<Producto?>(null) }
+    var carritoAbierto by remember { mutableStateOf(false) }
 
     val avisos = remember { SnackbarHostState() }
 
@@ -67,6 +68,14 @@ fun AppMilocal() {
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(avisos) },
         bottomBar = {
+            Column {
+            if (estado.carrito.isNotEmpty()) {
+                BarraCarrito(
+                    unidades = estado.unidadesCarrito,
+                    totalCentavos = estado.totalCarrito,
+                    onAbrir = { carritoAbierto = true }
+                )
+            }
             NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
                 NavigationBarItem(
                     selected = pestana == 0,
@@ -86,6 +95,7 @@ fun AppMilocal() {
                     icon = { Icon(Icons.Default.ShoppingCart, contentDescription = null) },
                     label = { Text("Caja") }
                 )
+            }
             }
         },
         floatingActionButton = {
@@ -113,7 +123,9 @@ fun AppMilocal() {
                         productoEnFicha = producto
                         fichaVisible = true
                     },
-                    onVender = { producto -> productoAVender = producto }
+                    onAgregar = { producto ->
+                        estado.agregarAlCarrito(producto)
+                    }
                 )
                 1 -> PantallaStock(
                     estado = estado,
@@ -127,13 +139,19 @@ fun AppMilocal() {
         }
     }
 
-    productoAVender?.let { producto ->
-        DialogoVenta(
-            producto = producto,
-            onCerrar = { productoAVender = null },
-            onConfirmar = { cantidad, pago ->
-                estado.vender(producto, cantidad, pago)
-                productoAVender = null
+    if (carritoAbierto) {
+        DialogoCarrito(
+            items = estado.carrito,
+            onCerrar = { carritoAbierto = false },
+            onCantidad = { productoId, delta -> estado.cambiarCantidadCarrito(productoId, delta) },
+            onQuitar = { productoId -> estado.quitarDelCarrito(productoId) },
+            onVaciar = {
+                estado.vaciarCarrito()
+                carritoAbierto = false
+            },
+            onCobrar = { pago ->
+                estado.cobrar(pago)
+                carritoAbierto = false
             }
         )
     }

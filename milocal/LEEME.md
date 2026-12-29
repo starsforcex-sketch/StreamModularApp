@@ -7,8 +7,10 @@ guarda en el teléfono (SQLite), sin cuentas ni servidores.
 
 - **Inicio**: buscador fijo arriba y el catálogo completo abajo, con foto, precio y stock.
 - **Producto**: se carga con foto (cámara o galería), nombre y precio. Nada más.
-- **Vender**: dos toques — cantidad y forma de pago (efectivo/transferencia). Descuenta
-  stock y queda en la caja del día.
+- **Vender varios productos juntos**: cada "Agregar" suma el producto a la venta en
+  curso; abajo queda fija la barra con el total que va sumando. "Ver y cobrar" muestra
+  las cantidades, la forma de pago y el total, y cobra todo junto (una sola venta).
+  Descuenta el stock de cada producto y queda en la caja del día.
 - **Stock**: dinero vendido en total, ventas registradas, unidades vendidas y en stock,
   valor del inventario, y por producto cuántas se registraron, cuántas se vendieron y
   cuántas quedan.

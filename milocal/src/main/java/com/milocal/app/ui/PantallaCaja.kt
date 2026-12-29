@@ -1,6 +1,7 @@
 package com.milocal.app.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -20,6 +21,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -36,12 +38,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.milocal.app.datos.Venta
+import com.milocal.app.datos.VentaAgrupada
 
 /** Caja del día: lo vendido, separado por forma de pago, y todas las ventas de hoy. */
 @Composable
 fun PantallaCaja(estado: EstadoLocal) {
-    var ventaAAnular by remember { mutableStateOf<Venta?>(null) }
+    var ventaAAnular by remember { mutableStateOf<VentaAgrupada?>(null) }
 
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
@@ -120,7 +122,7 @@ fun PantallaCaja(estado: EstadoLocal) {
                     )
                 }
             } else {
-                items(estado.ventasHoy, key = { it.id }) { venta ->
+                items(estado.ventasHoy, key = { it.grupo }) { venta ->
                     FilaVenta(venta, onAnular = { ventaAAnular = venta })
                 }
             }
@@ -161,8 +163,10 @@ fun PantallaCaja(estado: EstadoLocal) {
             title = { Text("¿Anular esta venta?") },
             text = {
                 Text(
-                    "${venta.productoNombre} x${venta.cantidad} — ${precio(venta.totalCentavos)}\n\n" +
-                        "El stock vuelve a como estaba y la venta deja de contar en la caja."
+                    "${venta.resumen} — ${precio(venta.totalCentavos)}\n\n" +
+                        venta.detalle + "\n\n" +
+                        "El stock de todos esos productos vuelve a como estaba y la venta deja " +
+                        "de contar en la caja."
                 )
             },
             confirmButton = {
@@ -187,45 +191,65 @@ private fun DatoCaja(titulo: String, valor: String, modificador: Modifier = Modi
 }
 
 @Composable
-private fun FilaVenta(venta: Venta, onAnular: () -> Unit) {
+private fun FilaVenta(venta: VentaAgrupada, onAnular: () -> Unit) {
+    var abierta by remember { mutableStateOf(false) }
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = venta.lineas.size > 1) { abierta = !abierta },
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = venta.productoNombre,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 15.sp
-                )
-                Text(
-                    text = "${horaDe(venta.fechaMs)} · ${venta.pago.etiqueta} · x${venta.cantidad}",
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Column(horizontalAlignment = Alignment.End) {
-                Text(
-                    text = precio(venta.totalCentavos),
-                    fontWeight = FontWeight.Bold,
-                    color = if (venta.anulada) {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    } else {
-                        MaterialTheme.colorScheme.primary
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = venta.resumen,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 15.sp
+                    )
+                    Text(
+                        text = "${horaDe(venta.fechaMs)} · ${venta.pago.etiqueta} · ${venta.unidades} unidad(es)",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (venta.lineas.size > 1) {
+                        Text(
+                            text = if (abierta) "Tocar para ocultar el detalle" else "Tocar para ver los ${venta.lineas.size} productos",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.primary
+                        )
                     }
-                )
-                if (venta.anulada) {
-                    Text("anulada", fontSize = 11.sp, color = MaterialTheme.colorScheme.error)
-                } else {
-                    TextButton(onClick = onAnular, contentPadding = PaddingValues(0.dp)) {
-                        Text("Anular", fontSize = 12.sp)
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        text = precio(venta.totalCentavos),
+                        fontWeight = FontWeight.Bold,
+                        color = if (venta.anulada) {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        } else {
+                            MaterialTheme.colorScheme.primary
+                        }
+                    )
+                    if (venta.anulada) {
+                        Text("anulada", fontSize = 11.sp, color = MaterialTheme.colorScheme.error)
+                    } else {
+                        TextButton(onClick = onAnular, contentPadding = PaddingValues(0.dp)) {
+                            Text("Anular", fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
+            if (abierta && venta.lineas.size > 1) {
+                HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp))
+                venta.lineas.forEach { linea ->
+                    Row(modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+                        Text(
+                            "${linea.productoNombre} x${linea.cantidad}",
+                            fontSize = 13.sp,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(precio(linea.totalCentavos), fontSize = 13.sp)
                     }
                 }
             }

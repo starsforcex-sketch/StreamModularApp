@@ -40,6 +40,7 @@ class LocalDb(contexto: Context) :
             """
             CREATE TABLE ventas (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+                grupo INTEGER NOT NULL DEFAULT 0,
                 fecha_ms INTEGER NOT NULL,
                 producto_id INTEGER NOT NULL,
                 producto_nombre TEXT NOT NULL,
@@ -69,12 +70,16 @@ class LocalDb(contexto: Context) :
     }
 
     override fun onUpgrade(db: SQLiteDatabase, anterior: Int, nueva: Int) {
-        // Primera versión: no hay migraciones todavía.
+        if (anterior < 2) {
+            // Las ventas pasan a agruparse: cada venta vieja queda como su propio grupo.
+            db.execSQL("ALTER TABLE ventas ADD COLUMN grupo INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("UPDATE ventas SET grupo = id")
+        }
     }
 
     companion object {
         private const val NOMBRE = "milocal.db"
-        private const val VERSION = 1
+        private const val VERSION = 2
 
         /** "Café con leche" y "cafe con leche" tienen que encontrarse igual. */
         fun buscable(texto: String): String {
@@ -182,43 +187,53 @@ class DaoLocal(private val db: SQLiteDatabase) {
     // ------------------------------------------------------------------ ventas
 
     /**
-     * Registra la venta y mueve el stock en una sola transacción: o queda todo, o no
-     * queda nada (una venta cobrada sin descontar stock sería un descuadre invisible).
+     * Cobra la venta completa (uno o varios productos) y mueve el stock de todos en una
+     * sola transacción: o queda todo, o no queda nada. Una venta cobrada sin descontar
+     * stock sería un descuadre invisible.
+     *
+     * Devuelve el número de grupo con el que quedaron unidas las líneas.
      */
-    fun vender(producto: Producto, cantidad: Int, pago: FormaPago, ahora: Long): Long {
-        var idVenta = -1L
+    fun vender(items: List<ItemCarrito>, pago: FormaPago, ahora: Long): Long {
+        var grupo = -1L
         db.beginTransaction()
         try {
-            val total = producto.precioCentavos * cantidad
-            val valores = ContentValues().apply {
-                put("fecha_ms", ahora)
-                put("producto_id", producto.id)
-                put("producto_nombre", producto.nombre)
-                put("precio_centavos", producto.precioCentavos)
-                put("cantidad", cantidad)
-                put("total_centavos", total)
-                put("pago", pago.name)
-                put("anulada", 0)
+            grupo = db.rawQuery("SELECT IFNULL(MAX(grupo), 0) + 1 FROM ventas", null).use { c ->
+                if (c.moveToNext()) c.getLong(0) else 1L
             }
-            idVenta = db.insert("ventas", null, valores)
+            for (item in items) {
+                val producto = producto(item.productoId) ?: continue
+                val total = item.precioCentavos * item.cantidad
+                val valores = ContentValues().apply {
+                    put("grupo", grupo)
+                    put("fecha_ms", ahora)
+                    put("producto_id", producto.id)
+                    put("producto_nombre", producto.nombre)
+                    put("precio_centavos", item.precioCentavos)
+                    put("cantidad", item.cantidad)
+                    put("total_centavos", total)
+                    put("pago", pago.name)
+                    put("anulada", 0)
+                }
+                db.insert("ventas", null, valores)
 
-            val nuevoStock = if (producto.controlaStock) {
-                (producto.stock - cantidad).coerceAtLeast(0)
-            } else {
-                producto.stock
-            }
-            db.execSQL(
-                "UPDATE productos SET vendidos = vendidos + ?, stock = ?, actualizado_ms = ? WHERE id = ?",
-                arrayOf(cantidad, nuevoStock, ahora, producto.id)
-            )
-            if (producto.controlaStock) {
-                anotarMovimiento(producto.id, TipoMovimiento.VENTA, -cantidad, nuevoStock, pago.etiqueta)
+                val nuevoStock = if (producto.controlaStock) {
+                    (producto.stock - item.cantidad).coerceAtLeast(0)
+                } else {
+                    producto.stock
+                }
+                db.execSQL(
+                    "UPDATE productos SET vendidos = vendidos + ?, stock = ?, actualizado_ms = ? WHERE id = ?",
+                    arrayOf(item.cantidad, nuevoStock, ahora, producto.id)
+                )
+                if (producto.controlaStock) {
+                    anotarMovimiento(producto.id, TipoMovimiento.VENTA, -item.cantidad, nuevoStock, pago.etiqueta)
+                }
             }
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
         }
-        return idVenta
+        return grupo
     }
 
     /** Anula una venta: devuelve el stock y deja el rastro en el historial. */
@@ -256,6 +271,48 @@ class DaoLocal(private val db: SQLiteDatabase) {
         }
     }
 
+    /** Anula una venta completa: devuelve el stock de todas sus líneas. */
+    fun anularGrupo(grupo: Long, ahora: Long) {
+        db.beginTransaction()
+        try {
+            val lineas = db.rawQuery(
+                "SELECT * FROM ventas WHERE grupo = ?",
+                arrayOf(grupo.toString())
+            ).use { c ->
+                val lista = mutableListOf<Venta>()
+                while (c.moveToNext()) lista += leerVenta(c)
+                lista
+            }
+            if (lineas.any { !it.anulada }) {
+                db.execSQL("UPDATE ventas SET anulada = 1 WHERE grupo = ?", arrayOf(grupo))
+                lineas.forEach { venta ->
+                    val producto = producto(venta.productoId)
+                    if (producto != null) {
+                        val nuevoStock = if (producto.controlaStock) {
+                            producto.stock + venta.cantidad
+                        } else {
+                            producto.stock
+                        }
+                        db.execSQL(
+                            "UPDATE productos SET vendidos = MAX(vendidos - ?, 0), stock = ?, actualizado_ms = ? WHERE id = ?",
+                            arrayOf(venta.cantidad, nuevoStock, ahora, producto.id)
+                        )
+                        anotarMovimiento(
+                            producto.id,
+                            TipoMovimiento.ANULACION,
+                            venta.cantidad,
+                            nuevoStock,
+                            "Se anuló una venta"
+                        )
+                    }
+                }
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
     fun ventasEntre(desdeMs: Long, hastaMs: Long): List<Venta> {
         val lista = mutableListOf<Venta>()
         db.rawQuery(
@@ -275,7 +332,7 @@ class DaoLocal(private val db: SQLiteDatabase) {
         var unidades = 0
         db.rawQuery(
             """
-            SELECT COUNT(*) AS n, IFNULL(SUM(total_centavos), 0) AS t,
+            SELECT COUNT(DISTINCT grupo) AS n, IFNULL(SUM(total_centavos), 0) AS t,
                    IFNULL(SUM(cantidad), 0) AS u,
                    IFNULL(SUM(CASE WHEN pago = 'EFECTIVO' THEN total_centavos ELSE 0 END), 0) AS e,
                    IFNULL(SUM(CASE WHEN pago = 'TRANSFERENCIA' THEN total_centavos ELSE 0 END), 0) AS tr
@@ -306,7 +363,7 @@ class DaoLocal(private val db: SQLiteDatabase) {
         db.rawQuery(
             """
             SELECT strftime('%Y-%m-%d', fecha_ms / 1000, 'unixepoch', 'localtime') AS dia,
-                   SUM(total_centavos) AS t, COUNT(*) AS n
+                   SUM(total_centavos) AS t, COUNT(DISTINCT grupo) AS n
             FROM ventas WHERE anulada = 0
             GROUP BY dia ORDER BY dia DESC LIMIT ?
             """.trimIndent(),
@@ -329,7 +386,7 @@ class DaoLocal(private val db: SQLiteDatabase) {
         var dinero = 0L
         var unidades = 0
         db.rawQuery(
-            "SELECT COUNT(*), IFNULL(SUM(total_centavos), 0), IFNULL(SUM(cantidad), 0) " +
+            "SELECT COUNT(DISTINCT grupo), IFNULL(SUM(total_centavos), 0), IFNULL(SUM(cantidad), 0) " +
                 "FROM ventas WHERE anulada = 0",
             null
         ).use { c ->
@@ -400,6 +457,7 @@ class DaoLocal(private val db: SQLiteDatabase) {
 
     private fun leerVenta(c: Cursor) = Venta(
         id = c.getLong(c.getColumnIndexOrThrow("id")),
+        grupo = c.getLong(c.getColumnIndexOrThrow("grupo")),
         fechaMs = c.getLong(c.getColumnIndexOrThrow("fecha_ms")),
         productoId = c.getLong(c.getColumnIndexOrThrow("producto_id")),
         productoNombre = c.getString(c.getColumnIndexOrThrow("producto_nombre")),

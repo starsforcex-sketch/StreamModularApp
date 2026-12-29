@@ -41,9 +41,14 @@ enum class FormaPago(val etiqueta: String) {
     }
 }
 
-/** Una venta registrada. */
+/**
+ * Una línea de venta (un producto dentro de una venta).
+ * Todas las líneas de un mismo cobro comparten [grupo]: eso permite vender varias
+ * cosas juntas con un solo total.
+ */
 data class Venta(
     val id: Long = 0,
+    val grupo: Long = 0,
     val fechaMs: Long,
     val productoId: Long,
     val productoNombre: String,
@@ -110,4 +115,37 @@ data class FilaStock(
     /** 0f..1f para la barrita: qué parte de lo que entró ya salió. */
     val avance: Float
         get() = if (registradas <= 0) 0f else (vendidas.toFloat() / registradas).coerceIn(0f, 1f)
+}
+
+/**
+ * Una venta completa tal como se cobró: uno o varios productos y un total.
+ * Es lo que se ve en la caja del día.
+ */
+data class VentaAgrupada(
+    val grupo: Long,
+    val fechaMs: Long,
+    val totalCentavos: Long,
+    val pago: FormaPago,
+    val lineas: List<Venta>,
+    val anulada: Boolean = false
+) {
+    val unidades: Int get() = lineas.sumOf { it.cantidad }
+
+    /** "Arroz 5 lb" cuando es un solo producto; "3 productos" cuando hay varios. */
+    val resumen: String
+        get() = if (lineas.size == 1) lineas[0].productoNombre else "${lineas.size} productos"
+
+    val detalle: String
+        get() = lineas.joinToString("\n") { "• ${it.productoNombre} x${it.cantidad} — ${Dinero.formatear(it.totalCentavos)}" }
+}
+
+/** Un producto cargado en la venta que se está armando (todavía sin cobrar). */
+data class ItemCarrito(
+    val productoId: Long,
+    val nombre: String,
+    val precioCentavos: Long,
+    val cantidad: Int = 1,
+    val foto: String? = null
+) {
+    val totalCentavos: Long get() = precioCentavos * cantidad
 }

@@ -74,15 +74,17 @@ class Repositorio(contexto: Context) {
 
     suspend fun movimientos(productoId: Long): List<Movimiento> = enIo { dao.movimientos(productoId) }
 
-    suspend fun vender(p: Producto, cantidad: Int, pago: FormaPago): Long =
-        enIo { dao.vender(p, cantidad.coerceAtLeast(1), pago, System.currentTimeMillis()) }
+    /** Cobra la venta completa: varias líneas con un solo total y una sola forma de pago. */
+    suspend fun vender(items: List<ItemCarrito>, pago: FormaPago): Long =
+        enIo { dao.vender(items, pago, System.currentTimeMillis()) }
 
-    suspend fun anularVenta(ventaId: Long) =
-        enIo { dao.anularVenta(ventaId, System.currentTimeMillis()) }
+    suspend fun anularVenta(grupo: Long) =
+        enIo { dao.anularGrupo(grupo, System.currentTimeMillis()) }
 
-    suspend fun ventasDeHoy(): List<Venta> = enIo {
+    /** Ventas de hoy, ya agrupadas: cada cobro es una fila con su total. */
+    suspend fun ventasDeHoy(): List<VentaAgrupada> = enIo {
         val inicio = DaoLocal.inicioDelDia()
-        dao.ventasEntre(inicio, inicio + UN_DIA_MS)
+        agrupar(dao.ventasEntre(inicio, inicio + UN_DIA_MS))
     }
 
     suspend fun resumenDeHoy(): ResumenDia = enIo {
@@ -100,7 +102,7 @@ class Repositorio(contexto: Context) {
     suspend fun cierreDelDiaParaCompartir(): String = enIo {
         val inicio = DaoLocal.inicioDelDia()
         val resumen = dao.resumenEntre(inicio, inicio + UN_DIA_MS)
-        val ventas = dao.ventasEntre(inicio, inicio + UN_DIA_MS).filter { !it.anulada }
+        val ventas = agrupar(dao.ventasEntre(inicio, inicio + UN_DIA_MS)).filter { !it.anulada }
         val texto = StringBuilder()
         texto.appendLine("Cierre del día")
         texto.appendLine("Total: ${Dinero.formatear(resumen.totalCentavos)}")
@@ -110,12 +112,32 @@ class Repositorio(contexto: Context) {
         if (ventas.isNotEmpty()) {
             texto.appendLine()
             texto.appendLine("Detalle:")
-            ventas.forEach { v ->
-                texto.appendLine("• ${v.productoNombre} x${v.cantidad} — ${Dinero.formatear(v.totalCentavos)} (${v.pago.etiqueta})")
+            ventas.forEach { venta ->
+                texto.appendLine("• ${venta.resumen} — ${Dinero.formatear(venta.totalCentavos)} (${venta.pago.etiqueta})")
+                if (venta.lineas.size > 1) {
+                    venta.lineas.forEach { linea ->
+                        texto.appendLine("    ${linea.productoNombre} x${linea.cantidad}")
+                    }
+                }
             }
         }
         texto.toString().trim()
     }
+
+    /** Junta las líneas por grupo: un cobro = una venta, aunque tenga varios productos. */
+    private fun agrupar(lineas: List<Venta>): List<VentaAgrupada> =
+        lineas.groupBy { it.grupo }
+            .map { (grupo, propias) ->
+                VentaAgrupada(
+                    grupo = grupo,
+                    fechaMs = propias.minOf { it.fechaMs },
+                    totalCentavos = propias.sumOf { it.totalCentavos },
+                    pago = propias.first().pago,
+                    lineas = propias.sortedBy { it.id },
+                    anulada = propias.all { it.anulada }
+                )
+            }
+            .sortedByDescending { it.fechaMs }
 
     private suspend fun <T> enIo(bloque: () -> T): T = withContext(Dispatchers.IO) { bloque() }
 

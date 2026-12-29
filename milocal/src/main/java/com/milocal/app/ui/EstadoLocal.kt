@@ -11,6 +11,7 @@ import androidx.lifecycle.viewModelScope
 import com.milocal.app.datos.DiaConTotal
 import com.milocal.app.datos.Dinero
 import com.milocal.app.datos.FilaStock
+import com.milocal.app.datos.ItemCarrito
 import com.milocal.app.datos.FormaPago
 import com.milocal.app.datos.LocalDb
 import com.milocal.app.datos.Movimiento
@@ -18,7 +19,7 @@ import com.milocal.app.datos.Producto
 import com.milocal.app.datos.Repositorio
 import com.milocal.app.datos.ResumenDia
 import com.milocal.app.datos.TotalesHistoricos
-import com.milocal.app.datos.Venta
+import com.milocal.app.datos.VentaAgrupada
 import kotlinx.coroutines.launch
 
 /**
@@ -40,8 +41,16 @@ class EstadoLocal(app: Application) : AndroidViewModel(app) {
     var todos by mutableStateOf<List<Producto>>(emptyList())
         private set
 
-    var ventasHoy by mutableStateOf<List<Venta>>(emptyList())
+    var ventasHoy by mutableStateOf<List<VentaAgrupada>>(emptyList())
         private set
+
+    /** La venta que se está armando: todavía no está cobrada. */
+    var carrito by mutableStateOf<List<ItemCarrito>>(emptyList())
+        private set
+
+    val unidadesCarrito: Int get() = carrito.sumOf { it.cantidad }
+
+    val totalCarrito: Long get() = carrito.sumOf { it.totalCentavos }
 
     var resumenHoy by mutableStateOf(ResumenDia())
         private set
@@ -148,20 +157,86 @@ class EstadoLocal(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // ------------------------------------------------------------- carrito
+
+    /** Suma uno al carrito; si el producto ya estaba, sube la cantidad. */
+    fun agregarAlCarrito(producto: Producto, cantidad: Int = 1) {
+        val existente = carrito.firstOrNull { it.productoId == producto.id }
+        carrito = if (existente == null) {
+            carrito + ItemCarrito(
+                productoId = producto.id,
+                nombre = producto.nombre,
+                precioCentavos = producto.precioCentavos,
+                cantidad = cantidad,
+                foto = producto.foto
+            )
+        } else {
+            carrito.map {
+                if (it.productoId == producto.id) it.copy(cantidad = it.cantidad + cantidad) else it
+            }
+        }
+        mensaje = "${producto.nombre} agregado (${unidadesCarrito})"
+    }
+
+    fun cambiarCantidadCarrito(productoId: Long, delta: Int) {
+        carrito = carrito.mapNotNull { item ->
+            if (item.productoId != productoId) {
+                item
+            } else {
+                val nueva = item.cantidad + delta
+                // Si llega a cero, sale del carrito.
+                if (nueva <= 0) null else item.copy(cantidad = nueva)
+            }
+        }
+    }
+
+    fun quitarDelCarrito(productoId: Long) {
+        carrito = carrito.filterNot { it.productoId == productoId }
+    }
+
+    fun vaciarCarrito() {
+        carrito = emptyList()
+    }
+
+    /** Cobra todo el carrito: varias líneas, un total, una forma de pago. */
+    fun cobrar(pago: FormaPago) {
+        val items = carrito
+        if (items.isEmpty()) return
+        viewModelScope.launch {
+            repositorio.vender(items, pago)
+            val total = items.sumOf { it.totalCentavos }
+            carrito = emptyList()
+            refrescar()
+            mensaje = "Cobrado: ${Dinero.formatear(total)} (${pago.etiqueta})"
+        }
+    }
+
+    /** Venta rápida de un solo producto, sin pasar por el carrito. */
     fun vender(producto: Producto, cantidad: Int, pago: FormaPago) {
         viewModelScope.launch {
-            repositorio.vender(producto, cantidad, pago)
+            repositorio.vender(
+                listOf(
+                    ItemCarrito(
+                        productoId = producto.id,
+                        nombre = producto.nombre,
+                        precioCentavos = producto.precioCentavos,
+                        cantidad = cantidad,
+                        foto = producto.foto
+                    )
+                ),
+                pago
+            )
             refrescar()
             val total = producto.precioCentavos * cantidad
             mensaje = "Venta registrada: ${Dinero.formatear(total)}"
         }
     }
 
-    fun anularVenta(venta: Venta) {
+    fun anularVenta(venta: VentaAgrupada) {
         viewModelScope.launch {
-            repositorio.anularVenta(venta.id)
+            repositorio.anularVenta(venta.grupo)
             refrescar()
-            mensaje = "Se anuló la venta de ${venta.productoNombre}"
+            mensaje = "Se anuló la venta de ${venta.resumen}"
         }
     }
 
