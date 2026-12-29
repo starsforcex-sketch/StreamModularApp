@@ -346,6 +346,9 @@ private fun TarjetaProducto(
                     text = producto.nombre,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,
+                    // Siempre dos líneas reservadas: así todas las tarjetas miden igual,
+                    // aunque el nombre sea corto.
+                    minLines = 2,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     lineHeight = 14.sp

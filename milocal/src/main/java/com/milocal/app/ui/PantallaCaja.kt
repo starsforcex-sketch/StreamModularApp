@@ -262,13 +262,24 @@ private fun FilaVenta(venta: VentaAgrupada, onAnular: () -> Unit) {
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    if (venta.lineas.size > 1) {
-                        Text(
-                            text = if (abierta) "Tocar para ocultar el detalle" else "Tocar para ver los ${venta.lineas.size} productos",
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
+                    // Siempre hay una tercera línea: todas las tarjetas miden lo mismo.
+                    Text(
+                        text = if (venta.lineas.size > 1) {
+                            if (abierta) {
+                                "Tocar para ocultar el detalle"
+                            } else {
+                                "Tocar para ver los ${venta.lineas.size} productos"
+                            }
+                        } else {
+                            "1 producto"
+                        },
+                        fontSize = 11.sp,
+                        color = if (venta.lineas.size > 1) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                    )
                 }
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
