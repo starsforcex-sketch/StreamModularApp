@@ -12,9 +12,9 @@ android {
         applicationId = "com.milocal.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 6
-        // 1.5: anular borra la venta, copia de seguridad y detalle por día.
-        versionName = "1.5"
+        versionCode = 7
+        // 1.6: copia de seguridad en el menú y caja con la fecha y el detalle del día.
+        versionName = "1.6"
     }
 
     // Firma FIJA: si no hay clave, el servidor firma con la de debug y cada versión

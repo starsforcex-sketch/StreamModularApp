@@ -45,6 +45,7 @@ import com.milocal.app.datos.VentaAgrupada
 @Composable
 fun PantallaCaja(estado: EstadoLocal) {
     var ventaAAnular by remember { mutableStateOf<VentaAgrupada?>(null) }
+    var detalleHoy by remember { mutableStateOf(false) }
 
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
@@ -80,10 +81,19 @@ fun PantallaCaja(estado: EstadoLocal) {
         ) {
             item(key = "total") {
                 Card(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { detalleHoy = !detalleHoy },
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
+                        // El día bien grande: es lo primero que se mira al cerrar.
+                        Text(
+                            text = fechaLegible(java.time.LocalDate.now().toString()),
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
                         Text("Total del día", fontSize = 13.sp)
                         Text(
                             text = precio(estado.resumenHoy.totalCentavos),
@@ -99,6 +109,52 @@ fun PantallaCaja(estado: EstadoLocal) {
                         Row(modifier = Modifier.fillMaxWidth()) {
                             DatoCaja("Ventas", "${estado.resumenHoy.cantidadVentas}", Modifier.weight(1f))
                             DatoCaja("Ticket promedio", precio(estado.resumenHoy.ticketCentavos), Modifier.weight(1f))
+                        }
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Text(
+                            text = if (detalleHoy) "Ocultar detalle" else "Ver detalle (qué se vendió hoy)",
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp
+                        )
+
+                        if (detalleHoy) {
+                            HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
+                            if (estado.ventasHoy.isEmpty()) {
+                                Text(
+                                    text = "Todavía no hay ventas hoy.",
+                                    fontSize = 13.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            } else {
+                                Text(
+                                    text = "Productos vendidos hoy",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                resumirProductos(estado.ventasHoy).forEach { (nombre, unidades, plata) ->
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 2.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(nombre, modifier = Modifier.weight(1f), fontSize = 13.sp)
+                                        Text(
+                                            "x$unidades",
+                                            fontSize = 13.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Spacer(modifier = Modifier.width(10.dp))
+                                        Text(
+                                            precio(plata),
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Medium
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -116,7 +172,7 @@ fun PantallaCaja(estado: EstadoLocal) {
             if (estado.ventasHoy.isEmpty()) {
                 item(key = "sinventas") {
                     Text(
-                        "Todavía no hay ventas hoy. Buscá un producto en la pestaña Productos y tocá Vender.",
+                        "Todavía no hay ventas hoy. Buscá un producto en la pestaña Productos y tocá Agregar.",
                         fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(4.dp)
