@@ -65,6 +65,13 @@ class EstadoLocal(app: Application) : AndroidViewModel(app) {
     var filasStock by mutableStateOf<List<FilaStock>>(emptyList())
         private set
 
+    /** Día que se abrió en la caja ("2026-12-29") y sus ventas. */
+    var diaAbierto by mutableStateOf<String?>(null)
+        private set
+
+    var ventasDelDiaAbierto by mutableStateOf<List<VentaAgrupada>>(emptyList())
+        private set
+
     var movimientos by mutableStateOf<List<Movimiento>>(emptyList())
         private set
 
@@ -242,6 +249,47 @@ class EstadoLocal(app: Application) : AndroidViewModel(app) {
             refrescar()
             mensaje = "Se anuló la venta de ${venta.resumen}"
         }
+    }
+
+    // ------------------------------------------------------------- respaldo
+
+    /** Arma la copia y se la pasa a la pantalla para que la guarde donde elija. */
+    fun generarRespaldo(alListo: (String?) -> Unit) {
+        viewModelScope.launch {
+            val json = runCatching { repositorio.respaldoJson(nombreLocal) }.getOrNull()
+            if (json == null) mensaje = "No pude armar la copia"
+            alListo(json)
+        }
+    }
+
+    fun restaurarRespaldo(texto: String) {
+        viewModelScope.launch {
+            val resultado = repositorio.restaurarRespaldo(texto)
+            refrescar()
+            mensaje = resultado.error ?: buildString {
+                append("Copia restaurada: ")
+                append("${resultado.importados} producto(s) nuevo(s)")
+                if (resultado.actualizados > 0) append(" y ${resultado.actualizados} actualizado(s)")
+            }
+        }
+    }
+
+    fun notificar(texto: String) {
+        mensaje = texto
+    }
+
+    // ------------------------------------------------------------- por día
+
+    /** Abre o cierra el detalle de un día de la caja. */
+    fun alternarDia(dia: String) {
+        if (diaAbierto == dia) {
+            diaAbierto = null
+            ventasDelDiaAbierto = emptyList()
+            return
+        }
+        diaAbierto = dia
+        ventasDelDiaAbierto = emptyList()
+        viewModelScope.launch { ventasDelDiaAbierto = repositorio.ventasDeUnDia(dia) }
     }
 
     fun cambiarNombreLocal(nombre: String) {

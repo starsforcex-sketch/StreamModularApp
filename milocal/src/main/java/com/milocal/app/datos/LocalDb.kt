@@ -284,7 +284,9 @@ class DaoLocal(private val db: SQLiteDatabase) {
                 lista
             }
             if (lineas.any { !it.anulada }) {
-                db.execSQL("UPDATE ventas SET anulada = 1 WHERE grupo = ?", arrayOf(grupo))
+                // Se borra la venta: no tiene que quedar listada. El rastro del stock
+                // queda en el historial del producto (movimiento de anulación).
+                db.delete("ventas", "grupo = ?", arrayOf(grupo.toString()))
                 lineas.forEach { venta ->
                     val producto = producto(venta.productoId)
                     if (producto != null) {
@@ -316,7 +318,7 @@ class DaoLocal(private val db: SQLiteDatabase) {
     fun ventasEntre(desdeMs: Long, hastaMs: Long): List<Venta> {
         val lista = mutableListOf<Venta>()
         db.rawQuery(
-            "SELECT * FROM ventas WHERE fecha_ms >= ? AND fecha_ms < ? ORDER BY fecha_ms DESC",
+            "SELECT * FROM ventas WHERE fecha_ms >= ? AND fecha_ms < ? AND anulada = 0 ORDER BY fecha_ms DESC",
             arrayOf(desdeMs.toString(), hastaMs.toString())
         ).use { c ->
             while (c.moveToNext()) lista += leerVenta(c)

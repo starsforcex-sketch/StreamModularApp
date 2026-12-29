@@ -15,8 +15,11 @@ guarda en el teléfono (SQLite), sin cuentas ni servidores.
   billete) y la app muestra el cambio a devolver; avisa si la plata no alcanza.
 - **Stock**: dinero vendido en total y ventas registradas; por producto, cuántas unidades
   se registraron, cuántas se vendieron y cuántas quedan (sin sumas globales).
-- **Caja**: total del día, separado por forma de pago, ticket promedio, ventas del día
-  (con opción de anular) y totales de los últimos 14 días. Se puede compartir el cierre.
+- **Caja**: total del día, separado por forma de pago, ticket promedio, ventas del día y
+  los días anteriores: tocando un día se ve cuánto se hizo y qué productos se vendieron.
+  Se puede compartir el cierre. Una venta anulada se borra (deja el stock como estaba).
+- **Copia de seguridad**: guarda un archivo `milocal-AAAA-MM-DD.json` en el teléfono con
+  todos los productos (fotos incluidas) y las ventas. Se restaura desde ese archivo.
 
 ## Detalles
 

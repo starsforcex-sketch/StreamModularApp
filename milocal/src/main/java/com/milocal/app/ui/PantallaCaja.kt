@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.milocal.app.datos.DiaConTotal
 import com.milocal.app.datos.VentaAgrupada
 
 /** Caja del día: lo vendido, separado por forma de pago, y todas las ventas de hoy. */
@@ -130,28 +131,23 @@ fun PantallaCaja(estado: EstadoLocal) {
             if (estado.dias.isNotEmpty()) {
                 item(key = "dias") {
                     Text(
-                        text = "Últimos días",
+                        text = "Días anteriores (tocar para ver qué se vendió)",
                         style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(start = 4.dp, top = 12.dp)
                     )
                 }
                 items(estado.dias, key = { it.dia }) { dia ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 4.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(dia.dia, modifier = Modifier.weight(1f), fontSize = 14.sp)
-                        Text(
-                            "${dia.cantidadVentas} venta(s)",
-                            fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text(precio(dia.totalCentavos), fontWeight = FontWeight.SemiBold)
-                    }
+                    FilaDia(
+                        dia = dia,
+                        abierto = estado.diaAbierto == dia.dia,
+                        ventas = if (estado.diaAbierto == dia.dia) {
+                            estado.ventasDelDiaAbierto
+                        } else {
+                            emptyList()
+                        },
+                        onTocar = { estado.alternarDia(dia.dia) }
+                    )
                 }
             }
         }
@@ -255,4 +251,97 @@ private fun FilaVenta(venta: VentaAgrupada, onAnular: () -> Unit) {
             }
         }
     }
+}
+
+/**
+ * Un día cerrado: el total y, al tocarlo, qué productos se vendieron y por cuánto.
+ * Es el resumen que se mira al final de la jornada.
+ */
+@Composable
+private fun FilaDia(
+    dia: DiaConTotal,
+    abierto: Boolean,
+    ventas: List<VentaAgrupada>,
+    onTocar: () -> Unit
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onTocar),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = fechaLegible(dia.dia),
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 15.sp
+                    )
+                    Text(
+                        text = "${dia.cantidadVentas} venta(s)",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Text(
+                    text = precio(dia.totalCentavos),
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+
+            if (abierto) {
+                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                if (ventas.isEmpty()) {
+                    Text(
+                        "Cargando…",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    Text(
+                        "Productos vendidos",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    resumirProductos(ventas).forEach { (nombre, unidades, plata) ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(nombre, modifier = Modifier.weight(1f), fontSize = 13.sp)
+                            Text(
+                                "x$unidades",
+                                fontSize = 13.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text(precio(plata), fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Junta lo vendido en el día por producto: nombre, unidades y plata. */
+private fun resumirProductos(ventas: List<VentaAgrupada>): List<Triple<String, Int, Long>> =
+    ventas.flatMap { it.lineas }
+        .groupBy { it.productoNombre }
+        .map { (nombre, lineas) ->
+            Triple(nombre, lineas.sumOf { it.cantidad }, lineas.sumOf { it.totalCentavos })
+        }
+        .sortedByDescending { it.third }
+
+/** "2026-12-29" → "29/12/2026". */
+private fun fechaLegible(iso: String): String = try {
+    java.time.LocalDate.parse(iso).format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"))
+} catch (e: Exception) {
+    iso
 }

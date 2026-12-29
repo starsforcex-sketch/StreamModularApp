@@ -8,7 +8,7 @@ import kotlinx.coroutines.withContext
  * Punto único de acceso a los datos. Todo lo que toca la base corre en IO para no
  * trabar la pantalla: la app tiene que responder al instante mientras se busca.
  */
-class Repositorio(contexto: Context) {
+class Repositorio(private val contexto: Context) {
 
     private val ayudante = LocalDb(contexto.applicationContext)
     private val dao: DaoLocal get() = DaoLocal(ayudante.writableDatabase)
@@ -97,6 +97,34 @@ class Repositorio(contexto: Context) {
     suspend fun totalesHistoricos(): TotalesHistoricos = enIo { dao.totalesHistoricos() }
 
     suspend fun filasStock(): List<FilaStock> = enIo { dao.filasStock() }
+
+    // ------------------------------------------------------------- respaldo
+
+    suspend fun respaldoJson(nombreLocal: String): String =
+        enIo { Respaldo.construir(contexto, dao, nombreLocal) }
+
+    suspend fun restaurarRespaldo(texto: String): Respaldo.Resultado =
+        enIo { Respaldo.restaurar(contexto, dao, texto) }
+
+    // ------------------------------------------------------------- por día
+
+    /** Todas las ventas de un día concreto ("2026-12-29"), para ver qué se vendió. */
+    suspend fun ventasDeUnDia(dia: String): List<VentaAgrupada> = enIo {
+        val rango = rangoDelDia(dia) ?: return@enIo emptyList()
+        agrupar(dao.ventasEntre(rango.first, rango.second))
+    }
+
+    private fun rangoDelDia(dia: String): Pair<Long, Long>? {
+        return try {
+            val fecha = java.time.LocalDate.parse(dia)
+            val zona = java.time.ZoneId.systemDefault()
+            val desde = fecha.atStartOfDay(zona).toInstant().toEpochMilli()
+            val hasta = fecha.plusDays(1).atStartOfDay(zona).toInstant().toEpochMilli()
+            desde to hasta
+        } catch (e: Exception) {
+            null
+        }
+    }
 
     /** Texto listo para mandar por WhatsApp al cerrar el día. */
     suspend fun cierreDelDiaParaCompartir(): String = enIo {
