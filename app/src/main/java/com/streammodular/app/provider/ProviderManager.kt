@@ -445,6 +445,39 @@ class ProviderManager(
         return salida.firstOrNull { it.isDirectPlayable && it.url != server.url }
     }
 
+    /**
+     * Todas las calidades del servidor (no sólo la primera): el reproductor las muestra
+     * como opciones para cambiar de calidad igual que el player del sitio.
+     */
+    suspend fun resolverServidoresDirectos(
+        server: VideoServer,
+        pageUrl: String,
+        limiteMs: Long = LIMITE_RESOLVER_UNO_MS
+    ): List<VideoServer> {
+        if (server.isDirectPlayable) return listOf(server)
+        val salida = intentarSeguro {
+            applyResolvers(pageUrl, listOf(server), limiteMs = limiteMs)
+        }.getOrDefault(emptyList())
+        return salida
+            .filter { it.isDirectPlayable && it.url != server.url }
+            .distinctBy { it.url }
+            .sortedByDescending { rangoCalidad(it.url) }
+    }
+
+    /** 360p < 480p < 720p < 1080p < 4K. Sirve para ordenar y para saber si ya está lo mejor. */
+    private fun rangoCalidad(url: String): Int = when (StreamUrlUtils.detectQuality(url)) {
+        "4K" -> 5
+        "1080p" -> 4
+        "720p" -> 3
+        "480p" -> 2
+        "360p" -> 1
+        "240p" -> 0
+        else -> -1
+    }
+
+    private fun mejorRango(capturas: List<WebViewFetcher.CapturaVideo>): Int =
+        capturas.maxOfOrNull { rangoCalidad(it.url) } ?: -1
+
     /** Un servidor: planilla → extractor propio → captura con WebView → embed. */
     private suspend fun resolverUnServidor(
         server: VideoServer,
@@ -480,29 +513,32 @@ class ProviderManager(
 
         // 3) Captura del video real reproduciendo el embed en una WebView oculta.
         if (capturasHechas.get() < MAX_CAPTURAS && capturasHechas.incrementAndGet() <= MAX_CAPTURAS) {
-            // Dos pasadas en paralelo: escritorio y celular. Algunos hostings (Blogger es
-            // el caso) sirven un reproductor distinto según el navegador, y el token sólo
-            // vale desde la página del capítulo: por eso se le pasa ese Referer.
-            val capturados = kotlinx.coroutines.coroutineScope {
-                listOf(
-                    WebViewFetcher.AGENTE_ESCRITORIO to 12_000L,
-                    WebViewFetcher.AGENTE_MOVIL to 12_000L
-                ).map { (agente, espera) ->
-                    // `async` hereda el scope de coroutineScope: las dos pasadas corren juntas.
-                    async {
-                        intentarSeguro {
-                            kotlinx.coroutines.withTimeoutOrNull(espera + 10_000L) {
-                                WebViewFetcher(appContext)
-                                    .capturarStreams(server.url, espera, agente, pageUrl)
-                            }.orEmpty()
-                        }.getOrDefault(emptyList())
-                    }
-                }.awaitAll().flatten().distinctBy { it.url }
+            // Una pasada por vez: dos navegadores ocultos a la vez dejaban la app trabada.
+            // Primero el agente de celular (es el que Blogger atiende más rápido) y después
+            // el de escritorio, pero sólo si todavía no se consiguió la mejor calidad.
+            val capturados = mutableListOf<WebViewFetcher.CapturaVideo>()
+            val pasadas = listOf(
+                WebViewFetcher.AGENTE_MOVIL to 9_000L,
+                WebViewFetcher.AGENTE_ESCRITORIO to 8_000L
+            )
+            for ((agente, espera) in pasadas) {
+                if (capturados.isNotEmpty() && mejorRango(capturados) >= RANGO_720) break
+                capturados += intentarSeguro {
+                    kotlinx.coroutines.withTimeoutOrNull(espera + 8_000L) {
+                        WebViewFetcher(appContext)
+                            .capturarStreams(server.url, espera, agente, pageUrl)
+                    }.orEmpty()
+                }.getOrDefault(emptyList())
             }
             // Los anuncios también se sirven como `.mp4`: sólo se aceptan capturas creíbles.
-            val utiles = capturados.filter { captura -> FiltroServidores.capturaCreible(server.url, captura.url) }
+            // Una entrada por calidad (360p, 720p…), de mejor a peor: así el reproductor
+            // ofrece elegir la calidad, que es lo que tiene el player del sitio.
+            val utiles = capturados
+                .filter { captura -> FiltroServidores.capturaCreible(server.url, captura.url) }
+                .distinctBy { StreamUrlUtils.detectQuality(it.url) }
+                .sortedByDescending { rangoCalidad(it.url) }
             if (utiles.isNotEmpty()) {
-                return utiles.take(3).map { captura ->
+                return utiles.take(4).map { captura ->
                     VideoServer(
                         name = server.name.ifBlank { "Video" },
                         url = captura.url,
@@ -587,6 +623,9 @@ class ProviderManager(
 
         /** Intentos de captura con WebView por extracción (cada uno tarda unos segundos). */
         private const val MAX_CAPTURAS = 3
+
+        /** Rango de 720p: si la captura lo alcanza, no hace falta seguir probando agentes. */
+        private const val RANGO_720 = 3
 
         /** Id del catálogo demo que traían las versiones viejas (se limpia al cargar). */
         private const val ID_DEMO_VIEJO = "demo_public"

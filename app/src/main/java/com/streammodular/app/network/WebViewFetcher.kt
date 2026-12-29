@@ -410,6 +410,7 @@ class WebViewFetcher(context: Context) {
                             if (cerrado) return@postDelayed
                             intentarSeguro { view.evaluateJavascript(JS_MATAR_ANUNCIOS) {} }
                             intentarSeguro { view.evaluateJavascript(JS_ARRANCAR_PLAYER) {} }
+                            intentarSeguro { view.evaluateJavascript(JS_MEJOR_CALIDAD) {} }
                         }, retraso)
                     }
                     // Toques reales sobre el motor: hay players que sólo arrancan con
@@ -664,6 +665,45 @@ class WebViewFetcher(context: Context) {
                     el.style.display='none';
                   }catch(e){}
                 }
+              }catch(e){}
+            })()
+        """.trimIndent()
+
+        /**
+         * Elige la mejor calidad en el menú del reproductor (el de Blogger/Google es el
+         * mismo de YouTube: rueda dentada y "Calidad"). Sin esto el player pide 360p por
+         * defecto y el 720p nunca se descarga, así que la app no puede ofrecerlo.
+         */
+        private val JS_MEJOR_CALIDAD = """
+            (function(){
+              try{
+                if (window.__smCalidad) return;
+                window.__smCalidad = true;
+                function elegir(texto){
+                  var items = document.querySelectorAll('.ytp-menuitem,[role="menuitem"],li');
+                  for (var i=0;i<items.length && i<120;i++){
+                    var t = (items[i].innerText||'').trim();
+                    if (texto.test(t)) { items[i].click(); return true; }
+                  }
+                  return false;
+                }
+                var abrir = document.querySelector(
+                  '.ytp-settings-button,[aria-label*="Configuraci" i],[aria-label*="Settings" i],' +
+                  '[aria-label*="Calidad" i],[title*="Calidad" i],[title*="Settings" i]'
+                );
+                if (!abrir) return;
+                abrir.click();
+                setTimeout(function(){
+                  if (!elegir(/calidad|quality|resoluci/i)) return;
+                  setTimeout(function(){
+                    // De mayor a menor: la primera que exista es la mejor disponible.
+                    if (!elegir(/1080/)) {
+                      if (!elegir(/720/)) {
+                        if (!elegir(/480/)) elegir(/360/);
+                      }
+                    }
+                  }, 700);
+                }, 700);
               }catch(e){}
             })()
         """.trimIndent()

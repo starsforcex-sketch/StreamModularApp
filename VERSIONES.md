@@ -4,6 +4,30 @@ Cada versión queda anclada con una etiqueta de git (`v2.1`, `v2.2`, …). Para 
 una anterior alcanza con pedirlo: se hace `git reset --hard <etiqueta>` y la app vuelve
 tal cual estaba, código y APK incluidos.
 
+## 2.5 — reproduce a la primera, con calidades
+
+| | |
+|---|---|
+| Etiqueta | `v2.5` |
+| Fecha | 28-12-2026 |
+| APK | `apk/streammodular-prueba.apk` |
+| md5 | _se completa al compilar_ |
+
+El video ya se capturaba (Blogger → `videoplayback`), pero el primer intento se rendía
+antes de tiempo y la app ofrecía una sola calidad.
+
+- **Reintento automático**: hasta dos rondas sin mostrar error. Si la primera no captura,
+  sigue sola con el navegador ya caliente. El mensaje de fallo aparece sólo al agotarlas.
+- **Una sola WebView por vez**: las dos pasadas en paralelo (escritorio + celular) eran
+  las que trababan la app. Ahora va el agente de celular primero (es el que Blogger
+  atiende más rápido) y el de escritorio después, sólo si falta la mejor calidad.
+- **Selector de calidad**: el motor pide la mejor calidad en el menú del propio
+  reproductor (el de Google es el de YouTube: rueda dentada → Calidad), así el player
+  descarga también el 720p. Las capturas se devuelven una por calidad ("Blogger (720p)",
+  "Blogger (360p)") y se arranca con la mejor; las demás quedan como opciones.
+- **Detalle del motor legible**: botón "Ver detalle del motor" que abre el informe
+  completo, seleccionable, con botón Copiar (antes se cortaba en "embed:").
+
 ## 2.4 — captura de Blogger puesta a prueba
 
 | | |

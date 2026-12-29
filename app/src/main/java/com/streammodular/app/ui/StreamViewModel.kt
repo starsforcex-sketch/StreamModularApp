@@ -582,12 +582,24 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
      * extractores por hosting → motor invisible que deja correr el player del sitio.
      */
     private suspend fun buscarVideoDelServidor(server: VideoServer, pageUrl: String) {
-        val directo = fueraDeLaPantalla { providerManager.resolverServidorDirecto(server, pageUrl) }
+        // Reintento automático: la primera pasada suele fallar porque el reproductor del
+        // sitio todavía no pidió el video (el navegador está frío). Se reintenta sin
+        // mostrar el error; el mensaje de fallo aparece sólo si se agotan los intentos.
+        var directos: List<VideoServer> = emptyList()
+        var intento = 0
+        while (directos.isEmpty() && intento < INTENTOS_CAPTURA) {
+            intento++
+            directos = fueraDeLaPantalla {
+                providerManager.resolverServidoresDirectos(server, pageUrl, LIMITE_CAPTURA_MS)
+            }
+            // Si mientras tanto eligió otro servidor, este resultado ya no sirve.
+            if (_uiState.value.playingServer?.url != server.url) return
+        }
         _uiState.update { actual ->
             // Si mientras tanto tocó otro servidor, este resultado ya no sirve.
             if (actual.playingServer?.url != server.url) {
                 actual
-            } else if (directo == null) {
+            } else if (directos.isEmpty()) {
                 actual.copy(
                     isPreparingServer = false,
                     motorMensaje = buildString {
@@ -606,8 +618,9 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
                 actual.copy(
                     isPreparingServer = false,
                     motorMensaje = null,
-                    playingServer = directo,
-                    activeServers = reemplazarServidor(actual.activeServers, server, directo)
+                    // Se arranca con la mejor calidad y las demás quedan como opciones.
+                    playingServer = directos.first(),
+                    activeServers = reemplazarServidor(actual.activeServers, server, directos)
                 )
             }
         }
@@ -620,11 +633,11 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
     private fun reemplazarServidor(
         lista: List<VideoServer>,
         original: VideoServer,
-        directo: VideoServer
+        directos: List<VideoServer>
     ): List<VideoServer> {
-        val cambiada = lista.map { if (it.url == original.url) directo else it }
-        val conDirecto = if (cambiada.any { it.url == directo.url }) cambiada else cambiada + directo
-        return conDirecto.distinctBy { it.url }
+        // El embed se cambia por todas sus calidades, en orden (la mejor primero).
+        val resto = lista.filterNot { it.url == original.url }
+        return (directos + resto).distinctBy { it.url }
     }
 
     private fun recordWatched(entry: WatchedEntry) {
@@ -875,6 +888,12 @@ class StreamViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     companion object {
+        /** Dos rondas: la segunda arranca con el navegador ya caliente. */
+        private const val INTENTOS_CAPTURA = 2
+
+        /** Presupuesto por ronda: dos pasadas (celular y escritorio) más los extractores. */
+        private const val LIMITE_CAPTURA_MS = 45_000L
+
         private const val PREFS_NAME = "stream_modular_prefs"
 
         /** Pausa antes de buscar en el sitio mientras se escribe. */

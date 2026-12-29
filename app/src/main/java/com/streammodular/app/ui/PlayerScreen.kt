@@ -20,6 +20,7 @@ import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -47,6 +48,7 @@ import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -433,7 +435,7 @@ fun PlayerScreen(
                     if (playable.size > 1) {
                         Spacer(modifier = Modifier.height(16.dp))
                         Text(
-                            text = "Cambiar de servidor",
+                            text = "Calidad y servidores",
                             style = MaterialTheme.typography.titleSmall,
                             color = Color.White
                         )
@@ -484,6 +486,52 @@ private fun ChipsFormato(formato: Float?, onFormato: (Float?) -> Unit) {
             )
         }
     }
+}
+
+/**
+ * Detalle de lo que hizo el motor invisible. Se muestra completo, en monoespaciada, se
+ * puede seleccionar y copiar: es la información necesaria para arreglar un sitio.
+ */
+@Composable
+private fun DetalleDelMotor(titular: String, detalle: String, onCerrar: () -> Unit) {
+    val contexto = LocalContext.current
+    AlertDialog(
+        onDismissRequest = onCerrar,
+        title = { Text("Qué hizo el motor") },
+        text = {
+            Column(
+                modifier = Modifier
+                    .heightIn(max = 320.dp)
+                    .verticalScroll(rememberScrollState())
+            ) {
+                SelectionContainer {
+                    Text(
+                        text = detalle,
+                        fontSize = 11.sp,
+                        fontFamily = FontFamily.Monospace,
+                        color = Color.DarkGray
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                // Al portapapeles del sistema, para poder mandarlo tal cual.
+                val gestor = contexto.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                    as? android.content.ClipboardManager
+                gestor?.setPrimaryClip(
+                    android.content.ClipData.newPlainText(
+                        "Motor",
+                        titular + "\n\n" + detalle
+                    )
+                )
+                onCerrar()
+            }) { Text("Copiar") }
+        },
+        dismissButton = {
+            TextButton(onClick = onCerrar) { Text("Cerrar") }
+        }
+    )
 }
 
 /**
@@ -552,24 +600,11 @@ private fun PreparandoVideo(
                 textAlign = TextAlign.Center
             )
             if (detalle.isNotBlank()) {
-                // El detalle del motor va en una cajita que se puede desplazar: es lo que
-                // permite ver por qué el servidor no entregó el video.
+                var verDetalle by remember { mutableStateOf(false) }
                 Spacer(Modifier.height(10.dp))
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 190.dp)
-                        .background(Color.Black.copy(alpha = 0.35f), RoundedCornerShape(8.dp))
-                        .verticalScroll(rememberScrollState())
-                        .padding(8.dp)
-                ) {
-                    Text(
-                        text = detalle,
-                        color = Color.White.copy(alpha = 0.6f),
-                        fontSize = 10.sp,
-                        fontFamily = FontFamily.Monospace,
-                        textAlign = TextAlign.Start
-                    )
+                TextButton(onClick = { verDetalle = true }) { Text("Ver detalle del motor") }
+                if (verDetalle) {
+                    DetalleDelMotor(titular = titular, detalle = detalle) { verDetalle = false }
                 }
             }
             Spacer(Modifier.height(16.dp))
