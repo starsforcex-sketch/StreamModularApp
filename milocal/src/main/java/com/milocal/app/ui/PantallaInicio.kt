@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -20,8 +21,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -43,8 +44,11 @@ import androidx.compose.ui.unit.sp
 import com.milocal.app.datos.Producto
 
 /**
- * Pantalla principal: arriba el buscador (siempre visible) y abajo TODO el catálogo.
- * No hay que entrar a ningún lado para ver los productos que ya están cargados.
+ * Pantalla principal: buscador arriba y el catálogo en grillas de tres productos.
+ *
+ * Si no hay categoría elegida, se muestran todas las categorías una debajo de otra:
+ * bajando aparecen las demás con sus productos. Al elegir una categoría (o buscar),
+ * queda una sola grilla con lo que coincide.
  */
 @Composable
 fun PantallaInicio(
@@ -59,46 +63,76 @@ fun PantallaInicio(
                 CircularProgressIndicator()
             }
         } else {
+            val secciones = seccionesDe(estado)
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 100.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 110.dp)
             ) {
                 item(key = "resumen") { ResumenMini(estado) }
-                item(key = "titulo") {
-                    Column(modifier = Modifier.padding(top = 4.dp)) {
-                    Text(
-                        text = when {
-                            estado.busqueda.isNotBlank() && estado.categoriaActiva != null ->
-                                "${estado.visibles.size} en ${estado.categoriaActiva} · \"${estado.busqueda}\""
-                            estado.busqueda.isNotBlank() ->
-                                "${estado.visibles.size} resultado(s) para \"${estado.busqueda}\""
-                            estado.categoriaActiva != null ->
-                                "${estado.categoriaActiva} (${estado.visibles.size})"
-                            else -> "Catálogo (${estado.todos.size})"
-                        },
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(start = 4.dp, bottom = 6.dp)
-                    )
-                    // Las categorías van justo acá, arriba de los productos y en filas de tres.
-                    FilaCategorias(estado)
+
+                item(key = "encabezado") {
+                    Column(modifier = Modifier.padding(top = 8.dp)) {
+                        Text(
+                            text = tituloCatalogo(estado),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
+                        )
+                        FilaCategorias(estado)
                     }
                 }
-                if (estado.visibles.isEmpty()) {
+
+                if (secciones.isEmpty()) {
                     item(key = "vacio") { CatalogoVacio(sinProductos = estado.todos.isEmpty()) }
                 } else {
-                    items(estado.visibles, key = { it.id }) { producto ->
-                        FilaProducto(
-                            producto = producto,
-                            onAbrir = { onAbrir(producto) },
-                            onAgregar = { onAgregar(producto) }
+                    items(secciones, key = { it.first }) { seccion ->
+                        SeccionCategoria(
+                            titulo = seccion.first,
+                            productos = seccion.second,
+                            onAbrir = onAbrir,
+                            onAgregar = onAgregar
                         )
                     }
                 }
             }
         }
     }
+}
+
+/**
+ * Arma las secciones que se ven en el inicio.
+ * Filtrando (categoría elegida o búsqueda): una sola sección con los resultados.
+ * Sin filtro: una sección por categoría, en el orden en que se crearon.
+ */
+private fun seccionesDe(estado: EstadoLocal): List<Pair<String, List<Producto>>> {
+    val filtrando = estado.busqueda.isNotBlank() || estado.categoriaActiva != null
+    if (filtrando) {
+        if (estado.visibles.isEmpty()) return emptyList()
+        val titulo = estado.categoriaActiva ?: "Resultados"
+        return listOf(titulo to estado.visibles)
+    }
+    if (estado.todos.isEmpty()) return emptyList()
+
+    val porCategoria = estado.todos
+        .filter { !it.categoria.isNullOrBlank() }
+        .groupBy { it.categoria!!.lowercase() }
+
+    val secciones = estado.categorias.mapNotNull { categoria ->
+        val productos = porCategoria[categoria.lowercase()]
+        if (productos.isNullOrEmpty()) null else categoria to productos
+    }.toMutableList()
+
+    val sinCategoria = estado.todos.filter { it.categoria.isNullOrBlank() }
+    if (sinCategoria.isNotEmpty()) secciones += "Sin categoría" to sinCategoria
+    return secciones
+}
+
+private fun tituloCatalogo(estado: EstadoLocal): String = when {
+    estado.busqueda.isNotBlank() && estado.categoriaActiva != null ->
+        "${estado.visibles.size} en ${estado.categoriaActiva} · \"${estado.busqueda}\""
+    estado.busqueda.isNotBlank() -> "${estado.visibles.size} resultado(s) para \"${estado.busqueda}\""
+    estado.categoriaActiva != null -> "${estado.categoriaActiva} (${estado.visibles.size})"
+    else -> "Catálogo (${estado.todos.size})"
 }
 
 @Composable
@@ -139,41 +173,6 @@ private fun BarraBuscador(estado: EstadoLocal) {
             ),
             modifier = Modifier.fillMaxWidth()
         )
-    }
-}
-
-/**
- * Categorías en filas de tres. "Todas" muestra el catálogo completo; las demás filtran.
- */
-@Composable
-private fun FilaCategorias(estado: EstadoLocal) {
-    if (estado.categorias.isEmpty()) return
-    val opciones: List<String?> = listOf(null) + estado.categorias
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        opciones.chunked(3).forEach { fila ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                fila.forEach { categoria ->
-                    FilterChip(
-                        selected = estado.categoriaActiva == categoria,
-                        onClick = { estado.filtrarPorCategoria(categoria) },
-                        label = {
-                            Text(
-                                text = categoria ?: "Todas",
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                fontSize = 13.sp
-                            )
-                        },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                // Huecos para que las filas incompletas no se estiren.
-                repeat(3 - fila.size) { Spacer(modifier = Modifier.weight(1f)) }
-            }
-        }
     }
 }
 
@@ -218,45 +217,156 @@ private fun ResumenMini(estado: EstadoLocal) {
     }
 }
 
+/** Categorías en filas de tres: "Todas" y las que se hayan creado. */
 @Composable
-private fun FilaProducto(
+private fun FilaCategorias(estado: EstadoLocal) {
+    if (estado.categorias.isEmpty()) return
+    val opciones: List<String?> = listOf(null) + estado.categorias
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        opciones.chunked(3).forEach { fila ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                fila.forEach { categoria ->
+                    FilterChip(
+                        selected = estado.categoriaActiva == categoria,
+                        onClick = { estado.filtrarPorCategoria(categoria) },
+                        label = {
+                            Text(
+                                text = categoria ?: "Todas",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                fontSize = 13.sp
+                            )
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                repeat(3 - fila.size) { Spacer(modifier = Modifier.weight(1f)) }
+            }
+        }
+        Spacer(modifier = Modifier.height(4.dp))
+    }
+}
+
+/** Una categoría con sus productos en filas de tres. */
+@Composable
+private fun SeccionCategoria(
+    titulo: String,
+    productos: List<Producto>,
+    onAbrir: (Producto) -> Unit,
+    onAgregar: (Producto) -> Unit
+) {
+    Column(modifier = Modifier.padding(top = 10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = titulo,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = 4.dp)
+            )
+            Text(
+                text = "${productos.size}",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(end = 4.dp)
+            )
+        }
+        Spacer(modifier = Modifier.height(6.dp))
+        productos.chunked(3).forEach { fila ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                fila.forEach { producto ->
+                    TarjetaProducto(
+                        producto = producto,
+                        modificador = Modifier.weight(1f),
+                        onAbrir = { onAbrir(producto) },
+                        onAgregar = { onAgregar(producto) }
+                    )
+                }
+                repeat(3 - fila.size) { Spacer(modifier = Modifier.weight(1f)) }
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+        }
+    }
+}
+
+/**
+ * Producto en la grilla: foto cuadrada, nombre, precio y stock.
+ * Tocar la tarjeta lo agrega a la venta; el lápiz abre la ficha para editarlo.
+ */
+@Composable
+private fun TarjetaProducto(
     producto: Producto,
+    modificador: Modifier = Modifier,
     onAbrir: () -> Unit,
     onAgregar: () -> Unit
 ) {
     Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onAbrir),
+        modifier = modificador.clickable(onClick = onAgregar),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            FotoProducto(producto.foto, Modifier.size(58.dp))
-            Spacer(modifier = Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
+        Column {
+            Box {
+                FotoProducto(
+                    ruta = producto.foto,
+                    modificador = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(1f)
+                )
+                IconButton(
+                    onClick = onAbrir,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .size(28.dp)
+                        .padding(2.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Edit,
+                        contentDescription = "Editar ${producto.nombre}",
+                        tint = Color.White,
+                        modifier = Modifier
+                            .size(16.dp)
+                            .background(Color.Black.copy(alpha = 0.45f), RoundedCornerShape(50))
+                            .padding(2.dp)
+                    )
+                }
+            }
+            Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
                 Text(
                     text = producto.nombre,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
                     maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    lineHeight = 14.sp
                 )
+                Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = precio(producto.precioCentavos),
-                    style = MaterialTheme.typography.titleLarge,
+                    fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary
                 )
-                TextoStock(producto)
+                Text(
+                    text = producto.textoStock,
+                    fontSize = 10.sp,
+                    color = when {
+                        producto.agotado -> MaterialTheme.colorScheme.error
+                        producto.porAgotarse -> Color(0xFFB26A00)
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
-            Spacer(modifier = Modifier.width(8.dp))
-            Button(onClick = onAgregar) { Text("Agregar") }
         }
     }
 }

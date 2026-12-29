@@ -5,8 +5,10 @@ guarda en el teléfono (SQLite), sin cuentas ni servidores.
 
 ## Qué hace
 
-- **Inicio**: buscador fijo arriba, las categorías en filas de tres ("Todas" + las que
-  hayas creado) y el catálogo abajo, con foto, precio y stock.
+- **Inicio**: buscador fijo arriba y el catálogo en **grillas de tres productos**. Sin
+  filtro se ven todas las categorías una debajo de otra (bajando aparecen las demás con
+  sus productos); las categorías se pueden filtrar con las fichas de arriba.
+  Tocar un producto lo agrega a la venta; el lápiz abre la ficha para editarlo.
 - **Producto**: se carga con foto (cámara o galería), nombre, precio y categoría opcional
   (se elige una de las que ya existen o se escribe una nueva con "Otra categoría").
 - **Vender varios productos juntos**: cada "Agregar" suma el producto a la venta en

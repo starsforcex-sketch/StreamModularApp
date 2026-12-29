@@ -12,9 +12,9 @@ android {
         applicationId = "com.milocal.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 10
-        // 1.9: las categorías encabezan el catálogo del inicio.
-        versionName = "1.9"
+        versionCode = 11
+        // 2.0: inicio con grilla de tres y secciones por categoría.
+        versionName = "2.0"
     }
 
     // Firma FIJA: si no hay clave, el servidor firma con la de debug y cada versión
