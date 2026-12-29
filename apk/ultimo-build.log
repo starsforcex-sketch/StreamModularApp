@@ -1,46 +1,23 @@
 ### Errores de compilación
 
 ### Resumen de Gradle
-> Task :app:testDebugUnitTest FAILED
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1798520755364.json
-
-FAILURE: Build failed with an exception.
-
-* What went wrong:
-Execution failed for task ':app:testDebugUnitTest'.
-> There were failing tests. See the report at: file:///home/runner/work/StreamModularApp/StreamModularApp/app/build/reports/tests/testDebugUnitTest/index.html
-
-* Try:
-> Run with --scan to get full insights.
-
-* Exception is:
-org.gradle.api.tasks.TaskExecutionException: Execution failed for task ':app:testDebugUnitTest'.
-	at org.gradle.api.internal.tasks.execution.ExecuteActionsTaskExecuter.lambda$executeIfValid$1(ExecuteActionsTaskExecuter.java:130)
-	at org.gradle.internal.Try$Failure.ifSuccessfulOrElse(Try.java:282)
---
-BUILD FAILED in 1m 52s
+BUILD SUCCESSFUL in 1m 58s
 22 actionable tasks: 22 executed
-### LAS PRUEBAS UNITARIAS FALLARON
 > Task :app:checkKotlinGradlePluginConfigurationErrors SKIPPED
 > Task :app:preBuild UP-TO-DATE
 > Task :app:preReleaseBuild UP-TO-DATE
-> Task :app:generateReleaseResValues
 > Task :app:checkReleaseAarMetadata
+> Task :app:generateReleaseResValues
 > Task :app:mapReleaseSourceSetPaths
 > Task :app:generateReleaseResources
 > Task :app:packageReleaseResources
+> Task :app:createReleaseCompatibleScreenManifests
 --
-BUILD SUCCESSFUL in 3m 3s
+BUILD SUCCESSFUL in 3m 1s
 50 actionable tasks: 50 executed
 APK final (release, R8)
 
 ### Pruebas fallidas
-    <failure message="org.junit.ComparisonFailure: expected:&lt;[4K]&gt; but was:&lt;[720p]&gt;" type="org.junit.ComparisonFailure">org.junit.ComparisonFailure: expected:&lt;[4K]&gt; but was:&lt;[720p]&gt;
-	at org.junit.Assert.assertEquals(Assert.java:117)
-	at org.junit.Assert.assertEquals(Assert.java:146)
-	at com.streammodular.app.GoogleVideoTest.la calidad sale del itag(GoogleVideoTest.kt:42)
-	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke0(Native Method)
-	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke(NativeMethodAccessorImpl.java:77)
 testcase name="los reproductores de verdad se conservan"
 testcase name="los anuncios y la analitica no son servidores"
 testcase name="una captura de anuncio no se toma como video"
@@ -178,8 +155,8 @@ WARNING: R8: An error occurred when parsing kotlin metadata. This normally happe
 > Task :app:packageRelease
 > Task :app:createReleaseApkListingFileRedirect
 > Task :app:assembleRelease
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1798520863262.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1798521231304.json
 
-BUILD SUCCESSFUL in 3m 3s
+BUILD SUCCESSFUL in 3m 1s
 50 actionable tasks: 50 executed
 APK final (release, R8)
