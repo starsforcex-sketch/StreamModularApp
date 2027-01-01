@@ -12,3 +12,10 @@ como corresponde.
 
 No borrar ni regenerar: si cambia la clave, hay que desinstalar la app para instalar
 la siguiente versión.
+
+Las otras dos apps del repositorio tienen su propia clave, misma idea:
+
+- Mi Local:  milocal.p12  (alias milocal, clave milocal2026)
+- Mesero:    mesero.p12   (alias mesero,  clave mesero2026)
+
+Cada app se firma con su archivo: si se mezclan, Android no deja actualizar encima.
