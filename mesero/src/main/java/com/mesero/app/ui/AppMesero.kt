@@ -2,7 +2,9 @@ package com.mesero.app.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -26,6 +28,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.mesero.app.datos.Plato
 
@@ -49,6 +53,28 @@ fun AppMesero() {
             avisos.showSnackbar(texto)
             estado.mensaje = null
         }
+    }
+
+    estado.falla?.let { detalle ->
+        Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+            Text(
+                "No se pudieron cargar los datos",
+                fontWeight = FontWeight.Bold,
+                fontSize = 18.sp
+            )
+            Text(
+                "Mandame este texto por favor:",
+                fontSize = 13.sp
+            )
+            SelectionContainer {
+                Text(
+                    text = detalle,
+                    fontSize = 11.sp,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+        }
+        return
     }
 
     if (fichaVisible) {

@@ -8,7 +8,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.mesero.app.datos.Bitacora
 import com.mesero.app.datos.Complemento
+import com.mesero.app.datos.Bitacora
 import com.mesero.app.datos.ComplementoElegido
 import com.mesero.app.datos.DiaConTotal
 import com.mesero.app.datos.Dinero
@@ -48,6 +50,10 @@ class EstadoMesero(app: Application) : AndroidViewModel(app) {
     var cargando by mutableStateOf(true)
         private set
     var mensaje by mutableStateOf<String?>(null)
+
+    /** Si la carga inicial falla, se muestra acá en vez de cerrar la app. */
+    var falla by mutableStateOf<String?>(null)
+        private set
 
     val platosVisibles: List<Plato>
         get() {
@@ -92,10 +98,22 @@ class EstadoMesero(app: Application) : AndroidViewModel(app) {
 
     init {
         viewModelScope.launch {
-            mesas = repositorio.prepararMesas()
-            refrescarCatalogo()
-            refrescarCaja()
-            restaurarMesaAbierta()
+            val contexto = getApplication<Application>()
+            try {
+                Bitacora.anotar(contexto, "Cargando mesas")
+                mesas = repositorio.prepararMesas()
+                Bitacora.anotar(contexto, "Mesas listas: ${mesas.size}")
+                refrescarCatalogo()
+                Bitacora.anotar(contexto, "Menú listo: ${platos.size} platos")
+                refrescarCaja()
+                Bitacora.anotar(contexto, "Caja lista")
+                restaurarMesaAbierta()
+                cargando = false
+            } catch (e: Throwable) {
+                cargando = false
+                falla = e.stackTraceToString()
+                Bitacora.anotarFalla(contexto, e)
+            }
         }
     }
 

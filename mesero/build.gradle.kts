@@ -8,12 +8,13 @@ android {
     namespace = "com.mesero.app"
     compileSdk = 35
 
+    // 1.0.1: pantalla de error propia para ver el motivo si algo falla.
     defaultConfig {
         applicationId = "com.mesero.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.0.1"
     }
 
     // Firma FIJA: si no hay clave, el servidor firma con la de debug y cada versión

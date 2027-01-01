@@ -34,3 +34,12 @@ La mesa que está abierta se recuerda aunque se cierre la app.
 - Compose BOM 2024.12.01, coil 2.7.0, minSdk 26, targetSdk 35.
 - Precios en centavos (`Long`), se muestran como `L 1,234.50`, moneda lempira.
 - Workflow `.github/workflows/build-mesero.yml` → publica `apk/mesero.apk`.
+
+## Si la app se cierra
+
+La app anota por dónde iba en `files/bitacora.txt` y, si se cerró sola, guarda el motivo en
+`files/ultimo-error.txt`. Al abrirla de nuevo muestra ese motivo en una pantalla simple (sin
+Compose), con un botón **Copiar** para mandarlo y otro para seguir igual.
+
+- Versión 1.0.1 (versionCode 2): se agregó esa pantalla y la carga inicial ya no cierra la app
+  si falla; muestra el error en el mismo lugar.
