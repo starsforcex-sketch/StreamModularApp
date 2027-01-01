@@ -1,0 +1,93 @@
+name: Build Mesero APK
+
+on:
+  push:
+    branches: [main, arena/d98f01b2-streammodularapp]
+    paths:
+      - "mesero/**"
+      - ".github/workflows/build-mesero.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      BUILD_LOG: ${{ github.workspace }}/mesero-build.log
+    steps:
+      - name: Descargar el proyecto
+        uses: actions/checkout@v4
+
+      - name: Configurar Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Preparar Android SDK
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Crear la clave de firma de Mesero (una sola vez)
+        run: |
+          if [ ! -f firma/mesero.p12 ]; then
+            mkdir -p firma
+            keytool -genkeypair -v -keystore firma/mesero.p12 -storetype PKCS12 \
+              -storepass mesero2026 -keypass mesero2026 -alias mesero \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Mesero, O=Mesero, L=San Pedro Sula, C=HN"
+            echo "clave creada" >> "$BUILD_LOG"
+          else
+            echo "clave existente" >> "$BUILD_LOG"
+          fi
+
+      - name: Configurar Gradle 8.7
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+
+      - name: Compilar Mesero
+        run: |
+          set -o pipefail
+          gradle :mesero:assembleRelease --console=plain --stacktrace 2>&1 | tee -a "$BUILD_LOG" \
+            || gradle :mesero:assembleDebug --console=plain --stacktrace 2>&1 | tee -a "$BUILD_LOG"
+
+      - name: Publicar el APK
+        if: success()
+        run: |
+          mkdir -p apk
+          if ls mesero/build/outputs/apk/release/*.apk >/dev/null 2>&1; then
+            cp mesero/build/outputs/apk/release/*.apk apk/mesero.apk
+            echo "APK release" >> "$BUILD_LOG"
+          else
+            cp mesero/build/outputs/apk/debug/*.apk apk/mesero.apk
+            echo "APK debug (fallback)" >> "$BUILD_LOG"
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add apk/mesero.apk firma/mesero.p12
+          git diff --cached --quiet || git commit -m "APK de Mesero compilado [skip ci]"
+          git push
+
+      - name: Publicar el log
+        if: always()
+        run: |
+          mkdir -p apk
+          {
+            echo "### Errores"
+            grep -E "^e: |^error:" "$BUILD_LOG" | head -n 200 || true
+            echo
+            echo "### Resumen"
+            grep -E "^(FAILURE:|BUILD |\\* What went wrong)" -A 8 "$BUILD_LOG" | head -n 80 || true
+            echo
+            echo "### Últimas líneas"
+            tail -n 60 "$BUILD_LOG"
+          } > apk/mesero-build.log
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add apk/mesero-build.log
+          git diff --cached --quiet || git commit -m "log de Mesero [skip ci]"
+          git push

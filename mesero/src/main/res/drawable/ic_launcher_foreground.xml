@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Plato con cubiertos: mesa servida. -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,34a20,20 0 1 0 0,40a20,20 0 1 0 0,-40z" />
+    <path
+        android:fillColor="#6B1D1D"
+        android:pathData="M54,41a13,13 0 1 0 0,26a13,13 0 1 0 0,-26z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M27,34h3v40h-3zM32,34h3v14h-3zM22,34h3v14h-3zM22,48h13v3h-13z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M78,34c6,0 8,5 8,10c0,4 -2,7 -5,8v22h-4v-22c-3,-1 -5,-4 -5,-8c0,-5 2,-10 6,-10z" />
+</vector>

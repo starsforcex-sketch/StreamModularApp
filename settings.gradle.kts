@@ -21,3 +21,5 @@ rootProject.name = "StreamModularApp"
 include(":app")
 // Segunda app del repositorio: catálogo y ventas del local (APK aparte).
 include(":milocal")
+// Tercera app: menú, mesas y complementos de un restaurante.
+include(":mesero")

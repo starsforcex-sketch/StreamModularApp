@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Mesero" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#FFFBF7</item>
+        <item name="android:statusBarColor">#6B1D1D</item>
+        <item name="android:navigationBarColor">#6B1D1D</item>
+    </style>
+</resources>
