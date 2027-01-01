@@ -26,7 +26,6 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
@@ -257,7 +256,7 @@ private fun FilaLinea(
                 )
             }
             IconButton(onClick = onMenos, modifier = Modifier.size(34.dp)) {
-                Icon(Icons.Default.Remove, contentDescription = "Quitar uno", modifier = Modifier.size(18.dp))
+                Text("−", fontSize = 22.sp, fontWeight = FontWeight.Bold)
             }
             Text(
                 text = "${linea.cantidad}",
@@ -434,7 +433,7 @@ private fun DialogoAgregarPlato(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Cantidad", modifier = Modifier.weight(1f), fontSize = 13.sp)
                     IconButton(onClick = { if (cantidad > 1) cantidad-- }, modifier = Modifier.size(32.dp)) {
-                        Icon(Icons.Default.Remove, contentDescription = "Menos", modifier = Modifier.size(16.dp))
+                        Text("−", fontSize = 20.sp, fontWeight = FontWeight.Bold)
                     }
                     Text(
                         "$cantidad",
