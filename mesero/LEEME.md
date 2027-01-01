@@ -41,5 +41,5 @@ La app anota por dónde iba en `files/bitacora.txt` y, si se cerró sola, guarda
 `files/ultimo-error.txt`. Al abrirla de nuevo muestra ese motivo en una pantalla simple (sin
 Compose), con un botón **Copiar** para mandarlo y otro para seguir igual.
 
-- Versión 1.0.1 (versionCode 2): se agregó esa pantalla y la carga inicial ya no cierra la app
-  si falla; muestra el error en el mismo lugar.
+- Versión 1.0.2 (versionCode 3): arreglada la consulta de la caja que cerraba la app al abrir.
+  La pantalla de error y la bitácora (1.0.1) quedan por si aparece otra falla.

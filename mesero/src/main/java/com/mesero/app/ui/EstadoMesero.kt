@@ -10,7 +10,6 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.mesero.app.datos.Bitacora
 import com.mesero.app.datos.Complemento
-import com.mesero.app.datos.Bitacora
 import com.mesero.app.datos.ComplementoElegido
 import com.mesero.app.datos.DiaConTotal
 import com.mesero.app.datos.Dinero

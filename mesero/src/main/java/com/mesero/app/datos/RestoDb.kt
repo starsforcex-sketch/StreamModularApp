@@ -425,18 +425,16 @@ class DaoResto(private val db: SQLiteDatabase) {
         db.rawQuery(
             """
             SELECT COUNT(*) AS n,
-                   IFNULL(SUM((SELECT IFNULL(SUM(i.precio_centavos + i.complementos_centavos) * i.cantidad)
-                               FROM pedido_items i WHERE i.pedido_id = p.id)), 0) AS total,
-                   IFNULL(SUM(CASE WHEN p.pago = 'EFECTIVO' THEN
-                        (SELECT IFNULL(SUM(i.precio_centavos + i.complementos_centavos) * i.cantidad)
-                         FROM pedido_items i WHERE i.pedido_id = p.id) ELSE 0 END), 0) AS efectivo,
-                   IFNULL(SUM(CASE WHEN p.pago = 'TRANSFERENCIA' THEN
-                        (SELECT IFNULL(SUM(i.precio_centavos + i.complementos_centavos) * i.cantidad)
-                         FROM pedido_items i WHERE i.pedido_id = p.id) ELSE 0 END), 0) AS transferencia,
-                   IFNULL(SUM(CASE WHEN p.pago = 'TARJETA' THEN
-                        (SELECT IFNULL(SUM(i.precio_centavos + i.complementos_centavos) * i.cantidad)
-                         FROM pedido_items i WHERE i.pedido_id = p.id) ELSE 0 END), 0) AS tarjeta
+                   IFNULL(SUM(t.total), 0) AS total,
+                   IFNULL(SUM(CASE WHEN p.pago = 'EFECTIVO' THEN t.total ELSE 0 END), 0) AS efectivo,
+                   IFNULL(SUM(CASE WHEN p.pago = 'TRANSFERENCIA' THEN t.total ELSE 0 END), 0) AS transferencia,
+                   IFNULL(SUM(CASE WHEN p.pago = 'TARJETA' THEN t.total ELSE 0 END), 0) AS tarjeta
             FROM pedidos p
+            LEFT JOIN (
+                SELECT pedido_id,
+                       SUM((precio_centavos + complementos_centavos) * cantidad) AS total
+                FROM pedido_items GROUP BY pedido_id
+            ) t ON t.pedido_id = p.id
             WHERE p.cerrado_ms IS NOT NULL AND p.cerrado_ms >= ? AND p.cerrado_ms < ?
             """.trimIndent(),
             arrayOf(desdeMs.toString(), hastaMs.toString())
@@ -472,10 +470,14 @@ class DaoResto(private val db: SQLiteDatabase) {
         db.rawQuery(
             """
             SELECT strftime('%Y-%m-%d', p.cerrado_ms / 1000, 'unixepoch', 'localtime') AS dia,
-                   IFNULL(SUM((SELECT IFNULL(SUM(i.precio_centavos + i.complementos_centavos) * i.cantidad)
-                               FROM pedido_items i WHERE i.pedido_id = p.id)), 0) AS total,
+                   IFNULL(SUM(t.total), 0) AS total,
                    COUNT(*) AS mesas
             FROM pedidos p
+            LEFT JOIN (
+                SELECT pedido_id,
+                       SUM((precio_centavos + complementos_centavos) * cantidad) AS total
+                FROM pedido_items GROUP BY pedido_id
+            ) t ON t.pedido_id = p.id
             WHERE p.cerrado_ms IS NOT NULL
             GROUP BY dia ORDER BY dia DESC LIMIT ?
             """.trimIndent(),

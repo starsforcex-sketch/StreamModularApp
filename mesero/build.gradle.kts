@@ -8,13 +8,13 @@ android {
     namespace = "com.mesero.app"
     compileSdk = 35
 
-    // 1.0.1: pantalla de error propia para ver el motivo si algo falla.
+    // 1.0.2: arregla la consulta de la caja que cerraba la app al abrir.
     defaultConfig {
         applicationId = "com.mesero.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.0.1"
+        versionCode = 3
+        versionName = "1.0.2"
     }
 
     // Firma FIJA: si no hay clave, el servidor firma con la de debug y cada versión
