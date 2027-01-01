@@ -1,107 +1,68 @@
 ### Errores
-e: file:///home/runner/work/StreamModularApp/StreamModularApp/mesero/src/main/java/com/mesero/app/ui/PantallaPedido.kt:29:47 Unresolved reference 'Remove'.
-e: file:///home/runner/work/StreamModularApp/StreamModularApp/mesero/src/main/java/com/mesero/app/ui/PantallaPedido.kt:260:36 Unresolved reference 'Remove'.
-e: file:///home/runner/work/StreamModularApp/StreamModularApp/mesero/src/main/java/com/mesero/app/ui/PantallaPedido.kt:437:44 Unresolved reference 'Remove'.
-e: file:///home/runner/work/StreamModularApp/StreamModularApp/mesero/src/main/java/com/mesero/app/ui/PantallaPedido.kt:29:47 Unresolved reference 'Remove'.
-e: file:///home/runner/work/StreamModularApp/StreamModularApp/mesero/src/main/java/com/mesero/app/ui/PantallaPedido.kt:260:36 Unresolved reference 'Remove'.
-e: file:///home/runner/work/StreamModularApp/StreamModularApp/mesero/src/main/java/com/mesero/app/ui/PantallaPedido.kt:437:44 Unresolved reference 'Remove'.
 
 ### Resumen
-FAILURE: Build failed with an exception.
-
-* What went wrong:
-Execution failed for task ':mesero:compileReleaseKotlin'.
-> A failure occurred while executing org.jetbrains.kotlin.compilerRunner.GradleCompilerRunnerWithWorkers$GradleKotlinCompilerWorkAction
-   > Compilation error. See log for more details
-
-* Try:
-> Run with --info or --debug option to get more log output.
-> Run with --scan to get full insights.
-> Get more help at https://help.gradle.org.
---
-BUILD FAILED in 1m 13s
-26 actionable tasks: 26 executed
-> Task :mesero:preBuild UP-TO-DATE
-> Task :mesero:preDebugBuild UP-TO-DATE
-> Task :mesero:mergeDebugNativeDebugMetadata NO-SOURCE
-> Task :mesero:checkKotlinGradlePluginConfigurationErrors SKIPPED
-> Task :mesero:checkDebugAarMetadata
-> Task :mesero:generateDebugResValues
-> Task :mesero:mapDebugSourceSetPaths
---
-FAILURE: Build failed with an exception.
-
-* What went wrong:
-Execution failed for task ':mesero:compileDebugKotlin'.
-> A failure occurred while executing org.jetbrains.kotlin.compilerRunner.GradleCompilerRunnerWithWorkers$GradleKotlinCompilerWorkAction
-   > Compilation error. See log for more details
-
-* Try:
-> Run with --info or --debug option to get more log output.
-> Run with --scan to get full insights.
-> Get more help at https://help.gradle.org.
---
-BUILD FAILED in 24s
-28 actionable tasks: 28 executed
+BUILD SUCCESSFUL in 1m 53s
+48 actionable tasks: 48 executed
+APK release
 
 ### Últimas líneas
-	at org.gradle.internal.operations.DefaultBuildOperationRunner$CallableBuildOperationWorker.execute(DefaultBuildOperationRunner.java:195)
-	at org.gradle.internal.operations.DefaultBuildOperationRunner$2.execute(DefaultBuildOperationRunner.java:66)
-	at org.gradle.internal.operations.DefaultBuildOperationRunner$2.execute(DefaultBuildOperationRunner.java:59)
-	at org.gradle.internal.operations.DefaultBuildOperationRunner.execute(DefaultBuildOperationRunner.java:157)
-	at org.gradle.internal.operations.DefaultBuildOperationRunner.execute(DefaultBuildOperationRunner.java:59)
-	at org.gradle.internal.operations.DefaultBuildOperationRunner.call(DefaultBuildOperationRunner.java:53)
-	at org.gradle.internal.operations.DefaultBuildOperationExecutor.call(DefaultBuildOperationExecutor.java:73)
-	at org.gradle.execution.BuildOperationFiringBuildWorkerExecutor.execute(BuildOperationFiringBuildWorkerExecutor.java:40)
-	at org.gradle.internal.build.DefaultBuildLifecycleController.lambda$executeTasks$10(DefaultBuildLifecycleController.java:313)
-	at org.gradle.internal.model.StateTransitionController.doTransition(StateTransitionController.java:266)
-	at org.gradle.internal.model.StateTransitionController.lambda$tryTransition$8(StateTransitionController.java:177)
-	at org.gradle.internal.work.DefaultSynchronizer.withLock(DefaultSynchronizer.java:44)
-	at org.gradle.internal.model.StateTransitionController.tryTransition(StateTransitionController.java:177)
-	at org.gradle.internal.build.DefaultBuildLifecycleController.executeTasks(DefaultBuildLifecycleController.java:304)
-	at org.gradle.internal.build.DefaultBuildWorkGraphController$DefaultBuildWorkGraph.runWork(DefaultBuildWorkGraphController.java:220)
-	at org.gradle.internal.work.DefaultWorkerLeaseService.withLocks(DefaultWorkerLeaseService.java:264)
-	at org.gradle.internal.work.DefaultWorkerLeaseService.runAsWorkerThread(DefaultWorkerLeaseService.java:128)
-	at org.gradle.composite.internal.DefaultBuildController.doRun(DefaultBuildController.java:181)
-	at org.gradle.composite.internal.DefaultBuildController.access$000(DefaultBuildController.java:50)
-	at org.gradle.composite.internal.DefaultBuildController$BuildOpRunnable.lambda$run$0(DefaultBuildController.java:198)
-	at org.gradle.internal.operations.CurrentBuildOperationRef.with(CurrentBuildOperationRef.java:80)
-	at org.gradle.composite.internal.DefaultBuildController$BuildOpRunnable.run(DefaultBuildController.java:198)
-	at org.gradle.internal.concurrent.ExecutorPolicy$CatchAndRecordFailures.onExecute(ExecutorPolicy.java:64)
-	at org.gradle.internal.concurrent.AbstractManagedExecutor$1.run(AbstractManagedExecutor.java:47)
-Caused by: org.jetbrains.kotlin.gradle.tasks.CompilationErrorException: Compilation error. See log for more details
-	at org.jetbrains.kotlin.gradle.tasks.TasksUtilsKt.throwExceptionIfCompilationFailed(tasksUtils.kt:21)
-	at org.jetbrains.kotlin.compilerRunner.GradleKotlinCompilerWork.run(GradleKotlinCompilerWork.kt:119)
-	at org.jetbrains.kotlin.compilerRunner.GradleCompilerRunnerWithWorkers$GradleKotlinCompilerWorkAction.execute(GradleCompilerRunnerWithWorkers.kt:74)
-	at org.gradle.workers.internal.DefaultWorkerServer.execute(DefaultWorkerServer.java:63)
-	at org.gradle.workers.internal.NoIsolationWorkerFactory$1$1.create(NoIsolationWorkerFactory.java:66)
-	at org.gradle.workers.internal.NoIsolationWorkerFactory$1$1.create(NoIsolationWorkerFactory.java:62)
-	at org.gradle.internal.classloader.ClassLoaderUtils.executeInClassloader(ClassLoaderUtils.java:100)
-	at org.gradle.workers.internal.NoIsolationWorkerFactory$1.lambda$execute$0(NoIsolationWorkerFactory.java:62)
-	at org.gradle.workers.internal.AbstractWorker$1.call(AbstractWorker.java:44)
-	at org.gradle.workers.internal.AbstractWorker$1.call(AbstractWorker.java:41)
-	at org.gradle.internal.operations.DefaultBuildOperationRunner$CallableBuildOperationWorker.execute(DefaultBuildOperationRunner.java:200)
-	at org.gradle.internal.operations.DefaultBuildOperationRunner$CallableBuildOperationWorker.execute(DefaultBuildOperationRunner.java:195)
-	at org.gradle.internal.operations.DefaultBuildOperationRunner$2.execute(DefaultBuildOperationRunner.java:66)
-	at org.gradle.internal.operations.DefaultBuildOperationRunner$2.execute(DefaultBuildOperationRunner.java:59)
-	at org.gradle.internal.operations.DefaultBuildOperationRunner.execute(DefaultBuildOperationRunner.java:157)
-	at org.gradle.internal.operations.DefaultBuildOperationRunner.execute(DefaultBuildOperationRunner.java:59)
-	at org.gradle.internal.operations.DefaultBuildOperationRunner.call(DefaultBuildOperationRunner.java:53)
-	at org.gradle.internal.operations.DefaultBuildOperationExecutor.call(DefaultBuildOperationExecutor.java:73)
-	at org.gradle.workers.internal.AbstractWorker.executeWrappedInBuildOperation(AbstractWorker.java:41)
-	at org.gradle.workers.internal.NoIsolationWorkerFactory$1.execute(NoIsolationWorkerFactory.java:59)
-	at org.gradle.workers.internal.DefaultWorkerExecutor.lambda$submitWork$0(DefaultWorkerExecutor.java:174)
-	at org.gradle.internal.work.DefaultConditionalExecutionQueue$ExecutionRunner.runExecution(DefaultConditionalExecutionQueue.java:187)
-	at org.gradle.internal.work.DefaultConditionalExecutionQueue$ExecutionRunner.access$700(DefaultConditionalExecutionQueue.java:120)
-	at org.gradle.internal.work.DefaultConditionalExecutionQueue$ExecutionRunner$1.run(DefaultConditionalExecutionQueue.java:162)
-	at org.gradle.internal.Factories$1.create(Factories.java:31)
-	at org.gradle.internal.work.DefaultWorkerLeaseService.withLocks(DefaultWorkerLeaseService.java:264)
-	at org.gradle.internal.work.DefaultWorkerLeaseService.runAsWorkerThread(DefaultWorkerLeaseService.java:128)
-	at org.gradle.internal.work.DefaultWorkerLeaseService.runAsWorkerThread(DefaultWorkerLeaseService.java:133)
-	at org.gradle.internal.work.DefaultConditionalExecutionQueue$ExecutionRunner.runBatch(DefaultConditionalExecutionQueue.java:157)
-	at org.gradle.internal.work.DefaultConditionalExecutionQueue$ExecutionRunner.run(DefaultConditionalExecutionQueue.java:126)
-	... 2 more
+> Task :mesero:createReleaseCompatibleScreenManifests
+> Task :mesero:extractDeepLinksRelease
+> Task :mesero:parseReleaseLocalResources
+> Task :mesero:processReleaseMainManifest
+> Task :mesero:processReleaseManifest
+> Task :mesero:buildKotlinToolingMetadata
+> Task :mesero:javaPreCompileRelease
+> Task :mesero:extractProguardFiles
+> Task :mesero:mergeReleaseJniLibFolders
+> Task :mesero:mergeReleaseNativeLibs
+> Task :mesero:checkReleaseDuplicateClasses
+> Task :mesero:desugarReleaseFileDependencies
+> Task :mesero:mergeReleaseStartupProfile
 
+> Task :mesero:stripReleaseDebugSymbols
+Unable to strip the following libraries, packaging them as they are: libandroidx.graphics.path.so.
 
-BUILD FAILED in 24s
-28 actionable tasks: 28 executed
+> Task :mesero:processReleaseManifestForPackage
+> Task :mesero:extractReleaseNativeSymbolTables
+> Task :mesero:mergeReleaseNativeDebugMetadata NO-SOURCE
+> Task :mesero:mergeReleaseArtProfile
+> Task :mesero:mergeReleaseShaders
+> Task :mesero:compileReleaseShaders NO-SOURCE
+> Task :mesero:generateReleaseAssets UP-TO-DATE
+> Task :mesero:mergeReleaseAssets
+> Task :mesero:compressReleaseAssets
+> Task :mesero:processReleaseResources
+> Task :mesero:extractReleaseVersionControlInfo
+> Task :mesero:mergeExtDexRelease
+> Task :mesero:collectReleaseDependencies
+> Task :mesero:sdkReleaseDependencyData
+> Task :mesero:validateSigningRelease
+> Task :mesero:writeReleaseAppMetadata
+> Task :mesero:writeReleaseSigningConfigVersions
+> Task :mesero:optimizeReleaseResources
+
+> Task :mesero:compileReleaseKotlin
+w: file:///home/runner/work/StreamModularApp/StreamModularApp/mesero/src/main/java/com/mesero/app/ui/AppMesero.kt:83:49 'val Icons.Filled.List: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.List.
+w: file:///home/runner/work/StreamModularApp/StreamModularApp/mesero/src/main/java/com/mesero/app/ui/PantallaMenu.kt:482:36 'val Icons.Filled.ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.ArrowBack.
+w: file:///home/runner/work/StreamModularApp/StreamModularApp/mesero/src/main/java/com/mesero/app/ui/PantallaPedido.kt:106:36 'val Icons.Filled.ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.ArrowBack.
+
+> Task :mesero:compileReleaseJavaWithJavac NO-SOURCE
+> Task :mesero:generateReleaseLintVitalReportModel
+> Task :mesero:dexBuilderRelease
+> Task :mesero:mergeReleaseGlobalSynthetics
+> Task :mesero:processReleaseJavaRes
+> Task :mesero:mergeReleaseJavaResource
+> Task :mesero:mergeDexRelease
+> Task :mesero:compileReleaseArtProfile
+> Task :mesero:packageRelease
+> Task :mesero:createReleaseApkListingFileRedirect
+> Task :mesero:lintVitalAnalyzeRelease
+> Task :mesero:lintVitalReportRelease
+> Task :mesero:lintVitalRelease
+> Task :mesero:assembleRelease
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1798774573918.json
+
+BUILD SUCCESSFUL in 1m 53s
+48 actionable tasks: 48 executed
+APK release
